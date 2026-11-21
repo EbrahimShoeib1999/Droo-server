@@ -89,6 +89,12 @@ model User {
   deals            Deal[]
   crmActivities    CrmActivity[]
   crmNotifications CrmNotification[]
+  assignedTasks    DepartmentTask[] @relation("TaskAssignee")
+  reportedTasks    DepartmentTask[] @relation("TaskReporter")
+  taskComments     TaskComment[]
+  taskTimeLogs     TaskTimeLog[]
+  taskHistories    TaskHistory[]
+  taskAttachments  TaskAttachment[]
 
   @@index([deletedAt])
 }
@@ -133,6 +139,12 @@ model Company {
   crmAttachments  CrmAttachment[]
   crmClientReports CrmClientReport[]
   crmContactClassifications CrmContactClassification[]
+  departmentTasks  DepartmentTask[]
+  taskComments     TaskComment[]
+  sprints          Sprint[]
+  taskTimeLogs     TaskTimeLog[]
+  taskHistories    TaskHistory[]
+  taskAttachments  TaskAttachment[]
 
   @@index([primaryActivity])
 }
@@ -429,6 +441,7 @@ model Customer {
   contracts     CrmContract[]
   quotations    CrmQuotation[]
   clientReports CrmClientReport[]
+  departmentTasks DepartmentTask[]
 
   @@index([companyId])
   @@index([email])
@@ -483,6 +496,7 @@ model Deal {
   contracts      CrmContract[]
   quotations     CrmQuotation[]
   clientReports  CrmClientReport[]
+  departmentTasks DepartmentTask[]
 
   @@index([companyId])
   @@index([stage])
@@ -568,6 +582,7 @@ model CrmContract {
   approvedBy       String?
   convertedToTasks Boolean   @default(false)
   createdTaskIds   Json?     // string[]
+  tasks            DepartmentTask[]
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   deletedAt        DateTime?
@@ -801,4 +816,190 @@ model PermissionSyncState {
   atomCount        Int
   grantCount       Int
   syncedAt         DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// WP-09: Department Tasks, Sprints, Comments & Operational History
+// ---------------------------------------------------------------------------
+
+model DepartmentTask {
+  id             String           @id @default(cuid())
+  companyId      String
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  title          String
+  description    String           @default("")
+  status         String           @default("todo")      // "todo" | "in_progress" | "in_review" | "done"
+  priority       String           @default("medium")    // "low" | "medium" | "high" | "urgent"
+  type           String           @default("task")      // "task" | "subtask"
+  
+  // Hierarchy & Iterations
+  parentId       String?
+  parent         DepartmentTask?  @relation("TaskHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks       DepartmentTask[] @relation("TaskHierarchy")
+  
+  sprintId       String?
+  sprint         Sprint?          @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  
+  // Assignments & Roles (Scoped to Company)
+  assigneeId     String?
+  assignee       User?            @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reporterId     String?
+  reporter       User?            @relation("TaskReporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  department     String?          // e.g. "sales", "legal", "hr", "operations", "tech"
+  
+  // Estimation & Metrics
+  estimatedHours Float            @default(0)
+  delayReason    String?
+  sequenceOrder  Int?
+  claimedAt      DateTime?
+  claimedBy      String?
+  
+  // Cross-Module Traceability (CRM & Operations)
+  contractId     String?
+  contract       CrmContract?     @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  dealId         String?
+  deal           Deal?            @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  contactId      String?
+  contact        Customer?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  projectId      String?
+  serviceItemId  String?
+  
+  // Metadata & Timestamps
+  tags           Json?            // string[]
+  dueDate        DateTime?
+  startDate      DateTime?
+  completedAt    DateTime?
+  commentsCount  Int              @default(0)
+  
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+
+  // Normalized Relations
+  comments       TaskComment[]
+  timeLogs       TaskTimeLog[]
+  history        TaskHistory[]
+  attachments    TaskAttachment[]
+
+  @@index([companyId, status])
+  @@index([companyId, department])
+  @@index([companyId, contractId])
+  @@index([companyId, dealId])
+  @@index([companyId, assigneeId])
+  @@index([parentId])
+  @@index([sprintId])
+  @@index([dueDate])
+  @@index([deletedAt])
+}
+
+model TaskComment {
+  id         String          @id @default(cuid())
+  companyId  String
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  taskId     String
+  task       DepartmentTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  authorId   String
+  author     User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  
+  content    String
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  deletedAt  DateTime?
+
+  @@index([companyId, taskId])
+  @@index([authorId])
+  @@index([createdAt])
+}
+
+model Sprint {
+  id         String           @id @default(cuid())
+  companyId  String
+  company    Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  name       String
+  startDate  DateTime
+  endDate    DateTime
+  status     String           @default("planned") // "planned" | "active" | "completed"
+  scope      String           @default("company") // "department" | "company"
+  goal       String?
+  
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  deletedAt  DateTime?
+  
+  tasks      DepartmentTask[]
+
+  @@index([companyId, status])
+  @@index([companyId, scope])
+}
+
+model TaskTimeLog {
+  id          String          @id @default(cuid())
+  companyId   String
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  taskId      String
+  task        DepartmentTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  userId      String
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  hours       Int             @default(0)
+  minutes     Int             @default(0)
+  description String          @default("")
+  date        DateTime        @default(now())
+  
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([companyId, taskId])
+  @@index([userId, date])
+}
+
+model TaskHistory {
+  id         String          @id @default(cuid())
+  companyId  String
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  taskId     String
+  task       DepartmentTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  action     String          // "created" | "updated" | "attachment_added" | "time_logged"
+  field      String?         // "status", "assigneeId", "priority", "dueDate", etc.
+  oldValue   String?
+  newValue   String?
+  
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userName   String?
+  
+  timestamp  DateTime        @default(now())
+
+  @@index([companyId, taskId])
+  @@index([timestamp])
+}
+
+model TaskAttachment {
+  id          String          @id @default(cuid())
+  companyId   String
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  
+  taskId      String
+  task        DepartmentTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  storageKey  String          // Path on persistent local disk or S3
+  fileName    String
+  fileSize    Int             // Bytes
+  mimeType    String
+  
+  uploadedById String
+  uploadedBy   User           @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime        @default(now())
+
+  @@index([companyId, taskId])
+  @@index([uploadedById])
 }

@@ -1,0 +1,147 @@
+import {
+  BadRequestException,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { Response } from "express";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { PrismaService } from "../common/prisma.service";
+import { StorageService } from "../storage/storage.service";
+import { validateUploadedFile } from "../crm/utils/file-validation";
+
+const MAX_TASK_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Controller("tasks")
+export class TaskAttachmentsController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService
+  ) {}
+
+  @Post(":taskId/attachments")
+  @UseInterceptors(
+    FileInterceptor("file", {
+      limits: { fileSize: MAX_TASK_FILE_SIZE },
+    })
+  )
+  async uploadAttachment(
+    @CurrentUser() user: any,
+    @Param("taskId") taskId: string,
+    @UploadedFile() file: Express.Multer.File
+  ) {
+    if (!file) {
+      throw new BadRequestException("No file provided");
+    }
+
+    const task = await this.prisma.departmentTask.findFirst({
+      where: { id: taskId, companyId: user.companyId, deletedAt: null },
+    });
+    if (!task) {
+      throw new NotFoundException("Task not found");
+    }
+
+    const validation = validateUploadedFile(file);
+    if (!validation.valid) {
+      throw new BadRequestException(validation.error);
+    }
+
+    const storageKey = this.storage.generateKey(
+      user.companyId,
+      "tasks",
+      taskId,
+      file.originalname
+    );
+
+    await this.storage.saveFile(storageKey, file.buffer, file.mimetype);
+
+    const attachment = await this.prisma.taskAttachment.create({
+      data: {
+        companyId: user.companyId,
+        taskId,
+        storageKey,
+        fileName: file.originalname,
+        fileSize: file.size,
+        mimeType: file.mimetype,
+        uploadedById: user.id,
+      },
+    });
+
+    await this.prisma.taskHistory.create({
+      data: {
+        companyId: user.companyId,
+        taskId,
+        action: "attachment_added",
+        field: "attachments",
+        newValue: file.originalname,
+        userId: user.id,
+      },
+    });
+
+    return {
+      id: attachment.id,
+      taskId: attachment.taskId,
+      fileName: attachment.fileName,
+      fileSize: attachment.fileSize,
+      mimeType: attachment.mimeType,
+      url: `/api/tasks/attachments/${attachment.id}/download`,
+      createdAt: attachment.createdAt.toISOString(),
+    };
+  }
+
+  @Get("attachments/:id/download")
+  async downloadAttachment(
+    @CurrentUser() user: any,
+    @Param("id") id: string,
+    @Res() res: Response
+  ) {
+    const attachment = await this.prisma.taskAttachment.findFirst({
+      where: { id, companyId: user.companyId },
+    });
+    if (!attachment) {
+      throw new NotFoundException("Attachment not found");
+    }
+
+    const exists = await this.storage.fileExists(attachment.storageKey);
+    if (!exists) {
+      throw new NotFoundException("File binary not found on storage");
+    }
+
+    const stream = await this.storage.getFileStream(attachment.storageKey);
+
+    res.set({
+      "Content-Type": attachment.mimeType || "application/octet-stream",
+      "Content-Length": attachment.fileSize,
+      "Content-Disposition": `inline; filename="${encodeURIComponent(attachment.fileName)}"`,
+      "Cache-Control": "private, max-age=3600",
+    });
+
+    (stream as any).pipe(res);
+  }
+
+  @Delete("attachments/:id")
+  async deleteAttachment(@CurrentUser() user: any, @Param("id") id: string) {
+    const attachment = await this.prisma.taskAttachment.findFirst({
+      where: { id, companyId: user.companyId },
+    });
+    if (!attachment) {
+      throw new NotFoundException("Attachment not found");
+    }
+
+    await this.storage.deleteFile(attachment.storageKey);
+    await this.prisma.taskAttachment.delete({ where: { id } });
+
+    return { success: true };
+  }
+}

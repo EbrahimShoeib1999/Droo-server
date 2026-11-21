@@ -1,0 +1,85 @@
+import { IsOptional, IsString, IsArray, IsNumber, Min } from "class-validator";
+import { Type } from "class-transformer";
+
+export class TaskFilterDto {
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  status?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  priority?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  type?: string[];
+
+  @IsOptional()
+  @IsString()
+  parentId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  sprintId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  assigneeId?: string;
+
+  @IsOptional()
+  @IsString()
+  department?: string;
+
+  @IsOptional()
+  @IsString()
+  contractId?: string;
+
+  @IsOptional()
+  @IsString()
+  dealId?: string;
+
+  @IsOptional()
+  @IsString()
+  contactId?: string;
+
+  @IsOptional()
+  @IsString()
+  projectId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  page?: number = 1;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  pageSize?: number = 20;
+
+  @IsOptional()
+  @IsString()
+  sortBy?: string = "createdAt";
+
+  @IsOptional()
+  @IsString()
+  sortOrder?: "asc" | "desc" = "desc";
+
+  @IsOptional()
+  @IsString()
+  dueDate?: string;
+
+  @IsOptional()
+  overdueOnly?: boolean | string;
+
+  @IsOptional()
+  completedThisWeek?: boolean | string;
+}
