@@ -243,6 +243,11 @@ export class ClientReportsController {
 /**
  * Public controller for anonymous public client report viewing (WP-12).
  * Rate limited to 30 requests per minute.
+ *
+ * Gate A / F-08: public access REQUIRES a valid, non-revoked, non-expired
+ * public token. The former tokenless `view/:companyId/:reportId` route was
+ * removed (owner policy decision, Execution 3) — knowing a companyId and
+ * reportId must never grant access to report content.
  */
 @Controller("crm/public/client-reports")
 export class PublicClientReportsController {
@@ -253,15 +258,5 @@ export class PublicClientReportsController {
   @ResponseMessage("Public client report loaded")
   async getByToken(@Param("token") token: string) {
     return this.reportsService.findByPublicToken(token);
-  }
-
-  @Get("view/:companyId/:reportId")
-  @RateLimit({ max: 30, windowSeconds: 60 })
-  @ResponseMessage("Public client report loaded")
-  async getByCompanyAndId(
-    @Param("companyId") companyId: string,
-    @Param("reportId") reportId: string
-  ) {
-    return this.reportsService.findPublicReportById(companyId, reportId);
   }
 }

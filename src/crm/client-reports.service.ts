@@ -264,31 +264,7 @@ export class ClientReportsService {
     return mapReportToResponse(report, true);
   }
 
-  async findPublicReportById(companyId: string, reportId: string) {
-    if (!companyId || !reportId) {
-      throw new BadRequestException("companyId and reportId are required");
-    }
-
-    const report = await this.prisma.crmClientReport.findFirst({
-      where: {
-        id: reportId,
-        companyId,
-        deletedAt: null,
-      },
-    });
-
-    if (!report) {
-      throw new NotFoundException("Client report not found");
-    }
-
-    if (report.isPublicRevoked) {
-      throw new ForbiddenException("Public access to this report has been revoked");
-    }
-
-    if (report.publicTokenExpiresAt && new Date() > report.publicTokenExpiresAt) {
-      throw new ForbiddenException("Public report link has expired");
-    }
-
-    return mapReportToResponse(report, true);
-  }
+  // Gate A / F-08: findPublicReportById (tokenless public access) was REMOVED.
+  // Public report access must go through findByPublicToken above, which
+  // requires a valid, non-revoked, non-expired public token.
 }

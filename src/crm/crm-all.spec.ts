@@ -205,45 +205,74 @@ describe("CRM Services (WP-05 through WP-12) Unit & Tenant Isolation Tests", () 
     });
   });
 
-  describe("WP-10 & WP-12: ClientReportsService & Public Access", () => {
-    it("should sanitize internal notes on public view", async () => {
+  describe("WP-10 & WP-12: ClientReportsService & Public Access (Gate A / F-08: token REQUIRED)", () => {
+    // Gate A / F-08: the tokenless findPublicReportById path was removed.
+    // Public access must go through findByPublicToken with a valid,
+    // non-revoked, non-expired token.
+    const validToken = "a".repeat(64);
+
+    const mockPublicReport = () => ({
+      id: "rep-1",
+      companyId: companyA,
+      contactId: "c-1",
+      contactName: "Client A",
+      authorId: userA,
+      authorName: "Agent",
+      title: "Report Title",
+      content: "Public content body",
+      internalNotes: "CONFIDENTIAL INTERNAL NOTE",
+      reportType: "general",
+      clientMood: "satisfied",
+      satisfactionRating: 5,
+      status: "submitted",
+      publicToken: validToken,
+      isPublicRevoked: false,
+      publicTokenExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    it("should allow public access with a valid token and sanitize private fields", async () => {
       const service = new ClientReportsService(mockPrisma);
-      const mockReport = {
-        id: "rep-1",
-        companyId: companyA,
-        contactId: "c-1",
-        contactName: "Client A",
-        authorId: userA,
-        authorName: "Agent",
-        title: "Report Title",
-        content: "Public content body",
-        internalNotes: "CONFIDENTIAL INTERNAL NOTE",
-        reportType: "general",
-        clientMood: "satisfied",
-        satisfactionRating: 5,
-        status: "submitted",
-        isPublicRevoked: false,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-      mockPrisma.crmClientReport.findFirst.mockResolvedValue(mockReport);
+      mockPrisma.crmClientReport.findFirst.mockResolvedValue(mockPublicReport());
 
-      const publicRes = await service.findPublicReportById(companyA, "rep-1");
+      const publicRes = await service.findByPublicToken(validToken);
 
+      expect(mockPrisma.crmClientReport.findFirst).toHaveBeenCalledWith({
+        where: { publicToken: validToken, deletedAt: null },
+      });
       expect(publicRes.title).toBe("Report Title");
       expect(publicRes.content).toBe("Public content body");
       expect((publicRes as any).internalNotes).toBeUndefined();
+      expect((publicRes as any).publicToken).toBeUndefined();
+      expect((publicRes as any).isPublicRevoked).toBeUndefined();
+    });
+
+    it("should reject a missing or too-short token", async () => {
+      const service = new ClientReportsService(mockPrisma);
+
+      await expect(service.findByPublicToken("")).rejects.toThrow("Invalid public token");
+      await expect(service.findByPublicToken("short")).rejects.toThrow("Invalid public token");
+      expect(mockPrisma.crmClientReport.findFirst).not.toHaveBeenCalled();
+    });
+
+    it("should reject an invalid/unknown token", async () => {
+      const service = new ClientReportsService(mockPrisma);
+      mockPrisma.crmClientReport.findFirst.mockResolvedValue(null);
+
+      await expect(service.findByPublicToken("f".repeat(64))).rejects.toThrow(
+        "Client report not found or link is invalid"
+      );
     });
 
     it("should reject public report if revoked", async () => {
       const service = new ClientReportsService(mockPrisma);
       mockPrisma.crmClientReport.findFirst.mockResolvedValue({
-        id: "rep-1",
-        companyId: companyA,
+        ...mockPublicReport(),
         isPublicRevoked: true,
       });
 
-      await expect(service.findPublicReportById(companyA, "rep-1")).rejects.toThrow(
+      await expect(service.findByPublicToken(validToken)).rejects.toThrow(
         "Public access to this report has been revoked"
       );
     });
@@ -253,13 +282,11 @@ describe("CRM Services (WP-05 through WP-12) Unit & Tenant Isolation Tests", () 
       const expiredDate = new Date();
       expiredDate.setDate(expiredDate.getDate() - 1);
       mockPrisma.crmClientReport.findFirst.mockResolvedValue({
-        id: "rep-1",
-        companyId: companyA,
-        isPublicRevoked: false,
+        ...mockPublicReport(),
         publicTokenExpiresAt: expiredDate,
       });
 
-      await expect(service.findPublicReportById(companyA, "rep-1")).rejects.toThrow(
+      await expect(service.findByPublicToken(validToken)).rejects.toThrow(
         "Public report link has expired"
       );
     });

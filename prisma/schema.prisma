@@ -62,6 +62,45 @@ enum InviteStatus {
 }
 
 // ---------------------------------------------------------------------------
+// SaaS Foundation Enums (WP-SaaS-01)
+// ---------------------------------------------------------------------------
+
+enum CompanyStatus {
+  PROVISIONING
+  PENDING_SETUP
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  GRACE_PERIOD
+  SUSPENDED
+  CANCELLED
+  EXPIRED
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum PlatformOverrideType {
+  GRANT
+  DENY
+}
+
+enum TrialClaimStatus {
+  ACTIVE
+  EXPIRED
+  CONVERTED
+  DISQUALIFIED
+}
+
+// ---------------------------------------------------------------------------
 // Identity & tenancy (doc 02 §2)
 // ---------------------------------------------------------------------------
 
@@ -95,6 +134,7 @@ model User {
   taskTimeLogs     TaskTimeLog[]
   taskHistories    TaskHistory[]
   taskAttachments  TaskAttachment[]
+  impersonationSessions ImpersonationSession[] @relation("AdminImpersonator")
 
   @@index([deletedAt])
 }
@@ -145,6 +185,18 @@ model Company {
   taskTimeLogs     TaskTimeLog[]
   taskHistories    TaskHistory[]
   taskAttachments  TaskAttachment[]
+
+  // SaaS Foundation extensions (WP-SaaS-01)
+  status                CompanyStatus?
+  code                  String?                  @unique
+
+  trialClaim            TrialClaim?
+  subscription          Subscription?
+  subscriptionHistories SubscriptionHistory[]
+  companyModules        CompanyModule[]
+  platformOverrides     PlatformModuleOverride[]
+  storageReservations   StorageReservation[]
+  impersonationSessions ImpersonationSession[]   @relation("CompanyImpersonations")
 
   @@index([primaryActivity])
 }
@@ -1002,4 +1054,221 @@ model TaskAttachment {
 
   @@index([companyId, taskId])
   @@index([uploadedById])
+}
+
+// ============================================================================
+// SaaS Foundation — WP-SaaS-01 Models
+// ============================================================================
+
+model ModuleCatalog {
+  id          String   @id @default(cuid())
+  key         String   @unique // e.g. "crm", "tasks", "hr_core", "finance", "custom_modules"
+  name        String
+  nameAr      String   @default("")
+  description String   @default("")
+  category    String   @default("CORE")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  planEntitlements  PlanEntitlement[]
+  companyModules    CompanyModule[]
+  platformOverrides PlatformModuleOverride[]
+
+  @@index([isActive])
+}
+
+model SubscriptionPlan {
+  id             String            @id @default(cuid())
+  code           String            @unique // "STARTER", "PRO", "ENTERPRISE", "LEGACY_GRANDFATHERED"
+  name           String
+  nameAr         String            @default("")
+  description    String            @default("")
+  currency       String            @default("SAR")
+  priceMonthly   Int               @default(0) // Minor currency units (e.g. 29900 = 299.00 SAR)
+  priceYearly    Int               @default(0)
+  maxUsers       Int               @default(10)
+  maxBranches    Int               @default(2)
+  storageQuotaMb Int               @default(10240) // 10 GB
+  trialDays      Int               @default(14)
+  isPublic       Boolean           @default(true)
+  isActive       Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  entitlements   PlanEntitlement[]
+  subscriptions  Subscription[]
+
+  @@index([isActive, isPublic])
+}
+
+model PlanEntitlement {
+  id         String           @id @default(cuid())
+  planId     String
+  plan       SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  moduleKey  String
+  module     ModuleCatalog    @relation(fields: [moduleKey], references: [key], onDelete: Restrict)
+  isIncluded Boolean          @default(true)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([planId, moduleKey])
+  @@index([planId])
+  @@index([moduleKey])
+}
+
+model Subscription {
+  id                 String             @id @default(cuid())
+  companyId          String             @unique // Strictly 1 active subscription per company
+  company            Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  planId             String
+  plan               SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+  status             SubscriptionStatus @default(TRIALING)
+  billingInterval    BillingInterval    @default(MONTHLY)
+  currentPeriodStart DateTime           @default(now())
+  currentPeriodEnd   DateTime
+  trialStartedAt     DateTime?
+  trialEndsAt        DateTime?
+  graceEndsAt        DateTime?
+  cancelledAt        DateTime?
+  suspendedAt        DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  history            SubscriptionHistory[]
+
+  @@index([companyId, status])
+  @@index([planId])
+  @@index([status])
+}
+
+model SubscriptionHistory {
+  id             String              @id @default(cuid())
+  subscriptionId String
+  subscription   Subscription        @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  companyId      String
+  company        Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  oldPlanId      String?
+  newPlanId      String
+  oldStatus      SubscriptionStatus?
+  newStatus      SubscriptionStatus
+  reason         String              @default("")
+  actorUserId    String?             // Null if automated system transition
+  createdAt      DateTime            @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([subscriptionId])
+}
+
+model PlatformModuleOverride {
+  id           String               @id @default(cuid())
+  companyId    String
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  moduleKey    String
+  module       ModuleCatalog        @relation(fields: [moduleKey], references: [key], onDelete: Restrict)
+  overrideType PlatformOverrideType // GRANT or DENY
+  reason       String               @default("")
+  actorUserId  String?              // Platform Admin user ID
+  startsAt     DateTime             @default(now())
+  expiresAt    DateTime?            // Nullable: permanent until manually revoked
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  @@unique([companyId, moduleKey])
+  @@index([companyId, overrideType])
+  @@index([moduleKey])
+  @@index([expiresAt])
+}
+
+model CompanyModule {
+  id              String        @id @default(cuid())
+  companyId       String
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  moduleKey       String
+  module          ModuleCatalog @relation(fields: [moduleKey], references: [key], onDelete: Restrict)
+  isEnabled       Boolean       @default(true) // Tenant Admin operational toggle
+  updatedByUserId String?       // Tenant user who updated the toggle
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([companyId, moduleKey])
+  @@index([companyId, isEnabled])
+  @@index([moduleKey])
+}
+
+model StorageReservation {
+  id                    String   @id @default(cuid())
+  companyId             String
+  company               Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  uploadId              String   @unique // Client idempotency tracking ID
+  sizeBytes             BigInt
+  status                String   @default("PENDING") // PENDING | COMMITTED | RELEASED | EXPIRED
+  expiresAt             DateTime // Reservation auto-expires after TTL
+  finalizedAttachmentId String?  // Reference to attachment when committed
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([companyId, status])
+  @@index([expiresAt])
+}
+
+model ImpersonationSession {
+  id               String    @id @default(cuid())
+  platformAdminId  String
+  platformAdminUser User     @relation("AdminImpersonator", fields: [platformAdminId], references: [id], onDelete: Cascade)
+  targetCompanyId  String
+  targetCompany    Company   @relation("CompanyImpersonations", fields: [targetCompanyId], references: [id], onDelete: Cascade)
+  targetUserId     String?   // Optional target user perspective
+  reason           String    // Mandatory operational reason
+  sessionTokenHash String    @unique // SHA-256 hash of ephemeral session token
+  startedAt        DateTime  @default(now())
+  expiresAt        DateTime  // Max 15 minutes from startedAt
+  revokedAt        DateTime?
+  revocationReason String?
+  ipAddress        String?
+  userAgent        String?
+  createdAt        DateTime  @default(now())
+
+  @@index([targetCompanyId, startedAt])
+  @@index([platformAdminId])
+  @@index([expiresAt])
+  @@index([revokedAt])
+}
+
+model PlatformAuditLog {
+  id              String   @id @default(cuid())
+  action          String   // e.g. "bootstrap_admin", "override_granted", "plan_created"
+  category        String   // "PLATFORM_ADMIN" | "SUBSCRIPTION" | "ENTITLEMENT" | "TENANT_LIFECYCLE" | "SECURITY"
+  actorId         String   // Platform Admin or System CLI
+  actorEmail      String
+  effectiveUserId String?  // Target user identity during impersonation
+  targetTenant    String?  // companyId if applicable
+  targetEntity    String?  // Entity type (e.g. "Company", "Subscription", "PlatformModuleOverride")
+  targetId        String?  // Target record ID
+  correlationId   String?  // Request correlation / trace ID
+  details         Json?    // Sanitized JSON metadata (secrets/passwords strictly omitted)
+  ipAddress       String?
+  userAgent       String?
+  timestamp       DateTime @default(now())
+
+  @@index([action, timestamp])
+  @@index([targetTenant])
+  @@index([actorId])
+  @@index([category])
+  @@index([correlationId])
+}
+
+model TrialClaim {
+  id              String           @id @default(cuid())
+  companyId       String           @unique // Physical 1-to-1 unique constraint prevents concurrent claims
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  claimedAt       DateTime         @default(now())
+  claimedByUserId String           // User ID who initiated the trial claim
+  expiresAt       DateTime         // Claimed expiration timestamp (14 days from claimedAt)
+  status          TrialClaimStatus @default(ACTIVE)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([companyId, status])
+  @@index([expiresAt])
 }

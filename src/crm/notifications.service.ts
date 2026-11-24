@@ -168,4 +168,99 @@ export class NotificationsService {
 
     return { removed: true };
   }
+
+  /**
+   * WP-10 / Gate A (F-02): Get user info for notification migration.
+   * Authorization is bound to the CALLER's authenticated company:
+   * - callerCompanyId comes from the JWT/membership context, never the client.
+   * - A client-supplied requestedCompanyId must match the caller's company.
+   * - The target must hold an ACTIVE membership in the caller's company.
+   */
+  async getUserInfo(
+    targetUserId: string,
+    callerCompanyId: string | undefined,
+    requestedCompanyId?: string
+  ) {
+    if (!callerCompanyId) {
+      throw new BadRequestException("Company context not found for caller");
+    }
+    if (requestedCompanyId && requestedCompanyId !== callerCompanyId) {
+      throw new BadRequestException("companyId does not match your company context");
+    }
+    if (!targetUserId || typeof targetUserId !== "string") {
+      throw new BadRequestException("Target userId is required");
+    }
+
+    // Verify the target user is an ACTIVE member of the CALLER's company
+    const member = await this.prisma.companyMembership.findFirst({
+      where: {
+        companyId: callerCompanyId,
+        userId: targetUserId,
+        status: "ACTIVE",
+      },
+    });
+    if (!member) {
+      throw new BadRequestException("Target user does not belong to your company");
+    }
+    const userInfo = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, email: true, name: true },
+    });
+    if (!userInfo) {
+      throw new NotFoundException("User not found");
+    }
+    return { user: userInfo };
+  }
+
+  /**
+   * WP-10 / Gate A (F-03): Get admin users for notification migration.
+   * Roles and tenant ownership live on CompanyMembership (NOT on User).
+   * The actor must be an ACTIVE member of the caller's own company, and a
+   * client-supplied requestedCompanyId must match that company.
+   * Response contract preserved: { admins: [{ id, email, name, role }] }.
+   */
+  async getAdmins(
+    callerCompanyId: string | undefined,
+    actorUserId: string,
+    requestedCompanyId?: string
+  ) {
+    if (!callerCompanyId) {
+      throw new BadRequestException("Company context not found for caller");
+    }
+    if (requestedCompanyId && requestedCompanyId !== callerCompanyId) {
+      throw new BadRequestException("companyId does not match your company context");
+    }
+
+    // Verify the actor belongs to the caller's company
+    const member = await this.prisma.companyMembership.findFirst({
+      where: {
+        companyId: callerCompanyId,
+        userId: actorUserId,
+        status: "ACTIVE",
+      },
+    });
+    if (!member) {
+      throw new BadRequestException("You do not belong to this company");
+    }
+
+    const adminMemberships = await this.prisma.companyMembership.findMany({
+      where: {
+        companyId: callerCompanyId,
+        role: { in: ["ADMIN", "SUPER_ADMIN"] },
+        status: "ACTIVE",
+        user: { deletedAt: null },
+      },
+      include: {
+        user: { select: { id: true, email: true, name: true } },
+      },
+    });
+
+    const admins = adminMemberships.map((m) => ({
+      id: m.user.id,
+      email: m.user.email,
+      name: m.user.name,
+      role: m.role,
+    }));
+    return { admins };
+  }
 }

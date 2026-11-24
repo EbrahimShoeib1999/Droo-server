@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service";
+import { AuditService } from "../audit/audit.service";
 import { TaskValidationService } from "./tasks-validator.service";
 import { CreateTaskDto } from "./dto/create-task.dto";
 import { UpdateTaskDto } from "./dto/update-task.dto";
@@ -81,7 +82,8 @@ export function mapTaskToResponse(task: any) {
 export class TasksService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly validator: TaskValidationService
+    private readonly validator: TaskValidationService,
+    private readonly auditService: AuditService
   ) {}
 
   async findAll(companyId: string, filter?: TaskFilterDto) {
@@ -266,6 +268,27 @@ export class TasksService {
       },
     });
 
+    // WP-10: Record audit event for task creation
+    await this.auditService.record(
+      companyId,
+      userId,
+      {
+        action: "created",
+        resourceType: "departmentTask",
+        resourceId: task.id,
+        before: null,
+        after: {
+          id: task.id,
+          title: task.title,
+          status: task.status,
+          assigneeId: task.assigneeId,
+          priority: task.priority,
+          type: task.type,
+        },
+        ip: undefined,
+      }
+    );
+
     return mapTaskToResponse(task);
   }
 
@@ -393,6 +416,29 @@ export class TasksService {
         history: { orderBy: { timestamp: "desc" }, take: 10 },
       },
     });
+
+    // WP-10: Record audit event for task update (only if changes were made)
+    if (historyEntries.length > 0) {
+      await this.auditService.record(
+        companyId,
+        userId,
+        {
+          action: "updated",
+          resourceType: "departmentTask",
+          resourceId: updated.id,
+          before: null,
+          after: {
+            id: updated.id,
+            title: updated.title,
+            status: updated.status,
+            assigneeId: updated.assigneeId,
+            priority: updated.priority,
+            type: updated.type,
+          },
+          ip: undefined,
+        }
+      );
+    }
 
     return mapTaskToResponse(updated);
   }

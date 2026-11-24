@@ -45,11 +45,12 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException("Authentication required");
     }
 
-    // Platform admins have all permissions — separate platform-level access model,
-    // not a normal employee membership in multiple companies.
-    if (user.isPlatformAdmin) {
-      return true;
-    }
+    // Gate A / F-01: NO ambient platform-admin bypass.
+    // Platform admins are evaluated through their own active company membership
+    // exactly like regular users. Platform-level access belongs to a separate
+    // control plane (WP-SaaS-03/05); tenant access by platform staff requires
+    // explicit, auditable authorization (stateful impersonation), never an
+    // automatic permission bypass on tenant endpoints.
 
     // Resolve company context deterministically by unique userId.
     const prisma = this.prisma || new PrismaService();

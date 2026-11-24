@@ -1,0 +1,57 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  UseGuards,
+  Query,
+} from "@nestjs/common";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { ResponseMessage } from "../common/decorators/response-message.decorator";
+import { SettingsService } from "./settings.service";
+import { CompanySettingsResponse, CreateCompanySettingsDto } from "./settings.service";
+
+@Controller("settings")
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+export class SettingsController {
+  constructor(private readonly settingsService: SettingsService) {}
+
+  /** WP-10: Get company settings */
+  @Get("company")
+  @ResponseMessage("Company settings retrieved")
+  async getCompanySettings(@CurrentUser() user: any) {
+    if (!user.companyId) {
+      throw new BadRequestException("Company ID not found in user context");
+    }
+    return this.settingsService.getCompanySettings(user.companyId);
+  }
+
+  /** WP-10: Update company settings (admin/super_admin only) */
+  @Post("company")
+  @ResponseMessage("Company settings updated")
+  async updateCompanySettings(
+    @CurrentUser() user: any,
+    @Body() dto: CreateCompanySettingsDto
+  ) {
+    if (!user.companyId) {
+      throw new BadRequestException("Company ID not found in user context");
+    }
+    return this.settingsService.updateCompanySettings(user.companyId, dto);
+  }
+
+  /** WP-10: Get user preferences */
+  @Get("user")
+  @ResponseMessage("User preferences retrieved")
+  async getUserPreferences(@CurrentUser() user: any) {
+    if (!user.companyId) {
+      throw new BadRequestException("Company ID not found in user context");
+    }
+    // For WP-10, user preferences are stored as part of company settings
+    // with user-specific overrides. Return company settings as the base.
+    return this.settingsService.getCompanySettings(user.companyId);
+  }
+}

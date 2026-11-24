@@ -8,6 +8,8 @@ import { HrModule } from "./hr/hr.module";
 import { CrmModule } from "./crm/crm.module";
 import { FinanceModule } from "./finance/finance.module";
 import { TasksModule } from "./tasks/tasks.module";
+import { AuditModule } from "./audit/audit.module";
+import { SettingsModule } from "./settings/settings.module";
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { TasksModule } from "./tasks/tasks.module";
     CrmModule,
     FinanceModule,
     TasksModule,
+    AuditModule,
+    SettingsModule,
   ],
 })
 export class AppModule {}
