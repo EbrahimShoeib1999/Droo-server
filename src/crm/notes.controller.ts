@@ -8,12 +8,15 @@ import {
   Post,
   Put,
   Query,
+  UnauthorizedException,
   UseGuards,
 } from "@nestjs/common";
 import { IsString, IsOptional } from "class-validator";
 import { NotesService } from "./notes.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator";
 
@@ -29,7 +32,7 @@ export class CreateNoteBody {
 
   @IsOptional()
   @IsString()
-  authorId?: string;
+  authorId?: string; // Accepted for backward compatibility with legacy frontend callers, but ignored by NotesService in favor of authenticated userId
 }
 
 export class UpdateNoteBody {
@@ -47,7 +50,8 @@ export class UpdateNoteBody {
 }
 
 @Controller("crm/notes")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("crm")
 export class NotesController {
   constructor(private readonly notesService: NotesService) {}
 
@@ -81,7 +85,10 @@ export class NotesController {
     @CurrentUser() user: { companyId: string; sub?: string; id?: string },
     @Body() body: CreateNoteBody
   ) {
-    const userId = user.id || user.sub || "system";
+    const userId = user.id || user.sub;
+    if (!userId) {
+      throw new UnauthorizedException("User identity not available");
+    }
     return this.notesService.create(user.companyId, userId, body);
   }
 

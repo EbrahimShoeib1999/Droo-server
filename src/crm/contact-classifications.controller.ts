@@ -13,6 +13,8 @@ import { IsString, IsOptional, IsBoolean } from "class-validator";
 import { ContactClassificationsService } from "./contact-classifications.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator";
 
@@ -63,7 +65,8 @@ export class UpdateClassificationBody {
 }
 
 @Controller("crm/contact-classifications")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("crm")
 export class ContactClassificationsController {
   constructor(
     private readonly classificationsService: ContactClassificationsService

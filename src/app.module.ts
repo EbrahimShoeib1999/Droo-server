@@ -10,6 +10,9 @@ import { FinanceModule } from "./finance/finance.module";
 import { TasksModule } from "./tasks/tasks.module";
 import { AuditModule } from "./audit/audit.module";
 import { SettingsModule } from "./settings/settings.module";
+import { EntitlementsModule } from "./entitlements/entitlements.module";
+import { ReconciliationModule } from "./reconciliation/reconciliation.module";
+import { PlatformModule } from "./platform/platform.module";
 
 @Module({
   imports: [
@@ -24,6 +27,9 @@ import { SettingsModule } from "./settings/settings.module";
     TasksModule,
     AuditModule,
     SettingsModule,
+    EntitlementsModule,
+    ReconciliationModule,
+    PlatformModule,
   ],
 })
 export class AppModule {}

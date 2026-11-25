@@ -19,6 +19,8 @@ import { IsString, IsOptional, IsNumber } from "class-validator";
 import { AttachmentsService } from "./attachments.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator";
 
@@ -83,7 +85,8 @@ export class UploadAttachmentBody {
 }
 
 @Controller("crm/attachments")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("crm")
 export class AttachmentsController {
   constructor(private readonly attachmentsService: AttachmentsService) {}
 

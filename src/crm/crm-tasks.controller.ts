@@ -14,6 +14,8 @@ import { IsString, IsOptional } from "class-validator";
 import { CrmTasksService } from "./crm-tasks.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator";
 
@@ -103,7 +105,8 @@ export class UpdateCrmTaskBody {
   tags?: string[];
 }
 
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("crm")
 @Controller("crm/tasks")
 export class CrmTasksController {
   constructor(private readonly crmTasksService: CrmTasksService) {}

@@ -14,6 +14,8 @@ import { IsString, IsOptional, IsBoolean } from "class-validator";
 import { NotificationsService } from "./notifications.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator";
 
@@ -44,7 +46,8 @@ export class CreateNotificationBody {
   read?: boolean;
 }
 
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("crm")
 @Controller("crm/notifications")
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}

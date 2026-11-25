@@ -13,6 +13,7 @@ import {
 import { IsEmail, IsString, MinLength, IsOptional } from "class-validator";
 import { AuthService } from "./auth.service";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
+import { EntitlementService } from "../entitlements/entitlement.service";
 import { RateLimit } from "../common/guards/rate-limit.guard";
 
 export class RegisterDto {
@@ -78,7 +79,19 @@ export class AcceptInvitationDto {
 
 @Controller("auth")
 export class AuthController {
-  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
+  constructor(
+    @Inject(AuthService) private readonly authService: AuthService,
+    private readonly entitlements: EntitlementService,
+  ) {}
+
+  @Get("my-entitlements")
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async myEntitlements(@Request() req: any) {
+    const companyId = req.user?.companyId;
+    if (!companyId) return { plan: null, subscriptionStatus: null, modules: {}, quotas: {} };
+    return this.entitlements.getMyEntitlements(companyId);
+  }
 
   @Post("register")
   @RateLimit({ max: 5, windowSeconds: 300 }) // 5 registrations per 5 minutes

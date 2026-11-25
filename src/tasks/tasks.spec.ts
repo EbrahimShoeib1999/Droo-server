@@ -3,6 +3,7 @@ import { BadRequestException, NotFoundException } from "@nestjs/common";
 import { TasksService, mapTaskToResponse } from "./tasks.service";
 import { TaskValidationService } from "./tasks-validator.service";
 import { PrismaService } from "../common/prisma.service";
+import { AuditService } from "../audit/audit.service";
 
 describe("TasksService (Unit)", () => {
   let service: TasksService;
@@ -52,12 +53,18 @@ describe("TasksService (Unit)", () => {
     }),
   };
 
+  const mockAuditService: any = {
+    record: jest.fn().mockResolvedValue({ id: "audit-1" }),
+    assertActiveMembership: jest.fn().mockResolvedValue(undefined),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TasksService,
         TaskValidationService,
         { provide: PrismaService, useValue: mockPrisma },
+        { provide: AuditService, useValue: mockAuditService },
       ],
     }).compile();
 

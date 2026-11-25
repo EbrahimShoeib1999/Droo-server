@@ -15,6 +15,8 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import { Response } from "express";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { PrismaService } from "../common/prisma.service";
 import { StorageService } from "../storage/storage.service";
@@ -22,7 +24,8 @@ import { validateUploadedFile } from "../crm/utils/file-validation";
 
 const MAX_TASK_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("tasks")
 @Controller("tasks")
 export class TaskAttachmentsController {
   constructor(

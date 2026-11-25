@@ -13,6 +13,10 @@ import {
 import { IsString, IsOptional } from "class-validator";
 import { EmployeesService } from "./employees.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 
 export class CreateEmployeeBody {
@@ -105,32 +109,55 @@ export class UpdateEmployeeBody {
   address?: string;
 }
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("hr")
 @Controller("hr/employees")
 export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
 
   @Post()
+  @RequirePermission("people.manage_employees")
   async create(@Body() body: CreateEmployeeBody, @CurrentUser() user: any) {
     return this.employeesService.create({ ...body, companyId: user.companyId }, user.companyId);
   }
 
   @Get()
+  @RequirePermission("people.view")
   async findAll(@CurrentUser() user: any) {
-    return this.employeesService.findAll(user.companyId);
+    const canManage = user?.permissions?.includes("people.manage_employees");
+    const employees = await this.employeesService.findAll(user.companyId);
+    const currentUserId = user.userId || user.id;
+    if (canManage) {
+      return employees;
+    }
+    return employees.map((emp) => {
+      if (emp.userId !== currentUserId) {
+        return { ...emp, salary: null };
+      }
+      return emp;
+    });
   }
 
   @Get(":id")
+  @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.employeesService.findOne(id, user.companyId);
+    const canManage = user?.permissions?.includes("people.manage_employees");
+    const employee = await this.employeesService.findOne(id, user.companyId);
+    const currentUserId = user.userId || user.id;
+    if (!canManage && employee.userId !== currentUserId) {
+      return { ...employee, salary: null };
+    }
+    return employee;
   }
 
   @Put(":id")
+  @RequirePermission("people.manage_employees")
   async update(@Param("id") id: string, @Body() body: UpdateEmployeeBody, @CurrentUser() user: any) {
     return this.employeesService.update(id, body, user.companyId);
   }
 
   @Delete(":id")
+  @RequirePermission("people.manage_employees")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     await this.employeesService.remove(id, user.companyId);
     return { removed: true };

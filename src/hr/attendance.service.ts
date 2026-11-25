@@ -27,7 +27,13 @@ export class UpdateAttendanceDto {
 export class AttendanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(data: CreateAttendanceDto, requestingUserCompanyId: string) {
+  async findEmployeeByUserId(userId: string, companyId: string) {
+    return this.prisma.employee.findFirst({
+      where: { userId, companyId, deletedAt: null },
+    });
+  }
+
+  async create(data: CreateAttendanceDto, requestingUserCompanyId: string, callerUser?: any) {
     // The user can only record attendance for employees in their own company
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot record attendance for a company you are not a member of");
@@ -38,6 +44,19 @@ export class AttendanceService {
     });
     if (!employee || employee.deletedAt) {
       throw new NotFoundException("Employee not found");
+    }
+
+    // Verify self-service vs people.correct_attendance
+    if (callerUser) {
+      const callerUserId = callerUser.userId || callerUser.id;
+      if (employee.userId !== callerUserId) {
+        const hasCorrectPerm = callerUser.permissions?.includes("people.correct_attendance");
+        if (!hasCorrectPerm) {
+          throw new ForbiddenException(
+            "Cannot record attendance for another employee without people.correct_attendance permission",
+          );
+        }
+      }
     }
 
     const date = data.date ?? new Date();

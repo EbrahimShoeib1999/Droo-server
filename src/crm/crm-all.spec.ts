@@ -19,6 +19,9 @@ describe("CRM Services (WP-05 through WP-12) Unit & Tenant Isolation Tests", () 
     deal: {
       findFirst: jest.fn().mockResolvedValue({ id: "d-1", companyId: companyA }),
     },
+    lead: {
+      findFirst: jest.fn().mockResolvedValue({ id: "lead-1", companyId: companyA }),
+    },
     crmContract: {
       findMany: jest.fn(),
       findFirst: jest.fn(),

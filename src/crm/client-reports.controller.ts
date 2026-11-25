@@ -14,6 +14,8 @@ import { IsString, IsOptional, IsNumber, IsArray } from "class-validator";
 import { ClientReportsService } from "./client-reports.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator";
 import { RateLimit } from "../common/guards/rate-limit.guard";
@@ -131,7 +133,8 @@ export class UpdateClientReportBody {
 }
 
 @Controller("crm/client-reports")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("crm")
 export class ClientReportsController {
   constructor(private readonly reportsService: ClientReportsService) {}
 

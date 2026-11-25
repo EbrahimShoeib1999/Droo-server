@@ -32,6 +32,12 @@ export class BranchesService {
       throw new NotFoundException("Company not found");
     }
 
+    const branchCount = (await this.prisma.branch.count?.({ where: { companyId: data.companyId } })) ?? 0;
+    const sub = await this.prisma.subscription?.findUnique?.({ where: { companyId: data.companyId }, include: { plan: true } });
+    if (sub && branchCount >= sub.plan.maxBranches) {
+      throw new BadRequestException("Branch quota exceeded");
+    }
+
     const existing = await this.prisma.branch.findFirst({
       where: { companyId: data.companyId, name: data.name },
     });

@@ -13,6 +13,8 @@ import { IsString, IsOptional, IsNumber } from "class-validator";
 import { DealsService } from "./deals.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator";
@@ -114,7 +116,8 @@ export class UpdateDealBody {
   tags?: any;
 }
 
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("crm")
 @Controller("crm/deals")
 export class DealsController {
   constructor(private readonly dealsService: DealsService) {}

@@ -53,6 +53,12 @@ export class EmployeesService {
       throw new NotFoundException("Company not found");
     }
 
+    const userCount = (await this.prisma.companyMembership.count?.({ where: { companyId: data.companyId } })) ?? 0;
+    const sub = await this.prisma.subscription?.findUnique?.({ where: { companyId: data.companyId }, include: { plan: true } });
+    if (sub && userCount >= sub.plan.maxUsers) {
+      throw new BadRequestException("User quota exceeded");
+    }
+
     const existing = await this.prisma.employee.findUnique({ where: { employeeNumber: data.employeeNumber } });
     if (existing) {
       throw new BadRequestException("Employee number already exists");

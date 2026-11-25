@@ -14,6 +14,8 @@ import { IsString, IsOptional, IsBoolean, IsDefined, Allow, IsArray } from "clas
 import { ContractsService } from "./contracts.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator";
 
@@ -110,7 +112,8 @@ export class UpdateContractBody {
 }
 
 @Controller("crm/contracts")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("crm")
 export class ContractsController {
   constructor(private readonly contractsService: ContractsService) {}
 

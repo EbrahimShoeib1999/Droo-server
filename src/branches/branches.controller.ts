@@ -12,6 +12,8 @@ import {
 import { IsString, IsOptional } from "class-validator";
 import { BranchesService } from "./branches.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 
 export class CreateBranchBody {
@@ -28,18 +30,20 @@ export class UpdateBranchBody {
   name?: string;
 }
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller("branches")
 export class BranchesController {
   constructor(private readonly branchesService: BranchesService) {}
 
   @Post()
+  @RequirePermission("company.manage")
   async create(@Body() body: CreateBranchBody, @CurrentUser() user: any) {
     const branch = await this.branchesService.create(body, user.companyId);
     return { data: branch, message: "Branch created" };
   }
 
   @Get("company/:companyId")
+  @RequirePermission("company.view")
   async findAll(@Param("companyId") companyId: string, @CurrentUser() user: any) {
     // Only allow listing branches of the user's own company
     if (companyId !== user.companyId) {
@@ -50,12 +54,14 @@ export class BranchesController {
   }
 
   @Get(":id")
+  @RequirePermission("company.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     const branch = await this.branchesService.findOne(id, user.companyId);
     return { data: branch, message: "Branch retrieved" };
   }
 
   @Put(":id")
+  @RequirePermission("company.manage")
   async update(
     @Param("id") id: string,
     @Body() body: UpdateBranchBody,
@@ -66,6 +72,7 @@ export class BranchesController {
   }
 
   @Delete(":id")
+  @RequirePermission("company.manage")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     await this.branchesService.remove(id, user.companyId);
     return { message: "Branch deleted" };

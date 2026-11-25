@@ -12,6 +12,9 @@ import {
 import { IsString, IsOptional } from "class-validator";
 import { CompaniesService } from "./companies.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator";
+import { AllowNoMembership } from "../auth/decorators/allow-no-membership.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 
 export class CreateCompanyBody {
@@ -47,27 +50,31 @@ export class UpdateCompanyBody {
   settings?: Record<string, unknown>;
 }
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller("companies")
 export class CompaniesController {
   constructor(private readonly companiesService: CompaniesService) {}
 
   @Post()
+  @AllowNoMembership()
   async create(@Body() body: CreateCompanyBody, @CurrentUser() user: any) {
-    return this.companiesService.create(body, user.userId);
+    return this.companiesService.create(body, user.userId || user.id);
   }
 
   @Get()
+  @RequirePermission("company.view")
   async findAll(@CurrentUser() user: any) {
     return this.companiesService.findAll(user.companyId);
   }
 
   @Get(":id")
+  @RequirePermission("company.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.companiesService.findOne(id, user.companyId);
   }
 
   @Put(":id")
+  @RequirePermission("company.manage")
   async update(
     @Param("id") id: string,
     @Body() body: UpdateCompanyBody,
@@ -77,12 +84,14 @@ export class CompaniesController {
   }
 
   @Delete(":id")
+  @RequirePermission("company.manage")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     await this.companiesService.remove(id, user.companyId);
     return { removed: true };
   }
 
   @Get(":id/memberships")
+  @RequirePermission("company.manage")
   async getMemberships(@Param("id") companyId: string, @CurrentUser() user: any) {
     // Only allow viewing memberships of the user's own company
     if (companyId !== user.companyId) {

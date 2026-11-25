@@ -78,24 +78,45 @@ export class AuthService {
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "")
         .slice(0, 16) || "company";
-      const company = await this.prisma.company.create({
-        data: {
-          id: `${slug}-${user.id.slice(0, 8)}`,
-          name: data.companyName,
-          defaultCurrency: "SAR",
-          settings: {},
-          ownerId: user.id,
-        },
-      });
-
-      await this.prisma.companyMembership.create({
-        data: {
-          userId: user.id,
-          companyId: company.id,
-          role: "ADMIN",
-          joinedAt: new Date(),
-          status: "ACTIVE",
-        },
+      await this.prisma.$transaction(async (tx) => {
+        const company = await tx.company.create({
+          data: {
+            id: `${slug}-${user.id.slice(0, 8)}`,
+            name: data.companyName!,
+            defaultCurrency: "SAR",
+            settings: {},
+            ownerId: user.id,
+          },
+        });
+        await tx.companyMembership.create({
+          data: {
+            userId: user.id,
+            companyId: company.id,
+            role: "ADMIN",
+            joinedAt: new Date(),
+            status: "ACTIVE",
+          },
+        });
+        const plan = await tx.subscriptionPlan.findFirst({ where: { code: "STARTER", isActive: true } }) || await tx.subscriptionPlan.findFirst({ where: { isActive: true } });
+        if (plan) {
+          const now = new Date();
+          const trialEnd = new Date(now.getTime() + plan.trialDays * 86400000);
+          await tx.subscription.create({
+            data: {
+              companyId: company.id,
+              planId: plan.id,
+              status: "TRIALING",
+              currentPeriodStart: now,
+              currentPeriodEnd: trialEnd,
+              trialStartedAt: now,
+              trialEndsAt: trialEnd,
+            },
+          });
+          const ents = await tx.planEntitlement.findMany({ where: { planId: plan.id, isIncluded: true } });
+          for (const e of ents) {
+            await tx.companyModule.create({ data: { companyId: company.id, moduleKey: e.moduleKey, isEnabled: true } });
+          }
+        }
       });
     }
 

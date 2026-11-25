@@ -23,7 +23,13 @@ export class UpdateLeaveRequestDto {
 export class LeaveRequestsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async create(data: CreateLeaveRequestDto, requestingUserCompanyId: string) {
+  async findEmployeeByUserId(userId: string, companyId: string) {
+    return this.prisma.employee.findFirst({
+      where: { userId, companyId, deletedAt: null },
+    });
+  }
+
+  async create(data: CreateLeaveRequestDto, requestingUserCompanyId: string, callerUser?: any) {
     // The user can only create leave requests for employees in their own company
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot create a leave request for a company you are not a member of");
@@ -34,6 +40,18 @@ export class LeaveRequestsService {
     });
     if (!employee || employee.deletedAt) {
       throw new NotFoundException("Employee not found");
+    }
+
+    // Verify self-service vs people.approve_leave / people.manage_employees
+    if (callerUser) {
+      const callerUserId = callerUser.userId || callerUser.id;
+      if (employee.userId !== callerUserId) {
+        const canApprove = callerUser.permissions?.includes("people.approve_leave");
+        const canManage = callerUser.permissions?.includes("people.manage_employees");
+        if (!canApprove && !canManage) {
+          throw new ForbiddenException("Cannot create a leave request for another employee");
+        }
+      }
     }
 
     if (data.endDate && data.startDate && data.endDate < data.startDate) {
@@ -80,9 +98,15 @@ export class LeaveRequestsService {
   async update(id: string, data: UpdateLeaveRequestDto, approvedByUserId: string, companyId: string) {
     const leaveRequest = await this.prisma.leaveRequest.findFirst({
       where: { id, companyId },
+      include: { employee: true },
     });
     if (!leaveRequest) {
       throw new NotFoundException("Leave request not found");
+    }
+
+    // Invariant: Self-approval prevention
+    if (leaveRequest.employee && leaveRequest.employee.userId === approvedByUserId) {
+      throw new ForbiddenException("Cannot approve or reject your own leave request");
     }
 
     return this.prisma.leaveRequest.update({

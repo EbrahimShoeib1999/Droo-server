@@ -10,6 +10,8 @@ import { RateLimitGuard } from "../common/guards/rate-limit.guard";
 
 const env = loadEnv();
 
+import { EntitlementsModule } from "../entitlements/entitlements.module";
+
 @Module({
   imports: [
     PassportModule.register({ defaultStrategy: "jwt" }),
@@ -19,6 +21,7 @@ const env = loadEnv();
         signOptions: { expiresIn: `${env.JWT_ACCESS_TTL_SECONDS}s` },
       }),
     }),
+    EntitlementsModule,
   ],
   controllers: [AuthController],
   providers: [AuthService, PrismaService, JwtStrategy, RateLimitGuard],

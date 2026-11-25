@@ -8,6 +8,9 @@ import {
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import { PERMISSIONS_KEY } from "../decorators/require-permission.decorator";
+import { IS_PUBLIC_KEY } from "../decorators/public.decorator";
+import { PLATFORM_ONLY_KEY } from "../decorators/platform-only.decorator";
+import { ALLOW_NO_MEMBERSHIP_KEY } from "../decorators/allow-no-membership.decorator";
 import { PrismaService } from "../../common/prisma.service";
 
 /**
@@ -17,6 +20,13 @@ import { PrismaService } from "../../common/prisma.service";
  * The @unique constraint on CompanyMembership.userId guarantees at most one
  * membership row per user, so findUnique({ where: { userId } }) is
  * deterministic and safe.
+ *
+ * Hardened in WP-SaaS-03 (Execution 7):
+ * - Eliminates early-return vulnerability when @RequirePermission metadata is missing.
+ * - Always authenticates and resolves tenant context unless exempted by @Public().
+ * - Checks @PlatformOnly() for platform-level endpoints.
+ * - Supports @AllowNoMembership() for onboarding endpoints.
+ * - Attaches companyId, role, and permissions to request and request.user.
  */
 @Injectable()
 export class PermissionsGuard implements CanActivate {
@@ -29,33 +39,52 @@ export class PermissionsGuard implements CanActivate {
     this.reflector = reflector || new Reflector();
   }
 
-  async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requiredPermissions = this.reflector.get<string[]>(
-      PERMISSIONS_KEY,
-      context.getHandler(),
-    );
+  private getMetadata<T>(key: string, context: ExecutionContext): T | undefined {
+    const handler = typeof context.getHandler === "function" ? context.getHandler() : undefined;
+    const targetClass = typeof context.getClass === "function" ? context.getClass() : undefined;
+    const targets = [handler, targetClass].filter((t): t is any => Boolean(t));
+    if (targets.length === 0) return undefined;
+    return this.reflector.getAllAndOverride<T>(key, targets);
+  }
 
-    if (!requiredPermissions || requiredPermissions.length === 0) {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    // 1. Check for @Public() decorator
+    const isPublic = this.getMetadata<boolean>(IS_PUBLIC_KEY, context);
+    if (isPublic) {
       return true;
     }
 
+    // 2. Authentication check: request.user must be present
     const request = context.switchToHttp().getRequest();
     const user = request.user;
     if (!user) {
       throw new ForbiddenException("Authentication required");
     }
 
-    // Gate A / F-01: NO ambient platform-admin bypass.
-    // Platform admins are evaluated through their own active company membership
-    // exactly like regular users. Platform-level access belongs to a separate
-    // control plane (WP-SaaS-03/05); tenant access by platform staff requires
-    // explicit, auditable authorization (stateful impersonation), never an
-    // automatic permission bypass on tenant endpoints.
+    // 3. Check for @PlatformOnly() decorator
+    const isPlatformOnly = this.getMetadata<boolean>(PLATFORM_ONLY_KEY, context);
+    if (isPlatformOnly) {
+      if (!user.isPlatformAdmin) {
+        throw new ForbiddenException("Platform admin access required");
+      }
+      return true;
+    }
 
-    // Resolve company context deterministically by unique userId.
+    // 4. Check for @AllowNoMembership() decorator (e.g. company creation/onboarding)
+    const allowNoMembership = this.getMetadata<boolean>(ALLOW_NO_MEMBERSHIP_KEY, context);
+    if (allowNoMembership) {
+      return true;
+    }
+
+    // 5. Tenant context resolution: resolve company membership deterministically
+    const userId = user.userId || user.id;
+    if (!userId) {
+      throw new ForbiddenException("Authentication required");
+    }
+
     const prisma = this.prisma || new PrismaService();
     const membership = await prisma.companyMembership.findUnique({
-      where: { userId: user.userId },
+      where: { userId },
       include: { company: true },
     });
 
@@ -75,20 +104,35 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException("Account is deactivated");
     }
 
-    // Attach resolved company context to the request for downstream use.
-    // Services must not trust client-supplied companyId; this is the authoritative value.
+    // WP-SaaS-03: Verify that any client/payload companyId matches authoritative active membership.
+    // Reject unverified or mismatched tenant context for all users (regular and platform admin).
+    if (user.companyId && user.companyId !== membership.companyId) {
+      throw new ForbiddenException("Tenant context mismatch or unverified");
+    }
+
+    // Authoritatively attach resolved company context and role to request and request.user
     request.companyId = membership.companyId;
     request.role = membership.role;
+    user.companyId = membership.companyId;
+    user.role = membership.role;
 
-    // Get all permissions for the user's role
+    // 6. Get all permissions for the user's membership role
     const rolePermissions = await prisma.rolePermission.findMany({
       where: { role: membership.role },
       include: { permission: true },
     });
 
     const userPermissions = rolePermissions.map((rp) => rp.permission.atom);
+    user.permissions = userPermissions;
 
-    // Check if user has all required permissions
+    // 7. Check required permission atoms
+    const requiredPermissions =
+      this.getMetadata<string[]>(PERMISSIONS_KEY, context) || [];
+
+    if (requiredPermissions.length === 0) {
+      return true;
+    }
+
     const missing = requiredPermissions.filter((p) => !userPermissions.includes(p));
     if (missing.length > 0) {
       throw new ForbiddenException(`Missing permissions: ${missing.join(", ")}`);

@@ -12,6 +12,10 @@ import {
 import { IsString, IsOptional } from "class-validator";
 import { InvoicesService } from "./invoices.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { EntitlementGuard } from "../entitlements/entitlement.guard";
+import { RequireModule } from "../entitlements/require-module.decorator";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator";
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 
 export class CreateInvoiceBody {
@@ -120,12 +124,14 @@ export class UpdateInvoiceBody {
   termsAndConditions?: string;
 }
 
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("finance")
 @Controller("finance/invoices")
 export class InvoicesController {
   constructor(private readonly invoicesService: InvoicesService) {}
 
   @Post()
+  @RequirePermission("company.manage")
   async create(
     @Body() body: CreateInvoiceBody,
     @CurrentUser() user: any,
@@ -139,24 +145,28 @@ export class InvoicesController {
   }
 
   @Get()
+  @RequirePermission("portals.billing")
   async findAll(@CurrentUser() user: any) {
     const invoices = await this.invoicesService.findAll(user.companyId);
     return { data: invoices, message: "Invoices listed" };
   }
 
   @Get(":id")
+  @RequirePermission("portals.billing")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.findOne(id, user.companyId);
     return { data: invoice, message: "Invoice retrieved" };
   }
 
   @Put(":id")
+  @RequirePermission("company.manage")
   async update(@Param("id") id: string, @Body() body: UpdateInvoiceBody, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.update(id, body, user.companyId);
     return { data: invoice, message: "Invoice updated" };
   }
 
   @Delete(":id")
+  @RequirePermission("company.manage")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     await this.invoicesService.remove(id, user.companyId);
     return { message: "Invoice deleted" };
