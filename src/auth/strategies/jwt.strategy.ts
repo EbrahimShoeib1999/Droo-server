@@ -32,6 +32,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
         name: true,
         nameAr: true,
         isPlatformAdmin: true,
+        platformRole: true,
         deletedAt: true,
       },
     });
@@ -43,7 +44,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
     let role = payload.role;
     let companyId = payload.companyId;
 
-    if (!user.isPlatformAdmin) {
+    if (user.isPlatformAdmin) {
+      role = "PLATFORM_ADMIN";
+      companyId = undefined;
+    } else {
       const membership = await this.prisma.companyMembership.findUnique({
         where: { userId: user.id },
         include: { company: true },
@@ -70,6 +74,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, "jwt") {
       role,
       companyId,
       isPlatformAdmin: user.isPlatformAdmin,
+      platformRole: user.platformRole ?? (user.isPlatformAdmin ? "PLATFORM_ADMIN" : null),
     };
   }
 }

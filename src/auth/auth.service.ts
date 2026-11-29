@@ -294,34 +294,39 @@ export class AuthService {
   }
 
   private async generateTokens(user: any): Promise<TokenPair & { user: any }> {
-    // Resolve membership deterministically by unique userId (not findFirst).
-    // The @unique constraint on CompanyMembership.userId guarantees at most one row.
-    const membership = await this.prisma.companyMembership.findUnique({
-      where: { userId: user.id },
-      include: { company: true },
-    });
-
-    if (!membership) {
-      throw new ForbiddenException("Account has no active company membership");
-    }
-
-    if (membership.status !== "ACTIVE") {
-      throw new ForbiddenException(`Membership is ${membership.status}`);
-    }
-
-    if (!membership.company || membership.company.deletedAt) {
-      throw new ForbiddenException("Company is inactive or deleted");
-    }
-
     if (user.deletedAt) {
       throw new ForbiddenException("Account is deactivated");
+    }
+
+    const isPlatformAdmin = user.isPlatformAdmin === true;
+    // Platform Owners administer the control plane without an artificial tenant
+    // membership. Tenant users still require one active company membership.
+    const membership = isPlatformAdmin
+      ? null
+      : await this.prisma.companyMembership.findUnique({
+          where: { userId: user.id },
+          include: { company: true },
+        });
+
+    if (!isPlatformAdmin) {
+      if (!membership) {
+        throw new ForbiddenException("Account has no active company membership");
+      }
+
+      if (membership.status !== "ACTIVE") {
+        throw new ForbiddenException(`Membership is ${membership.status}`);
+      }
+
+      if (!membership.company || membership.company.deletedAt) {
+        throw new ForbiddenException("Company is inactive or deleted");
+      }
     }
 
     const payload: JwtPayload = {
       userId: user.id,
       email: user.email,
-      role: membership.role,
-      companyId: membership.companyId,
+      role: isPlatformAdmin ? "PLATFORM_ADMIN" : membership!.role,
+      companyId: isPlatformAdmin ? undefined : membership!.companyId,
     };
 
     const accessToken = this.jwtService.sign(payload);
@@ -344,9 +349,10 @@ export class AuthService {
         email: user.email,
         name: user.name,
         nameAr: user.nameAr,
-        role: membership.role,
-        companyId: membership.companyId,
-        companyName: membership.company.name,
+        role: isPlatformAdmin ? "PLATFORM_ADMIN" : membership!.role,
+        companyId: isPlatformAdmin ? undefined : membership!.companyId,
+        companyName: isPlatformAdmin ? undefined : membership!.company.name,
+        isPlatformAdmin,
       },
     };
   }

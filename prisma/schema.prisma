@@ -114,6 +114,7 @@ model User {
   avatar           String              @default("")
   locale           String              @default("en")
   isPlatformAdmin  Boolean             @default(false) // platform_admin role [V]
+  platformRole     String?             // granular platform RBAC role (SUPER_ADMIN | PLATFORM_ADMIN | AUDITOR | SUPPORT | BILLING_ADMIN | OPERATIONS_ADMIN)
   onboardingStatus String              @default("pending") // pending | active [V: user doc field]
   country          String?
   createdAt        DateTime            @default(now())
@@ -1271,4 +1272,35 @@ model TrialClaim {
 
   @@index([companyId, status])
   @@index([expiresAt])
+}
+
+model PlatformNotification {
+  id        String   @id @default(cuid())
+  title     String
+  message   String
+  severity  String   @default("info")
+  category  String   @default("SYSTEM")
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([read, createdAt])
+  @@index([category])
+}
+
+model PlatformJobRun {
+  id           String    @id @default(cuid())
+  jobKey       String
+  jobName      String
+  status       String    @default("RUNNING")
+  startedAt    DateTime  @default(now())
+  finishedAt   DateTime?
+  durationMs   Int?
+  attempts     Int       @default(1)
+  errorMessage String?
+  triggeredBy  String    @default("SCHEDULER")
+  createdAt    DateTime  @default(now())
+
+  @@index([jobKey, startedAt])
+  @@index([status])
 }
