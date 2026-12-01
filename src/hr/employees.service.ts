@@ -81,6 +81,11 @@ export class EmployeesService {
       );
     }
 
+    const existingByUser = await this.prisma.employee.findUnique({ where: { userId: data.userId } });
+    if (existingByUser) {
+      throw new BadRequestException("An employee record already exists for this user");
+    }
+
     if (data.branchId) {
       const branch = await this.prisma.branch.findUnique({
         where: { id: data.branchId },
@@ -90,26 +95,33 @@ export class EmployeesService {
       }
     }
 
-    return this.prisma.employee.create({
-      data: {
-        userId: data.userId,
-        companyId: data.companyId,
-        branchId: data.branchId ?? null,
-        departmentId: data.departmentId ?? null,
-        employeeNumber: data.employeeNumber,
-        jobTitle: data.jobTitle,
-        jobTitleAr: data.jobTitleAr ?? "",
-        joiningDate: data.joiningDate ?? new Date(),
-        salary: data.salary ?? null,
-        currency: data.currency ?? "SAR",
-        phone: data.phone ?? null,
-        address: data.address ?? null,
-        workLocationId: data.workLocationId ?? null,
-        requireGps: data.requireGps ?? false,
-        mandatoryGps: data.mandatoryGps ?? false,
-      },
-      include: { user: true, company: true, branch: true, department: true },
-    });
+    try {
+      return this.prisma.employee.create({
+        data: {
+          userId: data.userId,
+          companyId: data.companyId,
+          branchId: data.branchId ?? null,
+          departmentId: data.departmentId ?? null,
+          employeeNumber: data.employeeNumber,
+          jobTitle: data.jobTitle,
+          jobTitleAr: data.jobTitleAr ?? "",
+          joiningDate: data.joiningDate ?? new Date(),
+          salary: data.salary ?? null,
+          currency: data.currency ?? "SAR",
+          phone: data.phone ?? null,
+          address: data.address ?? null,
+          workLocationId: data.workLocationId ?? null,
+          requireGps: data.requireGps ?? false,
+          mandatoryGps: data.mandatoryGps ?? false,
+        },
+        include: { user: true, company: true, branch: true, department: true },
+      });
+    } catch (error: any) {
+      if (error?.code === "P2002" || error?.message?.includes("Unique constraint")) {
+        throw new BadRequestException("An employee record already exists for this user");
+      }
+      throw error;
+    }
   }
 
   async findAll(companyId: string) {
@@ -175,5 +187,14 @@ export class EmployeesService {
       where: { id },
       data: { deletedAt: new Date() },
     });
+  }
+
+  async checkEmail(email: string, companyId: string) {
+    const employees = await this.prisma.employee.findMany({
+      where: { companyId, deletedAt: null },
+      include: { user: true },
+    });
+    const exists = employees.some((e) => e.user?.email.toLowerCase() === email.toLowerCase());
+    return { email, exists };
   }
 }

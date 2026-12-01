@@ -9,6 +9,7 @@ import {
   HttpCode,
   HttpStatus,
   Inject,
+  Patch,
 } from "@nestjs/common";
 import { ApiTags, ApiOperation } from "@nestjs/swagger";
 import { IsEmail, IsString, MinLength, IsOptional } from "class-validator";
@@ -78,6 +79,23 @@ export class AcceptInvitationDto {
   nameAr?: string;
 }
 
+export class UpdateProfileDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  nameAr?: string;
+
+  @IsOptional()
+  @IsString()
+  avatar?: string;
+
+  @IsOptional()
+  @IsString()
+  locale?: string;
+}
 @ApiTags("Auth")
 @Controller("auth")
 export class AuthController {
@@ -143,10 +161,10 @@ export class AuthController {
     return req.user;
   }
 
-  @Post("me")
+  @Patch("profile")
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
-  async me(@Request() req: any) {
-    return req.user;
+  async updateProfile(@Request() req: any, @Body() dto: UpdateProfileDto) {
+    return this.authService.updateProfile(req.user.userId || req.user.id, dto);
   }
 }

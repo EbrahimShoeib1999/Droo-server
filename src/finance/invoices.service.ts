@@ -57,36 +57,64 @@ export class InvoicesService {
       }
     }
 
-    return this.prisma.invoice.create({
-      data: {
-        companyId: data.companyId,
-        invoiceNumber: data.invoiceNumber,
-        status: (data.status as any) ?? "DRAFT",
-        customerId: data.customerId ?? null,
-        customerName: data.customerName ?? null,
-        issueDate: data.issueDate ?? new Date(),
-        dueDate: data.dueDate ?? new Date(),
-        subTotal: data.subTotal ?? 0,
-        totalTax: data.totalTax ?? 0,
-        totalDiscount: data.totalDiscount ?? 0,
-        grandTotal: data.grandTotal ?? 0,
-        amountPaid: 0,
-        currency: data.currency ?? "SAR",
-        notes: data.notes ?? null,
-        termsAndConditions: data.termsAndConditions ?? null,
-        items: {
-          create: items.map((item) => ({
-            description: item.description,
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            taxRate: item.taxRate ?? 0,
-            discount: item.discount ?? 0,
-            total: item.quantity * item.unitPrice,
-          })),
+    // Parse date fields that arrive as ISO strings from JSON request bodies
+    const parsedIssueDate = data.issueDate ? new Date(data.issueDate) : undefined;
+    const parsedDueDate = data.dueDate ? new Date(data.dueDate) : undefined;
+
+    // Calculate expected subtotal from items and enforce financial invariants
+    const calculatedSubTotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+    const clientSubTotal = data.subTotal ?? calculatedSubTotal;
+    if (clientSubTotal !== calculatedSubTotal) {
+      throw new BadRequestException(
+        `subTotal (${clientSubTotal}) does not match sum of item totals (${calculatedSubTotal})`,
+      );
+    }
+
+    const calculatedGrandTotal = clientSubTotal + (data.totalTax ?? 0) - (data.totalDiscount ?? 0);
+    const clientGrandTotal = data.grandTotal ?? calculatedGrandTotal;
+    if (clientGrandTotal !== calculatedGrandTotal) {
+      throw new BadRequestException(
+        `grandTotal (${clientGrandTotal}) does not match subTotal + totalTax - totalDiscount (${calculatedGrandTotal})`,
+      );
+    }
+
+    try {
+      return await this.prisma.invoice.create({
+        data: {
+          companyId: data.companyId,
+          invoiceNumber: data.invoiceNumber,
+          status: (data.status as any) ?? "DRAFT",
+          customerId: data.customerId ?? null,
+          customerName: data.customerName ?? null,
+          issueDate: parsedIssueDate ?? new Date(),
+          dueDate: parsedDueDate ?? new Date(),
+          subTotal: calculatedSubTotal,
+          totalTax: data.totalTax ?? 0,
+          totalDiscount: data.totalDiscount ?? 0,
+          grandTotal: calculatedGrandTotal,
+          amountPaid: 0,
+          currency: data.currency ?? "SAR",
+          notes: data.notes ?? null,
+          termsAndConditions: data.termsAndConditions ?? null,
+          items: {
+            create: items.map((item) => ({
+              description: item.description,
+              quantity: item.quantity,
+              unitPrice: item.unitPrice,
+              taxRate: item.taxRate ?? 0,
+              discount: item.discount ?? 0,
+              total: item.quantity * item.unitPrice,
+            })),
+          },
         },
-      },
-      include: { items: true, customer: true },
-    });
+        include: { items: true, customer: true },
+      });
+    } catch (error: any) {
+      if (error?.code === "P2002" || error?.message?.includes("Unique constraint")) {
+        throw new BadRequestException("Invoice number already exists");
+      }
+      throw error;
+    }
   }
 
   async findAll(companyId: string) {
@@ -123,8 +151,8 @@ export class InvoicesService {
         ...(data.status !== undefined && { status: data.status as any }),
         ...(data.customerId !== undefined && { customerId: data.customerId }),
         ...(data.customerName !== undefined && { customerName: data.customerName }),
-        ...(data.issueDate !== undefined && { issueDate: data.issueDate }),
-        ...(data.dueDate !== undefined && { dueDate: data.dueDate }),
+        ...(data.issueDate !== undefined && { issueDate: new Date(data.issueDate) }),
+        ...(data.dueDate !== undefined && { dueDate: new Date(data.dueDate) }),
         ...(data.subTotal !== undefined && { subTotal: data.subTotal }),
         ...(data.totalTax !== undefined && { totalTax: data.totalTax }),
         ...(data.totalDiscount !== undefined && { totalDiscount: data.totalDiscount }),

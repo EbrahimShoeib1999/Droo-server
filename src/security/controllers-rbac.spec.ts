@@ -264,7 +264,7 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
       await expect(executeGuard(controller, "remove", userAdmin)).resolves.toBe(true);
 
       const res = await controller.create({ invoiceNumber: "INV-101", companyId: companyA }, userAdmin);
-      expect(res.data.invoiceNumber).toBe("INV-101");
+      expect(res.invoiceNumber).toBe("INV-101");
     });
 
     it("DENIES ordinary EMPLOYEE from creating, updating, or deleting invoices", async () => {
@@ -291,7 +291,7 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
     it("allows EMPLOYEE with portals.billing to read invoices", async () => {
       await expect(executeGuard(controller, "findAll", userEmployee)).resolves.toBe(true);
       const res = await controller.findAll(userEmployee);
-      expect(res.data).toHaveLength(1);
+      expect(res).toHaveLength(1);
     });
   });
 
@@ -327,7 +327,7 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
         { employeeId: "emp-self", companyId: companyA },
         userEmployee,
       );
-      expect(res.data.employeeId).toBe("emp-self");
+      expect(res.employeeId).toBe("emp-self");
     });
 
     it("DENIES employee from recording attendance for other employees without permission", async () => {
@@ -341,13 +341,13 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
         { employeeId: "emp-other", companyId: companyA },
         userAdmin,
       );
-      expect(res.data.employeeId).toBe("emp-other");
+      expect(res.employeeId).toBe("emp-other");
     });
 
     it("restricts regular employee to viewing only their own attendance", async () => {
       // Employee queries their own attendance
       const res = await controller.findAll(userEmployee, "emp-self");
-      expect(res.data).toHaveLength(1);
+      expect(res).toHaveLength(1);
 
       // Employee tries to query someone else's attendance
       await expect(controller.findAll(userEmployee, "emp-other")).rejects.toThrow(
@@ -455,7 +455,7 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
         { employeeId: "emp-caller", companyId: companyA, type: "ANNUAL", reason: "Vacation" },
         userEmployee,
       );
-      expect(res.data.status).toBe("PENDING");
+      expect(res.status).toBe("PENDING");
     });
 
     it("DENIES employee from submitting leave requests for other employees", async () => {
@@ -470,7 +470,7 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
     it("restricts employee to viewing only their own leave requests", async () => {
       // Querying own leave requests
       const res = await controller.findAll(userEmployee, "emp-caller");
-      expect(res.data).toHaveLength(1);
+      expect(res).toHaveLength(1);
 
       // Querying another employee's leave requests
       await expect(controller.findAll(userEmployee, "emp-other")).rejects.toThrow(
@@ -500,8 +500,8 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
     it("ALLOWS manager/admin to approve other employees' leave requests", async () => {
       await expect(executeGuard(controller, "update", userAdmin)).resolves.toBe(true);
       const res = await controller.update("lr-1", { status: "APPROVED" }, userAdmin);
-      expect(res.data.status).toBe("APPROVED");
-      expect(res.data.approvedById).toBe("user-admin");
+      expect(res.status).toBe("APPROVED");
+      expect(res.approvedById).toBe("user-admin");
     });
   });
 

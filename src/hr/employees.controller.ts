@@ -110,7 +110,7 @@ export class UpdateEmployeeBody {
 }
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
-@RequireModule("hr")
+@RequireModule("hr_core")
 @Controller("hr/employees")
 export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
@@ -161,5 +161,19 @@ export class EmployeesController {
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     await this.employeesService.remove(id, user.companyId);
     return { removed: true };
+  }
+
+  @Get("check-email")
+  @RequirePermission("people.view")
+  async checkEmail(
+    @Query("email") email: string,
+    @Query("companyId") companyId: string,
+    @CurrentUser() user: any,
+  ) {
+    const targetCompanyId = companyId || user.companyId;
+    if (targetCompanyId !== user.companyId) {
+      throw new ForbiddenException("Cannot check emails for another company");
+    }
+    return this.employeesService.checkEmail(email, targetCompanyId);
   }
 }

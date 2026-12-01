@@ -45,7 +45,7 @@ export class UpdateLeaveRequestBody {
 }
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
-@RequireModule("hr")
+@RequireModule("hr_core")
 @Controller("hr/leave-requests")
 export class LeaveRequestsController {
   constructor(private readonly leaveRequestsService: LeaveRequestsService) {}
@@ -58,7 +58,7 @@ export class LeaveRequestsController {
       user.companyId,
       user,
     );
-    return { data: leaveRequest, message: "Leave request created" };
+    return leaveRequest;
   }
 
   @Get()
@@ -76,7 +76,7 @@ export class LeaveRequestsController {
         user.companyId,
       );
       if (!callerEmployee) {
-        return { data: [], message: "Leave requests listed" };
+        return [];
       }
       if (employeeId && employeeId !== callerEmployee.id) {
         throw new ForbiddenException("Cannot view another employee's leave requests");
@@ -84,7 +84,7 @@ export class LeaveRequestsController {
       effectiveEmployeeId = callerEmployee.id;
     }
     const requests = await this.leaveRequestsService.findAll(user.companyId, effectiveEmployeeId, status);
-    return { data: requests, message: "Leave requests listed" };
+    return requests;
   }
 
   @Get(":id")
@@ -96,7 +96,7 @@ export class LeaveRequestsController {
     if (!canApprove && leaveRequest.employee?.userId !== currentUserId) {
       throw new ForbiddenException("Cannot view another employee's leave request");
     }
-    return { data: leaveRequest, message: "Leave request retrieved" };
+    return leaveRequest;
   }
 
   @Put(":id")
@@ -112,6 +112,6 @@ export class LeaveRequestsController {
       user.userId || user.id,
       user.companyId,
     );
-    return { data: leaveRequest, message: "Leave request updated" };
+    return leaveRequest;
   }
 }

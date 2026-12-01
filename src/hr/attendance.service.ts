@@ -4,20 +4,29 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service";
 
 export class CreateAttendanceDto {
   employeeId!: string;
   companyId!: string;
+
+  @Type(() => Date)
   date?: Date;
+
+  @Type(() => Date)
   checkIn?: Date;
+
+  @Type(() => Date)
   checkOut?: Date;
+
   status?: string;
   location?: string;
   notes?: string;
 }
 
 export class UpdateAttendanceDto {
+  @Type(() => Date)
   checkOut?: Date;
   status?: string;
   notes?: string;
@@ -59,7 +68,12 @@ export class AttendanceService {
       }
     }
 
-    const date = data.date ?? new Date();
+    // Parse date fields that arrive as ISO strings from JSON request bodies
+    const parsedDate = data.date ? new Date(data.date) : new Date();
+    const parsedCheckIn = data.checkIn ? new Date(data.checkIn) : null;
+    const parsedCheckOut = data.checkOut ? new Date(data.checkOut) : null;
+
+    const date = parsedDate;
     const existing = await this.prisma.attendance.findFirst({
       where: { employeeId: data.employeeId, date },
     });
@@ -68,10 +82,10 @@ export class AttendanceService {
     }
 
     let lateMinutes = 0;
-    if (data.checkIn) {
+    if (parsedCheckIn) {
       const startOfDay = new Date(date);
       startOfDay.setHours(9, 0, 0, 0); // 9 AM start
-      const diffMs = data.checkIn.getTime() - startOfDay.getTime();
+      const diffMs = parsedCheckIn.getTime() - startOfDay.getTime();
       lateMinutes = diffMs > 0 ? Math.floor(diffMs / 60000) : 0;
     }
 
@@ -80,8 +94,8 @@ export class AttendanceService {
         employeeId: data.employeeId,
         companyId: data.companyId,
         date,
-        checkIn: data.checkIn ?? null,
-        checkOut: data.checkOut ?? null,
+        checkIn: parsedCheckIn ?? null,
+        checkOut: parsedCheckOut ?? null,
         status: data.status ?? "present",
         lateMinutes,
         location: data.location ?? null,
@@ -124,7 +138,7 @@ export class AttendanceService {
     return this.prisma.attendance.update({
       where: { id },
       data: {
-        ...(data.checkOut !== undefined && { checkOut: data.checkOut }),
+        ...(data.checkOut !== undefined && { checkOut: data.checkOut ? new Date(data.checkOut) : null }),
         ...(data.status !== undefined && { status: data.status }),
         ...(data.notes !== undefined && { notes: data.notes }),
       },

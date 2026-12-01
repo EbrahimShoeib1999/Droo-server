@@ -61,7 +61,7 @@ export class UpdateAttendanceBody {
 }
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
-@RequireModule("hr")
+@RequireModule("hr_core")
 @Controller("hr/attendance")
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
@@ -74,7 +74,7 @@ export class AttendanceController {
       user.companyId,
       user,
     );
-    return { data: attendance, message: "Attendance recorded" };
+    return attendance;
   }
 
   @Get()
@@ -91,7 +91,7 @@ export class AttendanceController {
         user.companyId,
       );
       if (!callerEmployee) {
-        return { data: [], message: "Attendance listed" };
+        return [];
       }
       if (employeeId && employeeId !== callerEmployee.id) {
         throw new ForbiddenException(
@@ -101,7 +101,7 @@ export class AttendanceController {
       effectiveEmployeeId = callerEmployee.id;
     }
     const attendance = await this.attendanceService.findAll(user.companyId, effectiveEmployeeId);
-    return { data: attendance, message: "Attendance listed" };
+    return attendance;
   }
 
   @Get(":id")
@@ -113,13 +113,13 @@ export class AttendanceController {
     if (!hasViewAll && attendance.employee?.userId !== currentUserId) {
       throw new ForbiddenException("Cannot view another employee's attendance record");
     }
-    return { data: attendance, message: "Attendance retrieved" };
+    return attendance;
   }
 
   @Put(":id")
   @RequirePermission("people.correct_attendance")
   async update(@Param("id") id: string, @Body() body: UpdateAttendanceBody, @CurrentUser() user: any) {
     const attendance = await this.attendanceService.update(id, body, user.companyId);
-    return { data: attendance, message: "Attendance updated" };
+    return attendance;
   }
 }

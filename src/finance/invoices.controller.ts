@@ -19,8 +19,9 @@ import { RequirePermission } from "../auth/decorators/require-permission.decorat
 import { CurrentUser } from "../auth/decorators/current-user.decorator";
 
 export class CreateInvoiceBody {
+  @IsOptional()
   @IsString()
-  companyId!: string;
+  companyId?: string;
 
   @IsString()
   invoiceNumber!: string;
@@ -67,6 +68,7 @@ export class CreateInvoiceBody {
   @IsString()
   termsAndConditions?: string;
 
+  @IsOptional()
   items?: Array<{
     description: string;
     quantity: number;
@@ -141,34 +143,34 @@ export class InvoicesController {
       body.items ?? [],
       user.companyId,
     );
-    return { data: invoice, message: "Invoice created" };
+    return invoice;
   }
 
   @Get()
   @RequirePermission("portals.billing")
   async findAll(@CurrentUser() user: any) {
     const invoices = await this.invoicesService.findAll(user.companyId);
-    return { data: invoices, message: "Invoices listed" };
+    return invoices;
   }
 
   @Get(":id")
   @RequirePermission("portals.billing")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.findOne(id, user.companyId);
-    return { data: invoice, message: "Invoice retrieved" };
+    return invoice;
   }
 
   @Put(":id")
   @RequirePermission("company.manage")
   async update(@Param("id") id: string, @Body() body: UpdateInvoiceBody, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.update(id, body, user.companyId);
-    return { data: invoice, message: "Invoice updated" };
+    return invoice;
   }
 
   @Delete(":id")
   @RequirePermission("company.manage")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
-    await this.invoicesService.remove(id, user.companyId);
-    return { message: "Invoice deleted" };
+    const invoice = await this.invoicesService.remove(id, user.companyId);
+    return invoice;
   }
 }

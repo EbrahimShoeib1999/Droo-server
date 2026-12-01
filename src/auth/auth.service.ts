@@ -293,6 +293,32 @@ export class AuthService {
     }
   }
 
+  async updateProfile(userId: string, data: { name?: string; nameAr?: string; avatar?: string; locale?: string }) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException("User not found");
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.nameAr !== undefined && { nameAr: data.nameAr }),
+        ...(data.avatar !== undefined && { avatar: data.avatar }),
+        ...(data.locale !== undefined && { locale: data.locale }),
+      },
+    });
+
+    return {
+      id: updated.id,
+      email: updated.email,
+      name: updated.name,
+      nameAr: updated.nameAr,
+      avatar: updated.avatar,
+      locale: updated.locale,
+    };
+  }
+
   private async generateTokens(user: any): Promise<TokenPair & { user: any }> {
     if (user.deletedAt) {
       throw new ForbiddenException("Account is deactivated");

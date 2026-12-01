@@ -4,14 +4,20 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service";
 
 export class CreateLeaveRequestDto {
   employeeId!: string;
   companyId!: string;
   type!: string;
+
+  @Type(() => Date)
   startDate?: Date;
+
+  @Type(() => Date)
   endDate?: Date;
+
   reason!: string;
 }
 
@@ -54,7 +60,11 @@ export class LeaveRequestsService {
       }
     }
 
-    if (data.endDate && data.startDate && data.endDate < data.startDate) {
+    // Parse date fields that arrive as ISO strings from JSON request bodies
+    const parsedStartDate = data.startDate ? new Date(data.startDate) : undefined;
+    const parsedEndDate = data.endDate ? new Date(data.endDate) : undefined;
+
+    if (parsedEndDate && parsedStartDate && parsedEndDate < parsedStartDate) {
       throw new BadRequestException("End date must be after start date");
     }
 
@@ -63,8 +73,8 @@ export class LeaveRequestsService {
         employeeId: data.employeeId,
         companyId: data.companyId,
         type: data.type as any,
-        startDate: data.startDate ?? new Date(),
-        endDate: data.endDate ?? new Date(),
+        startDate: parsedStartDate ?? new Date(),
+        endDate: parsedEndDate ?? new Date(),
         reason: data.reason,
         status: "PENDING",
       },
