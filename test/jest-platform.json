@@ -1,0 +1,15 @@
+{
+  "testEnvironment": "node",
+  "rootDir": "..",
+  "roots": ["<rootDir>/test"],
+  "testMatch": ["**/platform*.spec.ts", "**/platform*.e2e-spec.ts"],
+  "transform": {
+    "^.+\\.ts$": ["ts-jest", { "tsconfig": "tsconfig.json", "diagnostics": false }]
+  },
+  "transformIgnorePatterns": [
+    "node_modules/(?!(@nestjs|@prisma|bcryptjs|uuid|supertest|class-validator|class-transformer|reflect-metadata))"
+  ],
+  "moduleFileExtensions": ["ts", "js", "json"],
+  "clearMocks": true,
+  "testTimeout": 60000
+}

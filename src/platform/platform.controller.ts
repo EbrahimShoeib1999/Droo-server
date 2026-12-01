@@ -15,6 +15,25 @@ import {
   Request,
 } from "@nestjs/common";
 import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, IsUrl, IsDateString } from "class-validator";
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiBody,
+  ApiResponse,
+  ApiOkResponse,
+  ApiCreatedResponse,
+  ApiProperty,
+  ApiPropertyOptional,
+  ApiExtraModels,
+} from "@nestjs/swagger";
+import {
+  ApiSuccessEnvelopeDto,
+  PaginatedApiSuccessEnvelopeDto,
+  ApiErrorResponseDto,
+} from "../common/dto/api-response.dto";
 import { RoleSlug } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
@@ -37,222 +56,292 @@ import { randomBytes } from "crypto";
 // ---------------------------------------------------------------------------
 
 export class ChangeCompanyStatusDto {
+  @ApiProperty({
+    description: "New tenant lifecycle status.",
+    enum: ["ACTIVE", "SUSPENDED", "ARCHIVED", "PROVISIONING", "PENDING_SETUP"],
+    example: "SUSPENDED",
+  })
   @IsString()
   @IsEnum(["ACTIVE", "SUSPENDED", "ARCHIVED", "PROVISIONING", "PENDING_SETUP"])
   status!: "ACTIVE" | "SUSPENDED" | "ARCHIVED" | "PROVISIONING" | "PENDING_SETUP";
 }
 
 export class CreatePlanDto {
+  @ApiProperty({ description: "Stable plan code (unique).", example: "pro" })
   @IsString()
   code!: string;
 
+  @ApiProperty({ description: "Plan display name.", example: "Pro" })
   @IsString()
   name!: string;
 
+  @ApiPropertyOptional({ description: "Arabic display name.", example: "احترافي" })
   @IsOptional()
   @IsString()
   nameAr?: string;
 
+  @ApiPropertyOptional({ description: "Plan description.", example: "For growing teams" })
   @IsOptional()
   @IsString()
   description?: string;
 
+  @ApiPropertyOptional({ description: "ISO currency code.", example: "SAR" })
   @IsOptional()
   @IsString()
   currency?: string;
 
+  @ApiPropertyOptional({ description: "Monthly price in minor units.", minimum: 0, example: 9900 })
   @IsOptional()
   @IsInt()
   @Min(0)
   priceMonthly?: number;
 
+  @ApiPropertyOptional({ description: "Yearly price in minor units.", minimum: 0, example: 99000 })
   @IsOptional()
   @IsInt()
   @Min(0)
   priceYearly?: number;
 
+  @ApiPropertyOptional({ description: "Maximum users included.", minimum: 1, example: 25 })
   @IsOptional()
   @IsInt()
   @Min(1)
   maxUsers?: number;
 
+  @ApiPropertyOptional({ description: "Maximum branches included.", minimum: 1, example: 3 })
   @IsOptional()
   @IsInt()
   @Min(1)
   maxBranches?: number;
 
+  @ApiPropertyOptional({ description: "Storage quota in MB.", minimum: 0, example: 10240 })
   @IsOptional()
   @IsInt()
   @Min(0)
   storageQuotaMb?: number;
 
+  @ApiPropertyOptional({ description: "Trial length in days.", minimum: 1, example: 14 })
   @IsOptional()
   @IsInt()
   @Min(1)
   trialDays?: number;
 
+  @ApiPropertyOptional({ description: "Whether the plan is publicly selectable.", example: true })
   @IsOptional()
   @IsBoolean()
   isPublic?: boolean;
 
+  @ApiPropertyOptional({ description: "Whether the plan can be used.", example: true })
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
 
+  @ApiPropertyOptional({
+    description: "Catalog module keys included by default.",
+    type: [String],
+    example: ["crm", "hr"],
+  })
   @IsOptional()
   @IsString({ each: true })
   moduleKeys?: string[];
 }
 
 export class UpdatePlanDto {
+  @ApiPropertyOptional({ description: "Plan display name.", example: "Pro Plus" })
   @IsOptional()
   @IsString()
   name?: string;
 
+  @ApiPropertyOptional({ description: "Arabic display name.", example: "احترافي بلس" })
   @IsOptional()
   @IsString()
   nameAr?: string;
 
+  @ApiPropertyOptional({ description: "Plan description." })
   @IsOptional()
   @IsString()
   description?: string;
 
+  @ApiPropertyOptional({ description: "ISO currency code.", example: "SAR" })
   @IsOptional()
   @IsString()
   currency?: string;
 
+  @ApiPropertyOptional({ description: "Monthly price in minor units.", minimum: 0 })
   @IsOptional()
   @IsInt()
   @Min(0)
   priceMonthly?: number;
 
+  @ApiPropertyOptional({ description: "Yearly price in minor units.", minimum: 0 })
   @IsOptional()
   @IsInt()
   @Min(0)
   priceYearly?: number;
 
+  @ApiPropertyOptional({ description: "Maximum users included.", minimum: 1 })
   @IsOptional()
   @IsInt()
   @Min(1)
   maxUsers?: number;
 
+  @ApiPropertyOptional({ description: "Maximum branches included.", minimum: 1 })
   @IsOptional()
   @IsInt()
   @Min(1)
   maxBranches?: number;
 
+  @ApiPropertyOptional({ description: "Storage quota in MB.", minimum: 0 })
   @IsOptional()
   @IsInt()
   @Min(0)
   storageQuotaMb?: number;
 
+  @ApiPropertyOptional({ description: "Trial length in days.", minimum: 1 })
   @IsOptional()
   @IsInt()
   @Min(1)
   trialDays?: number;
 
+  @ApiPropertyOptional({ description: "Whether the plan is publicly selectable." })
   @IsOptional()
   @IsBoolean()
   isPublic?: boolean;
 
+  @ApiPropertyOptional({ description: "Whether the plan can be used." })
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
 }
 
 export class ChangeSubscriptionDto {
+  @ApiPropertyOptional({ description: "Target plan id (must be active)." })
   @IsOptional()
   @IsString()
   planId?: string;
 
+  @ApiPropertyOptional({
+    description: "New subscription status.",
+    enum: ["TRIALING", "ACTIVE", "PAST_DUE", "GRACE_PERIOD", "SUSPENDED", "CANCELLED", "EXPIRED"],
+    example: "ACTIVE",
+  })
   @IsOptional()
   @IsEnum(["TRIALING", "ACTIVE", "PAST_DUE", "GRACE_PERIOD", "SUSPENDED", "CANCELLED", "EXPIRED"])
   status?: "TRIALING" | "ACTIVE" | "PAST_DUE" | "GRACE_PERIOD" | "SUSPENDED" | "CANCELLED" | "EXPIRED";
 
+  @ApiPropertyOptional({ description: "Billing interval.", enum: ["MONTHLY", "YEARLY"], example: "MONTHLY" })
   @IsOptional()
   @IsEnum(["MONTHLY", "YEARLY"])
   billingInterval?: "MONTHLY" | "YEARLY";
 
+  @ApiPropertyOptional({ description: "Reason recorded in subscription history." })
   @IsOptional()
   @IsString()
   reason?: string;
 }
 
 export class UpsertModuleDto {
+  @ApiProperty({ description: "Stable catalog module key (unique).", example: "crm" })
   @IsString()
   key!: string;
 
+  @ApiProperty({ description: "Module display name.", example: "CRM" })
   @IsString()
   name!: string;
 
+  @ApiPropertyOptional({ description: "Arabic display name.", example: "إدارة العملاء" })
   @IsOptional()
   @IsString()
   nameAr?: string;
 
+  @ApiPropertyOptional({ description: "Module description." })
   @IsOptional()
   @IsString()
   description?: string;
 
+  @ApiPropertyOptional({ description: "Catalog category.", example: "CORE" })
   @IsOptional()
   @IsString()
   category?: string;
 
+  @ApiPropertyOptional({ description: "Optional icon token." })
   @IsOptional()
   @IsString()
   icon?: string;
 
+  @ApiPropertyOptional({ description: "Whether the module is globally active.", example: true })
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
 }
 
 export class ToggleCompanyModuleDto {
+  @ApiProperty({ description: "Requested activation state (route path also encodes enable/disable).", example: true })
   @IsBoolean()
   isEnabled!: boolean;
 }
 
 export class PlatformOverrideDto {
+  @ApiProperty({ description: "Target company id." })
   @IsString()
   companyId!: string;
 
+  @ApiProperty({ description: "Catalog module key.", example: "crm" })
   @IsString()
   moduleKey!: string;
 
+  @ApiProperty({ description: "Grant or deny the module for the company.", enum: ["GRANT", "DENY"], example: "GRANT" })
   @IsEnum(["GRANT", "DENY"])
   overrideType!: "GRANT" | "DENY";
 
+  @ApiPropertyOptional({ description: "Reason recorded in audit log." })
   @IsOptional()
   @IsString()
   reason?: string;
 
+  @ApiPropertyOptional({ description: "ISO expiry timestamp; empty means no expiry." })
   @IsOptional()
   @IsDateString()
   expiresAt?: string;
 }
 
 export class ChangeUserStatusDto {
+  @ApiProperty({ description: "Tenant membership status.", enum: ["ACTIVE", "SUSPENDED", "REMOVED"], example: "SUSPENDED" })
   @IsEnum(["ACTIVE", "SUSPENDED", "REMOVED"])
   status!: "ACTIVE" | "SUSPENDED" | "REMOVED";
 }
 
 export class ChangeUserRoleDto {
+  @ApiProperty({
+    description: "Tenant role slug.",
+    enum: ["PLATFORM_ADMIN", "SUPER_ADMIN", "ADMIN", "MANAGER", "GLOBAL_HR_MANAGER", "EMPLOYEE", "VIEWER"],
+    example: "MANAGER",
+  })
   @IsEnum(RoleSlug)
   role!: RoleSlug;
 }
 
 export class StartImpersonationDto {
+  @ApiProperty({ description: "Company to impersonate." })
   @IsString()
   companyId!: string;
 
+  @ApiPropertyOptional({ description: "Optional target tenant user." })
   @IsOptional()
   @IsString()
   targetUserId?: string;
 
+  @ApiProperty({ description: "Mandatory reason (min 3 characters), recorded in audit log.", minLength: 3, example: "Support ticket investigation" })
   @IsString()
   reason!: string;
 }
 
 export class ChangeStaffRoleDto {
+  @ApiProperty({
+    description: "Platform role slug.",
+    enum: ["SUPER_ADMIN", "PLATFORM_ADMIN", "AUDITOR", "SUPPORT", "BILLING_ADMIN", "OPERATIONS_ADMIN"],
+    example: "SUPPORT",
+  })
   @IsString()
   role!: string;
 }
@@ -302,6 +391,9 @@ async function audit(
 // ---------------------------------------------------------------------------
 
 @UseGuards(JwtAuthGuard, PlatformAdminGuard, PermissionsGuard, PlatformPermissionGuard)
+@ApiTags("Platform")
+@ApiBearerAuth("bearer")
+@ApiExtraModels(ApiSuccessEnvelopeDto, PaginatedApiSuccessEnvelopeDto, ApiErrorResponseDto)
 @Controller("platform")
 export class PlatformController {
   constructor(
@@ -319,6 +411,16 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Platform Operations")
+  @ApiOperation({ summary: "Get platform analytics overview", description: "Get platform analytics overview. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "from", required: false, type: String, description: "ISO date lower bound" })
+  @ApiQuery({ name: "to", required: false, type: String, description: "ISO date upper bound" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("analytics")
   async getAnalytics(@Query("from") from?: string, @Query("to") to?: string) {
     return this.analytics.getOverview(
@@ -332,6 +434,17 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Tenants")
+  @ApiOperation({ summary: "List companies (tenants)", description: "List companies (tenants). Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiQuery({ name: "search", required: false, type: String, description: "Case-insensitive text search" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("companies")
   async listCompanies(@Request() req: any, @Query("page") page = "1", @Query("limit") limit = "20", @Query("search") search?: string) {
     const actor = actorOf(req);
@@ -356,6 +469,20 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Global Users")
+  @ApiOperation({ summary: "List global users", description: "List global users. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiQuery({ name: "search", required: false, type: String, description: "Case-insensitive text search" })
+  @ApiQuery({ name: "role", required: false, type: String, description: "Filter by role slug" })
+  @ApiQuery({ name: "status", required: false, type: String, description: "Filter by status" })
+  @ApiQuery({ name: "companyId", required: false, type: String, description: "Filter by company id" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("users")
   async listUsers(
     @Query("page") page = "1",
@@ -432,6 +559,16 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Tenants")
+  @ApiOperation({ summary: "Get company details", description: "Get company details. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("companies/:id")
   async getCompany(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
@@ -454,6 +591,17 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("companies.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Tenants")
+  @ApiOperation({ summary: "Change company lifecycle status", description: "Change company lifecycle status. Authentication: Bearer JWT (platform staff only). Required permission: companies.write." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiBody({ type: ChangeCompanyStatusDto, required: true })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Patch("companies/:id/status")
   async changeCompanyStatus(@Request() req: any, @Param("id") id: string, @Body() body: ChangeCompanyStatusDto) {
     const actor = actorOf(req);
@@ -476,6 +624,16 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Entitlements")
+  @ApiOperation({ summary: "Inspect a company's effective entitlements", description: "Inspect a company's effective entitlements. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("companies/:id/entitlements")
   async getCompanyEntitlements(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
@@ -489,6 +647,17 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Entitlements")
+  @ApiOperation({ summary: "Run entitlement reconciliation (dry-run by default)", description: "Run entitlement reconciliation (dry-run by default). Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "companyId", description: "Company (tenant) identifier", type: String })
+  @ApiQuery({ name: "apply", required: false, type: String, description: "Set to true to apply reconciliation instead of dry-run" })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("reconciliation/:companyId")
   async reconcileCompany(@Request() req: any, @Param("companyId") companyId: string, @Query("apply") apply = "false") {
     const actor = actorOf(req);
@@ -514,6 +683,14 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Plans")
+  @ApiOperation({ summary: "List subscription plans", description: "List subscription plans. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("plans")
   async listPlans() {
     return this.prisma.subscriptionPlan.findMany({
@@ -524,6 +701,16 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("plans.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Plans")
+  @ApiOperation({ summary: "Create a subscription plan", description: "Create a subscription plan. Authentication: Bearer JWT (platform staff only). Required permission: plans.write." })
+  @ApiBody({ type: CreatePlanDto, required: true })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("plans")
   async createPlan(@Request() req: any, @Body() body: CreatePlanDto) {
     const actor = actorOf(req);
@@ -567,6 +754,17 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("plans.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Plans")
+  @ApiOperation({ summary: "Update a subscription plan", description: "Update a subscription plan. Authentication: Bearer JWT (platform staff only). Required permission: plans.write. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiBody({ type: UpdatePlanDto, required: true })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Put("plans/:id")
   async updatePlan(@Request() req: any, @Param("id") id: string, @Body() body: UpdatePlanDto) {
     const actor = actorOf(req);
@@ -603,6 +801,16 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("plans.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Plans")
+  @ApiOperation({ summary: "Delete an unused subscription plan", description: "Delete an unused subscription plan. Authentication: Bearer JWT (platform staff only). Required permission: plans.write." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Delete("plans/:id")
   async deletePlan(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
@@ -623,6 +831,17 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Plans")
+  @ApiOperation({ summary: "Add or enable a module entitlement on a plan", description: "Add or enable a module entitlement on a plan. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "planId", description: "Subscription plan identifier", type: String })
+  @ApiParam({ name: "moduleKey", description: "Module catalog key", type: String })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("plans/:planId/entitlements/:moduleKey")
   async addPlanEntitlement(@Request() req: any, @Param("planId") planId: string, @Param("moduleKey") moduleKey: string) {
     const actor = actorOf(req);
@@ -648,6 +867,17 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Plans")
+  @ApiOperation({ summary: "Remove a module entitlement from a plan", description: "Remove a module entitlement from a plan. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiParam({ name: "planId", description: "Subscription plan identifier", type: String })
+  @ApiParam({ name: "moduleKey", description: "Module catalog key", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Delete("plans/:planId/entitlements/:moduleKey")
   async removePlanEntitlement(@Request() req: any, @Param("planId") planId: string, @Param("moduleKey") moduleKey: string) {
     const actor = actorOf(req);
@@ -670,6 +900,16 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Subscriptions")
+  @ApiOperation({ summary: "List company subscriptions", description: "List company subscriptions. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("subscriptions")
   async listSubscriptions(@Query("page") page = "1", @Query("limit") limit = "20") {
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -687,6 +927,18 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Subscriptions")
+  @ApiOperation({ summary: "Change a company subscription (transactional history)", description: "Change a company subscription (transactional history). Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "companyId", description: "Company (tenant) identifier", type: String })
+  @ApiBody({ type: ChangeSubscriptionDto, required: true })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Put("subscriptions/:companyId")
   async changeSubscription(@Request() req: any, @Param("companyId") companyId: string, @Body() body: ChangeSubscriptionDto) {
     const actor = actorOf(req);
@@ -764,6 +1016,15 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Module Catalog")
+  @ApiOperation({ summary: "List module catalog entries", description: "List module catalog entries. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "isActive", required: false, type: String, description: "Filter by active state (true/false)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("modules")
   async listModules(@Query("isActive") isActive?: string) {
     const where = isActive !== undefined ? { isActive: isActive === "true" } : {};
@@ -775,6 +1036,16 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Module Catalog")
+  @ApiOperation({ summary: "Create a module catalog entry", description: "Create a module catalog entry. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiBody({ type: UpsertModuleDto, required: true })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("modules")
   async createModule(@Request() req: any, @Body() body: UpsertModuleDto) {
     const actor = actorOf(req);
@@ -801,6 +1072,17 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Module Catalog")
+  @ApiOperation({ summary: "Update a module catalog entry", description: "Update a module catalog entry. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiBody({ type: UpsertModuleDto, description: "Partial update; only supplied fields are changed.", required: true })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Put("modules/:id")
   async updateModule(@Request() req: any, @Param("id") id: string, @Body() body: Partial<UpsertModuleDto>) {
     const actor = actorOf(req);
@@ -828,6 +1110,16 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Module Catalog")
+  @ApiOperation({ summary: "Delete an unused module catalog entry", description: "Delete an unused module catalog entry. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Delete("modules/:id")
   async deleteModule(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
@@ -855,6 +1147,16 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Company Modules")
+  @ApiOperation({ summary: "List modules configured for a company", description: "List modules configured for a company. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "companyId", description: "Company (tenant) identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("company-modules/:companyId")
   async listCompanyModules(@Param("companyId") companyId: string) {
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
@@ -869,6 +1171,19 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Company Modules")
+  @ApiOperation({ summary: "Enable a module for a company (entitlement-gated)", description: "Enable a module for a company (entitlement-gated). Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "companyId", description: "Company (tenant) identifier", type: String })
+  @ApiParam({ name: "moduleKey", description: "Module catalog key", type: String })
+  @ApiBody({ type: ToggleCompanyModuleDto, required: false })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("company-modules/:companyId/:moduleKey/enable")
   async enableCompanyModule(@Request() req: any, @Param("companyId") companyId: string, @Param("moduleKey") moduleKey: string, @Body() body?: ToggleCompanyModuleDto) {
     const actor = actorOf(req);
@@ -927,6 +1242,19 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Company Modules")
+  @ApiOperation({ summary: "Disable a module for a company", description: "Disable a module for a company. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiParam({ name: "companyId", description: "Company (tenant) identifier", type: String })
+  @ApiParam({ name: "moduleKey", description: "Module catalog key", type: String })
+  @ApiBody({ type: ToggleCompanyModuleDto, required: false })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("company-modules/:companyId/:moduleKey/disable")
   async disableCompanyModule(@Request() req: any, @Param("companyId") companyId: string, @Param("moduleKey") moduleKey: string, @Body() body?: ToggleCompanyModuleDto) {
     const actor = actorOf(req);
@@ -976,6 +1304,16 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Overrides")
+  @ApiOperation({ summary: "List platform module overrides", description: "List platform module overrides. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("overrides")
   async listOverrides(@Query("page") page = "1", @Query("limit") limit = "20") {
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -994,6 +1332,16 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("overrides.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Overrides")
+  @ApiOperation({ summary: "Create or update a platform module override", description: "Create or update a platform module override. Authentication: Bearer JWT (platform staff only). Required permission: overrides.write." })
+  @ApiBody({ type: PlatformOverrideDto, required: true })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("overrides")
   async createOverride(@Request() req: any, @Body() body: PlatformOverrideDto) {
     const actor = actorOf(req);
@@ -1033,6 +1381,16 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Audit")
+  @ApiOperation({ summary: "List platform audit log entries", description: "List platform audit log entries. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("audit")
   async listAudit(@Query("page") page = "1", @Query("limit") limit = "20") {
     return this.audit.list(parseInt(page, 10) || 1, parseInt(limit, 10) || 20);
@@ -1044,6 +1402,18 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("users.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Global Users")
+  @ApiOperation({ summary: "Change a tenant user's membership status (self-protected)", description: "Change a tenant user's membership status (self-protected). Authentication: Bearer JWT (platform staff only). Required permission: users.write." })
+  @ApiParam({ name: "userId", description: "User identifier", type: String })
+  @ApiBody({ type: ChangeUserStatusDto, required: true })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Patch("users/:userId/status")
   async changeUserStatus(
     @Request() req: any,
@@ -1085,6 +1455,18 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("users.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Global Users")
+  @ApiOperation({ summary: "Change a tenant user's role (self-protected)", description: "Change a tenant user's role (self-protected). Authentication: Bearer JWT (platform staff only). Required permission: users.write." })
+  @ApiParam({ name: "userId", description: "User identifier", type: String })
+  @ApiBody({ type: ChangeUserRoleDto, required: true })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Patch("users/:userId/role")
   async changeUserRole(
     @Request() req: any,
@@ -1129,6 +1511,17 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Staff")
+  @ApiOperation({ summary: "List platform staff", description: "List platform staff. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiQuery({ name: "search", required: false, type: String, description: "Case-insensitive text search" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("staff")
   async listStaff(
     @Query("page") page = "1",
@@ -1162,6 +1555,16 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Sessions")
+  @ApiOperation({ summary: "List platform staff sessions", description: "List platform staff sessions. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("sessions")
   async listSessions(@Query("page") page = "1", @Query("limit") limit = "20") {
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -1191,6 +1594,16 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("sessions.revoke")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Sessions")
+  @ApiOperation({ summary: "Revoke a platform staff refresh session", description: "Revoke a platform staff refresh session. Authentication: Bearer JWT (platform staff only). Required permission: sessions.revoke." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Delete("sessions/:id")
   async revokeSession(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
@@ -1208,6 +1621,16 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Impersonation")
+  @ApiOperation({ summary: "List impersonation sessions", description: "List impersonation sessions. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("impersonation")
   async listImpersonation(@Query("page") page = "1", @Query("limit") limit = "20") {
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -1237,6 +1660,15 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("impersonation.start")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Impersonation")
+  @ApiOperation({ summary: "Start an audited impersonation session", description: "Start an audited impersonation session. Authentication: Bearer JWT (platform staff only). Required permission: impersonation.start." })
+  @ApiBody({ type: StartImpersonationDto, required: true })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("impersonation")
   async startImpersonation(@Request() req: any, @Body() body: StartImpersonationDto) {
     const actor = actorOf(req);
@@ -1267,6 +1699,16 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Impersonation")
+  @ApiOperation({ summary: "Stop an impersonation session", description: "Stop an impersonation session. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("impersonation/:id/stop")
   async stopImpersonation(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
@@ -1286,24 +1728,61 @@ export class PlatformController {
   // =========================================================================
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Onboarding")
+  @ApiOperation({ summary: "Get onboarding funnel view", description: "Get onboarding funnel view. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("onboarding")
   async getOnboarding(@Query("limit") limit = "100") {
     return this.ops.getOnboarding(Math.min(200, Math.max(1, parseInt(limit, 10) || 100)));
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Usage")
+  @ApiOperation({ summary: "Get platform usage view", description: "Get platform usage view. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("usage")
   async getUsage(@Query("limit") limit = "100") {
     return this.ops.getUsage(Math.min(200, Math.max(1, parseInt(limit, 10) || 100)));
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Health")
+  @ApiOperation({ summary: "Get platform health view", description: "Get platform health view. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("health")
   async getHealth() {
     return this.ops.getHealth();
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Invoices")
+  @ApiOperation({ summary: "List platform invoices", description: "List platform invoices. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiQuery({ name: "status", required: false, type: String, description: "Filter by status" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("invoices")
   async listInvoices(@Query("page") page = "1", @Query("limit") limit = "20", @Query("status") status?: string) {
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -1341,6 +1820,18 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("staff.manage")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Staff")
+  @ApiOperation({ summary: "Change a platform staff role (self-protected)", description: "Change a platform staff role (self-protected). Authentication: Bearer JWT (platform staff only). Required permission: staff.manage." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiBody({ type: ChangeStaffRoleDto, required: true })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Patch("staff/:id/role")
   async changeStaffRole(@Request() req: any, @Param("id") id: string, @Body() body: ChangeStaffRoleDto) {
     const actor = actorOf(req);
@@ -1363,6 +1854,18 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("staff.manage")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Staff")
+  @ApiOperation({ summary: "Activate/deactivate platform staff (self-protected)", description: "Activate/deactivate platform staff (self-protected). Authentication: Bearer JWT (platform staff only). Required permission: staff.manage." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiBody({ description: "Request body", schema: { type: "object", properties: { enabled: { type: "boolean", example: true } }, required: ["enabled"] } })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Patch("staff/:id/status")
   async changeStaffStatus(@Request() req: any, @Param("id") id: string, @Body() body: { isActive: boolean }) {
     const actor = actorOf(req);
@@ -1377,6 +1880,14 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Roles & Permissions")
+  @ApiOperation({ summary: "List platform roles and their permissions", description: "List platform roles and their permissions. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("roles")
   async listRoles() {
     return {
@@ -1386,12 +1897,30 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Jobs")
+  @ApiOperation({ summary: "List platform jobs and status", description: "List platform jobs and status. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("jobs")
   async listJobs() {
     return { jobs: await this.jobs.listStatuses() };
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Jobs")
+  @ApiOperation({ summary: "List persisted job runs", description: "List persisted job runs. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "jobKey", required: false, type: String, description: "Filter runs by job key" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("jobs/runs")
   async listJobRuns(@Query("jobKey") jobKey?: string, @Query("limit") limit = "50") {
     return { items: await this.jobs.listRuns(jobKey, parseInt(limit, 10) || 50) };
@@ -1399,6 +1928,16 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("operations.manage")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Jobs")
+  @ApiOperation({ summary: "Run a platform job now (operations.manage)", description: "Run a platform job now (operations.manage). Authentication: Bearer JWT (platform staff only). Required permission: operations.manage." })
+  @ApiParam({ name: "key", description: "Platform job key (for example trial_expiration)", type: String })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("jobs/:key/run")
   async runJob(@Request() req: any, @Param("key") key: string) {
     const actor = actorOf(req);
@@ -1410,6 +1949,17 @@ export class PlatformController {
 
   @PlatformOnly()
   @RequirePlatformPermission("operations.manage")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Jobs")
+  @ApiOperation({ summary: "Enable or disable a platform job (operations.manage)", description: "Enable or disable a platform job (operations.manage). Authentication: Bearer JWT (platform staff only). Required permission: operations.manage. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiParam({ name: "key", description: "Platform job key (for example trial_expiration)", type: String })
+  @ApiBody({ description: "Request body", schema: { type: "object", properties: { enabled: { type: "boolean", example: true } }, required: ["enabled"] } })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("jobs/:key/enable")
   async enableJob(@Request() req: any, @Param("key") key: string, @Body() body: { enabled: boolean }) {
     const actor = actorOf(req);
@@ -1420,6 +1970,17 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Trials")
+  @ApiOperation({ summary: "List trial claims", description: "List trial claims. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiQuery({ name: "status", required: false, type: String, description: "Filter by status" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("trials")
   async listTrials(@Query("page") page = "1", @Query("limit") limit = "20", @Query("status") status?: string) {
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -1459,6 +2020,17 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Notifications")
+  @ApiOperation({ summary: "List platform notifications", description: "List platform notifications. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiQuery({ name: "page", required: false, type: Number, description: "1-based page number (default 1)" })
+  @ApiQuery({ name: "limit", required: false, type: Number, description: "Page size, capped at 100 (default 20)" })
+  @ApiQuery({ name: "unread", required: false, type: String, description: "Set to true for unread notifications only" })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("notifications")
   async listNotifications(@Query("page") page = "1", @Query("limit") limit = "20", @Query("unread") unread?: string) {
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -1473,6 +2045,16 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Notifications")
+  @ApiOperation({ summary: "Mark one platform notification as read", description: "Mark one platform notification as read. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "id", description: "Resource identifier", type: String })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("notifications/:id/read")
   async markNotificationRead(@Param("id") id: string) {
     await this.prisma.platformNotification.update({ where: { id }, data: { read: true } });
@@ -1480,6 +2062,14 @@ export class PlatformController {
   }
 
   @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Notifications")
+  @ApiOperation({ summary: "Mark all platform notifications as read", description: "Mark all platform notifications as read. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only. Returns HTTP 201 (NestJS default for POST)." })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("notifications/read-all")
   async markAllNotificationsRead() {
     await this.prisma.platformNotification.updateMany({ where: { read: false }, data: { read: true } });

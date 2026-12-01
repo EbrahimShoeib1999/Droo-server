@@ -10,6 +10,7 @@ import {
   HttpStatus,
   Inject,
 } from "@nestjs/common";
+import { ApiTags, ApiOperation } from "@nestjs/swagger";
 import { IsEmail, IsString, MinLength, IsOptional } from "class-validator";
 import { AuthService } from "./auth.service";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
@@ -77,6 +78,7 @@ export class AcceptInvitationDto {
   nameAr?: string;
 }
 
+@ApiTags("Auth")
 @Controller("auth")
 export class AuthController {
   constructor(
@@ -100,6 +102,7 @@ export class AuthController {
   }
 
   @Post("login")
+  @ApiOperation({ summary: "Login and obtain a JWT access token (use for Swagger Authorize)" })
   @RateLimit({ max: 10, windowSeconds: 300 }) // 10 login attempts per 5 minutes
   @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginDto) {
