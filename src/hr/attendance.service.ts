@@ -6,7 +6,15 @@ import {
 } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service";
+import { AuditService } from "../audit/audit.service";
 import { AttendanceLatePoliciesService } from "./attendance-late-policies.service";
+import {
+  evaluateGeo,
+  isValidCoords,
+  resolveCheckInBlockReason,
+  type GeoEmployeeConfig,
+  type GeoWorkLocation,
+} from "./attendance-geo.util";
 
 export class CreateAttendanceDto {
   employeeId!: string;
@@ -31,6 +39,49 @@ export class UpdateAttendanceDto {
   checkOut?: Date;
   status?: string;
   notes?: string;
+  /** Runtime break state (timer). Not a validation result. */
+  shiftStatus?: string;
+  /** Raw client coordinates for the check-out geo trail (optional). */
+  @Type(() => Number)
+  lat?: number;
+  @Type(() => Number)
+  lng?: number;
+  @Type(() => Number)
+  accuracyMeters?: number;
+}
+
+export class CheckInDto {
+  employeeId?: string;
+  lat?: number;
+  lng?: number;
+  accuracyMeters?: number;
+}
+
+export interface CurrentAttendanceResponse {
+  employee: {
+    id: string;
+    userId: string;
+    companyId: string;
+    branchId: string | null;
+    employmentStatus: string;
+  } | null;
+  config: {
+    attendanceCheckMode: string;
+    allowRemoteTimer: boolean;
+    workType: string | null;
+    workMode: string | null;
+  } | null;
+  assignedWorkLocations: { id: string; name: string; isActive: boolean }[];
+  openSession: {
+    id: string;
+    date: string;
+    checkIn: string | null;
+    checkOut: string | null;
+    shiftStatus: string | null;
+    lateMinutes: number;
+  } | null;
+  state: "checked_in" | "on_break" | "off_duty";
+  serverTime: string;
 }
 
 @Injectable()
@@ -38,6 +89,7 @@ export class AttendanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly latePolicies: AttendanceLatePoliciesService,
+    private readonly auditService: AuditService,
   ) {}
 
   async findEmployeeByUserId(userId: string, companyId: string) {
@@ -108,6 +160,7 @@ export class AttendanceService {
         lateMinutes,
         location: data.location ?? null,
         notes: data.notes ?? null,
+        userId: callerUser ? (callerUser.userId || callerUser.id) : employee.userId,
       },
       include: { employee: { include: { user: true } } },
     });
@@ -135,21 +188,385 @@ export class AttendanceService {
     return attendance;
   }
 
-  async update(id: string, data: UpdateAttendanceDto, companyId: string) {
+  async update(
+    id: string,
+    data: UpdateAttendanceDto,
+    companyId: string,
+    callerUser?: any,
+  ) {
     const attendance = await this.prisma.attendance.findFirst({
       where: { id, companyId },
+      include: { employee: { select: { userId: true } } },
     });
     if (!attendance) {
       throw new NotFoundException("Attendance record not found");
     }
 
-    return this.prisma.attendance.update({
+    // Authorization: an employee may close their own session; correcting another
+    // employee's record requires people.correct_attendance.
+    if (callerUser) {
+      const callerUserId = callerUser.userId || callerUser.id;
+      if (attendance.employee?.userId !== callerUserId) {
+        const hasCorrect = callerUser.permissions?.includes("people.correct_attendance");
+        if (!hasCorrect) {
+          throw new ForbiddenException(
+            "Cannot modify another employee's attendance without people.correct_attendance permission",
+          );
+        }
+      }
+    }
+
+    const isCheckout = data.checkOut !== undefined;
+    const isBreak = !isCheckout && data.shiftStatus !== undefined;
+
+    // A completed check-out requires an open session and a valid timestamp.
+    let computedCheckout: Date | null = null;
+    let totalHours: number | undefined;
+    if (isCheckout) {
+      if (attendance.checkOut) {
+        throw new BadRequestException("Attendance session is already closed");
+      }
+      if (!attendance.checkIn) {
+        throw new BadRequestException("Cannot check out before check-in");
+      }
+      computedCheckout = data.checkOut ? new Date(data.checkOut) : new Date();
+      if (computedCheckout < attendance.checkIn) {
+        throw new BadRequestException("checkOut must not be before checkIn");
+      }
+      totalHours =
+        Math.round(
+          ((computedCheckout.getTime() - attendance.checkIn.getTime()) / 3600000) * 100,
+        ) / 100;
+    }
+
+    // Optional check-out geo trail (validated for shape only; never trusted as a
+    // validation verdict).
+    const geoTrail =
+      isValidCoords({ lat: data.lat, lng: data.lng }) && isCheckout
+        ? { checkOutLat: data.lat, checkOutLng: data.lng }
+        : {};
+
+    const updated = await this.prisma.attendance.update({
       where: { id },
       data: {
-        ...(data.checkOut !== undefined && { checkOut: data.checkOut ? new Date(data.checkOut) : null }),
+        ...(isCheckout && { checkOut: computedCheckout }),
+        ...(isCheckout && totalHours !== undefined && { totalHours }),
         ...(data.status !== undefined && { status: data.status }),
         ...(data.notes !== undefined && { notes: data.notes }),
+        ...(data.shiftStatus !== undefined && { shiftStatus: data.shiftStatus }),
+        // A completed checkout clears the runtime break state.
+        ...(isCheckout ? { shiftStatus: null } : {}),
+        ...geoTrail,
       },
     });
+
+    if (isCheckout) {
+      await this.auditService.record(companyId, callerUser ? (callerUser.userId || callerUser.id) : attendance.employee?.userId ?? "", {
+        action: "ATTENDANCE_CHECK_OUT",
+        resourceType: "Attendance",
+        resourceId: id,
+        after: { checkOut: computedCheckout?.toISOString(), totalHours },
+      });
+    } else if (isBreak) {
+      await this.auditService.record(companyId, callerUser ? (callerUser.userId || callerUser.id) : attendance.employee?.userId ?? "", {
+        action: "ATTENDANCE_BREAK",
+        resourceType: "Attendance",
+        resourceId: id,
+        after: { shiftStatus: data.shiftStatus },
+      });
+    }
+
+    return updated;
+  }
+
+  // ---- Server-side geo check-in -----------------------------------------
+
+  private toGeoConfig(employee: {
+    employmentStatus: string;
+    workType: string | null;
+    workMode: string | null;
+    allowRemoteTimer: boolean;
+    attendanceCheckMode: string;
+    requireGps: boolean;
+    mandatoryGps: boolean;
+    geofenceEnabled: boolean;
+    workLocationId: string | null;
+  }): GeoEmployeeConfig {
+    return {
+      employmentStatus: employee.employmentStatus,
+      workType: employee.workType,
+      workMode: employee.workMode,
+      allowRemoteTimer: employee.allowRemoteTimer,
+      attendanceCheckMode: employee.attendanceCheckMode,
+      requireGps: employee.requireGps,
+      mandatoryGps: employee.mandatoryGps,
+      geofenceEnabled: employee.geofenceEnabled,
+      workLocationId: employee.workLocationId,
+    };
+  }
+
+  private async loadGeoContext(companyId: string, employeeId: string) {
+    const [assignedRows, activeCompanyLocations] = await Promise.all([
+      this.prisma.employeeWorkLocation.findMany({
+        where: { companyId, employeeId, workLocation: { deletedAt: null } },
+        include: { workLocation: true },
+      }),
+      this.prisma.workLocation.findMany({
+        where: { companyId, deletedAt: null, isActive: true },
+      }),
+    ]);
+    const assigned: GeoWorkLocation[] = assignedRows
+      .map((r) => r.workLocation)
+      .filter((l) => l.isActive)
+      .map((l) => ({
+        id: l.id,
+        name: l.name,
+        lat: l.lat,
+        lng: l.lng,
+        radiusMeters: l.radiusMeters,
+        isActive: l.isActive,
+        geofenceEnabled: l.geofenceEnabled,
+      }));
+    const activeGeo: GeoWorkLocation[] = activeCompanyLocations.map((l) => ({
+      id: l.id,
+      name: l.name,
+      lat: l.lat,
+      lng: l.lng,
+      radiusMeters: l.radiusMeters,
+      isActive: l.isActive,
+      geofenceEnabled: l.geofenceEnabled,
+    }));
+    return { assigned, rawAssignedCount: assignedRows.length, activeCompanyLocations: activeGeo };
+  }
+
+  async checkIn(companyId: string, callerUser: any, dto: CheckInDto) {
+    const callerUserId = callerUser.userId || callerUser.id;
+
+    // Resolve the employee from the authenticated user (self) or an explicit
+    // target with people.correct_attendance. Never trust a client companyId.
+    const ownEmployee = await this.prisma.employee.findFirst({
+      where: { userId: callerUserId, companyId, deletedAt: null },
+    });
+
+    let employee = ownEmployee;
+    if (dto.employeeId && dto.employeeId !== ownEmployee?.id) {
+      const hasCorrect = callerUser.permissions?.includes("people.correct_attendance");
+      if (!hasCorrect) {
+        throw new ForbiddenException(
+          "Cannot record attendance for another employee without people.correct_attendance permission",
+        );
+      }
+      employee = await this.prisma.employee.findFirst({
+        where: { id: dto.employeeId, companyId, deletedAt: null },
+      });
+    }
+    if (!employee) {
+      // Cross-company / unknown employee: do not reveal existence.
+      throw new NotFoundException("Employee not found");
+    }
+
+    const config = this.toGeoConfig(employee);
+    if (config.employmentStatus === "terminated" || config.employmentStatus === "suspended") {
+      throw new BadRequestException("Employee employment is inactive");
+    }
+
+    const ctx = await this.loadGeoContext(companyId, employee.id);
+    const decision = evaluateGeo({
+      config,
+      assigned: ctx.assigned,
+      rawAssignedCount: ctx.rawAssignedCount,
+      activeCompanyLocations: ctx.activeCompanyLocations,
+      coords: isValidCoords({ lat: dto.lat, lng: dto.lng })
+        ? { lat: dto.lat as number, lng: dto.lng as number, accuracyMeters: dto.accuracyMeters }
+        : undefined,
+    });
+
+    if (!decision.allowed) {
+      const extra = decision.extra ?? {};
+      const errors: Record<string, string[]> = {};
+      if (extra.radiusMeters !== undefined) errors.radiusMeters = [String(extra.radiusMeters)];
+      if (extra.distanceMeters !== undefined) errors.distanceMeters = [String(extra.distanceMeters)];
+      if (extra.locationName !== undefined) errors.locationName = [extra.locationName];
+      throw new BadRequestException({
+        message: decision.code,
+        errors: Object.keys(errors).length > 0 ? errors : undefined,
+      });
+    }
+
+    const now = new Date();
+    const date = new Date(now);
+    date.setHours(0, 0, 0, 0);
+
+    // Transaction + per-employee advisory lock prevents concurrent double
+    // check-in (two open sessions for the same employee).
+    const created = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${employee.id}))`;
+      const open = await tx.attendance.findFirst({
+        where: { employeeId: employee.id, checkOut: null },
+        select: { id: true },
+      });
+      if (open) {
+        throw new BadRequestException("An open attendance session already exists for this employee");
+      }
+      const policy = await this.latePolicies.resolve(companyId, employee.branchId ?? null, date);
+      const lateMinutes = this.latePolicies.computeLateMinutes(now, policy, date);
+      return tx.attendance.create({
+        data: {
+          employeeId: employee.id,
+          companyId,
+          date,
+          checkIn: now,
+          status: lateMinutes > 0 ? "late" : "present",
+          lateMinutes,
+          userId: callerUserId,
+          checkInLat: decision.trail.lat ?? null,
+          checkInLng: decision.trail.lng ?? null,
+          checkInLocationId: decision.trail.locationId ?? null,
+          checkInLocationName: decision.trail.locationName ?? null,
+          checkInDistanceMeters: decision.trail.distanceMeters ?? null,
+          location: decision.trail.locationName ?? null,
+        },
+        include: { employee: { include: { user: true } } },
+      });
+    });
+
+    await this.auditService.record(companyId, callerUserId, {
+      action: "ATTENDANCE_CHECK_IN",
+      resourceType: "Attendance",
+      resourceId: created.id,
+      after: { checkIn: created.checkIn?.toISOString(), lateMinutes: created.lateMinutes, locationId: created.checkInLocationId },
+    });
+
+    return created;
+  }
+
+  // ---- Current attendance (timer bootstrap) -----------------------------
+
+  async getCurrent(companyId: string, userId: string): Promise<CurrentAttendanceResponse> {
+    const employee = await this.prisma.employee.findFirst({
+      where: { userId, companyId, deletedAt: null },
+    });
+
+    if (!employee) {
+      return {
+        employee: null,
+        config: null,
+        assignedWorkLocations: [],
+        openSession: null,
+        state: "off_duty",
+        serverTime: new Date().toISOString(),
+      };
+    }
+
+    const ctx = await this.loadGeoContext(companyId, employee.id);
+    const open = await this.prisma.attendance.findFirst({
+      where: { employeeId: employee.id, checkOut: null },
+      orderBy: { date: "desc" },
+    });
+
+    const state: CurrentAttendanceResponse["state"] = open
+      ? open.shiftStatus === "on-break"
+        ? "on_break"
+        : "checked_in"
+      : "off_duty";
+
+    return {
+      employee: {
+        id: employee.id,
+        userId: employee.userId,
+        companyId: employee.companyId,
+        branchId: employee.branchId,
+        employmentStatus: employee.employmentStatus,
+      },
+      config: {
+        attendanceCheckMode: employee.attendanceCheckMode,
+        allowRemoteTimer: employee.allowRemoteTimer,
+        workType: employee.workType,
+        workMode: employee.workMode,
+      },
+      assignedWorkLocations: ctx.assigned.map((l) => ({
+        id: l.id,
+        name: l.name,
+        isActive: l.isActive,
+      })),
+      openSession: open
+        ? {
+            id: open.id,
+            date: open.date.toISOString(),
+            checkIn: open.checkIn?.toISOString() ?? null,
+            checkOut: open.checkOut?.toISOString() ?? null,
+            shiftStatus: open.shiftStatus,
+            lateMinutes: open.lateMinutes,
+          }
+        : null,
+      state,
+      serverTime: new Date().toISOString(),
+    };
+  }
+
+  // ---- Self-service check-out / break (timer) ---------------------------
+
+  private async resolveOpenSession(
+    companyId: string,
+    callerUser: any,
+    dto: { employeeId?: string; attendanceId?: string },
+  ) {
+    const callerUserId = callerUser.userId || callerUser.id;
+    const ownEmployee = await this.prisma.employee.findFirst({
+      where: { userId: callerUserId, companyId, deletedAt: null },
+    });
+
+    let employee = ownEmployee;
+    if (dto.employeeId && dto.employeeId !== ownEmployee?.id) {
+      const hasCorrect = callerUser.permissions?.includes("people.correct_attendance");
+      if (!hasCorrect) {
+        throw new ForbiddenException(
+          "Cannot modify another employee's attendance without people.correct_attendance permission",
+        );
+      }
+      employee = await this.prisma.employee.findFirst({
+        where: { id: dto.employeeId, companyId, deletedAt: null },
+      });
+    }
+    if (!employee) {
+      throw new NotFoundException("Employee not found");
+    }
+
+    const session = await this.prisma.attendance.findFirst({
+      where: {
+        companyId,
+        employeeId: employee.id,
+        checkOut: null,
+        ...(dto.attendanceId ? { id: dto.attendanceId } : {}),
+      },
+      include: { employee: { select: { userId: true } } },
+    });
+    if (!session) {
+      throw new BadRequestException("No open attendance session");
+    }
+    return session;
+  }
+
+  async selfCheckOut(
+    companyId: string,
+    callerUser: any,
+    dto: { employeeId?: string; attendanceId?: string; lat?: number; lng?: number },
+  ) {
+    const session = await this.resolveOpenSession(companyId, callerUser, dto);
+    return this.update(
+      session.id,
+      { checkOut: new Date(), lat: dto.lat, lng: dto.lng },
+      companyId,
+      callerUser,
+    );
+  }
+
+  async selfBreak(
+    companyId: string,
+    callerUser: any,
+    dto: { attendanceId?: string },
+  ) {
+    const session = await this.resolveOpenSession(companyId, callerUser, dto);
+    return this.update(session.id, { shiftStatus: "on-break" }, companyId, callerUser);
   }
 }

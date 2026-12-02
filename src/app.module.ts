@@ -8,6 +8,8 @@ import { HrModule } from "./hr/hr.module";
 import { CrmModule } from "./crm/crm.module";
 import { FinanceModule } from "./finance/finance.module";
 import { TasksModule } from "./tasks/tasks.module";
+import { ProjectsModule } from "./projects/projects.module";
+import { UsersModule } from "./users/users.module";
 import { AuditModule } from "./audit/audit.module";
 import { SettingsModule } from "./settings/settings.module";
 import { EntitlementsModule } from "./entitlements/entitlements.module";
@@ -25,6 +27,8 @@ import { PlatformModule } from "./platform/platform.module";
     CrmModule,
     FinanceModule,
     TasksModule,
+    ProjectsModule,
+    UsersModule,
     AuditModule,
     SettingsModule,
     EntitlementsModule,

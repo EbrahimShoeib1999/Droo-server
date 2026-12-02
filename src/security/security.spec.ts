@@ -862,7 +862,7 @@ describe("AttendanceService â€” Tenant Isolation", () => {
       }),
       computeLateMinutes: jest.fn().mockReturnValue(0),
     };
-    service = new AttendanceService(prisma as any, latePolicies as any);
+    service = new AttendanceService(prisma as any, latePolicies as any, { record: jest.fn() } as any);
   });
 
   it("create rejects attendance for another company's employee", async () => {

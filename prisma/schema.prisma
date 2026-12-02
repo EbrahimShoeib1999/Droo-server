@@ -48,6 +48,14 @@ enum InvitableRole {
   GLOBAL_HR_MANAGER
 }
 
+// Per-employee attendance check mode (People domain).
+// GEOFENCE: must be inside an assigned work-location radius.
+// FLEXIBLE: check-in allowed from anywhere (remote / field).
+enum AttendanceCheckMode {
+  GEOFENCE
+  FLEXIBLE
+}
+
 enum MembershipStatus {
   ACTIVE
   SUSPENDED
@@ -186,6 +194,12 @@ model Company {
   taskTimeLogs     TaskTimeLog[]
   taskHistories    TaskHistory[]
   taskAttachments  TaskAttachment[]
+  projects         Project[]
+  projectMembers   ProjectMember[]
+  milestones       Milestone[]
+  projectAttachments ProjectAttachment[]
+  workLocations    WorkLocation[]
+  employeeWorkLocations EmployeeWorkLocation[]
 
   // SaaS Foundation extensions (WP-SaaS-01)
   status                CompanyStatus?
@@ -398,6 +412,10 @@ model Employee {
   requireGps      Boolean          @default(false)
   mandatoryGps    Boolean          @default(false)
   geofenceEnabled Boolean          @default(false)
+  // People attendance configuration (migrated from Firestore employee doc).
+  attendanceCheckMode AttendanceCheckMode @default(FLEXIBLE)
+  allowRemoteTimer    Boolean          @default(false)
+  workType            String?          // remote / field / hire marker (free-form)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
@@ -406,6 +424,7 @@ model Employee {
   attendance      Attendance[]
   leaveRequests   LeaveRequest[]
   leaveBalances   EmployeeLeaveBalance[]
+  workLocations   EmployeeWorkLocation[]
 
   @@index([companyId])
   @@index([companyId, employmentStatus])
@@ -430,12 +449,68 @@ model Attendance {
   location        String?
   notes           String?
   hasDailyReport  Boolean  @default(false)
+  // Runtime shift state (daily, not employee config): "on-break" while paused.
+  shiftStatus       String?
+  // Effective IANA zone the row's `date` was derived in (schedule → company → UTC).
+  attendanceTimezone String?
+  // Author uid stamped on new check-ins (security boundary for "my attendance").
+  userId            String?
+  // Geo / location validation trail (server-validated, never trusted from client).
+  checkInLat            Float?
+  checkInLng            Float?
+  checkInLocationId     String?
+  checkInLocationName   String?
+  checkInDistanceMeters Int?
+  checkOutLat           Float?
+  checkOutLng           Float?
+  checkOutLocationId    String?
+  checkOutLocationName  String?
+  checkOutDistanceMeters Int?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@index([employeeId, date])
   @@index([companyId, date])
   @@index([date])
+}
+
+// Geofence pin for attendance check-in validation (People domain).
+model WorkLocation {
+  id              String   @id @default(cuid())
+  companyId       String
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name            String
+  address         String?
+  lat             Float
+  lng             Float
+  radiusMeters    Int      @default(150)
+  isActive        Boolean  @default(true)
+  geofenceEnabled Boolean  @default(true)
+  requireGps      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       DateTime?
+
+  employees       EmployeeWorkLocation[]
+
+  @@index([companyId, isActive])
+  @@index([deletedAt])
+}
+
+// Many-to-many: employees may check in from assigned work locations.
+model EmployeeWorkLocation {
+  id             String       @id @default(cuid())
+  companyId      String
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  workLocationId String
+  workLocation   WorkLocation @relation(fields: [workLocationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([employeeId, workLocationId])
+  @@index([companyId, employeeId])
+  @@index([workLocationId])
 }
 
 model LeaveRequest {
@@ -1390,4 +1465,107 @@ model PlatformJobRun {
 
   @@index([jobKey, startedAt])
   @@index([status])
+}
+
+// ============================================================================
+// Projects Core Module — lifecycle, members, milestones, attachments
+// Tenant-isolated by companyId. Reuses DepartmentTask via projectId (loose ref)
+// and the shared StorageService abstraction for attachments (no Firebase).
+// ============================================================================
+
+model Project {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String   @default("")
+  status      String   @default("planning") // "planning" | "active" | "on_hold" | "completed" | "cancelled"
+  priority    String   @default("medium")   // "low" | "medium" | "high" | "urgent"
+
+  startDate   DateTime?
+  dueDate     DateTime?
+  progress    Int      @default(0)          // 0-100, server-derived from tasks/milestones
+
+  ownerId     String?                       // Project owner user id (loose ref)
+  createdById String?                       // Actor who created the project (loose ref)
+  department  String?
+
+  tags        Json?                          // string[]
+  archivedAt  DateTime?
+  deletedAt   DateTime?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     ProjectMember[]
+  milestones  Milestone[]
+  attachments ProjectAttachment[]
+
+  @@index([companyId, status])
+  @@index([companyId, ownerId])
+  @@index([companyId, deletedAt])
+  @@index([dueDate])
+}
+
+model ProjectMember {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  userId    String                       // loose ref to User (avoids editing User relations)
+  role      String   @default("member")  // "owner" | "manager" | "member" | "viewer"
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, userId])
+  @@index([companyId, projectId])
+  @@index([userId])
+}
+
+model Milestone {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  title       String
+  description String   @default("")
+  dueDate     DateTime?
+  status      String   @default("pending")  // "pending" | "completed"
+  completedAt DateTime?
+  deletedAt   DateTime?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId, projectId])
+  @@index([projectId, status])
+  @@index([dueDate])
+}
+
+model ProjectAttachment {
+  id           String   @id @default(cuid())
+  companyId    String
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  storageKey   String                       // Path on persistent local disk / S3 (via StorageService)
+  fileName     String
+  fileSize     Int      @default(0)         // Bytes
+  mimeType     String   @default("application/octet-stream")
+
+  uploadedById String?                      // loose ref to User
+  createdAt    DateTime @default(now())
+
+  @@index([companyId, projectId])
+  @@index([uploadedById])
 }

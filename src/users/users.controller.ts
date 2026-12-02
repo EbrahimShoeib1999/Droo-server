@@ -1,0 +1,77 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  UseGuards,
+} from "@nestjs/common";
+import { IsString, IsIn } from "class-validator";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator";
+import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { ResponseMessage } from "../common/decorators/response-message.decorator";
+import { UsersService } from "./users.service";
+
+class UpdateRoleBody {
+  @IsString()
+  @IsIn(["SUPER_ADMIN", "ADMIN", "MANAGER", "HR_MANAGER", "EMPLOYEE", "VIEWER"])
+  role!: string;
+}
+
+class UpdateStatusBody {
+  @IsString()
+  @IsIn(["ACTIVE", "SUSPENDED", "DISABLED"])
+  status!: string;
+}
+
+@Controller("users")
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
+
+  @Get()
+  @RequirePermission("company.view")
+  @ResponseMessage("Company users listed")
+  async list(@CurrentUser() user: any) {
+    return this.usersService.listCompanyUsers(user.companyId);
+  }
+
+  @Get(":id")
+  @RequirePermission("company.view")
+  @ResponseMessage("User retrieved")
+  async getOne(@CurrentUser() user: any, @Param("id") id: string) {
+    return this.usersService.getCompanyUser(user.companyId, id);
+  }
+
+  @Patch(":id/role")
+  @RequirePermission("company.manage")
+  @ResponseMessage("User role updated")
+  async updateRole(
+    @CurrentUser() user: any,
+    @Param("id") id: string,
+    @Body() body: UpdateRoleBody,
+  ) {
+    return this.usersService.updateRole(user.companyId, user.id, id, body.role);
+  }
+
+  @Patch(":id/status")
+  @RequirePermission("company.manage")
+  @ResponseMessage("User status updated")
+  async updateStatus(
+    @CurrentUser() user: any,
+    @Param("id") id: string,
+    @Body() body: UpdateStatusBody,
+  ) {
+    return this.usersService.updateStatus(user.companyId, user.id, id, body.status);
+  }
+
+  @Delete(":id")
+  @RequirePermission("company.manage")
+  @ResponseMessage("User removed")
+  async remove(@CurrentUser() user: any, @Param("id") id: string) {
+    return this.usersService.remove(user.companyId, user.id, id);
+  }
+}
