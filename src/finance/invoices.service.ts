@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service";
+import { calcInvoice } from "./calc.engine";
 
 export class CreateInvoiceDto {
   companyId!: string;
@@ -61,20 +62,31 @@ export class InvoicesService {
     const parsedIssueDate = data.issueDate ? new Date(data.issueDate) : undefined;
     const parsedDueDate = data.dueDate ? new Date(data.dueDate) : undefined;
 
-    // Calculate expected subtotal from items and enforce financial invariants
-    const calculatedSubTotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
-    const clientSubTotal = data.subTotal ?? calculatedSubTotal;
-    if (clientSubTotal !== calculatedSubTotal) {
+    // Central calc engine is the single source of truth for item + invoice math.
+    const calc = calcInvoice(items);
+
+    // Enforce financial invariants: client-supplied totals must match the
+    // engine's computed values (no silent acceptance of arbitrary totals).
+    const clientSubTotal = data.subTotal ?? calc.subTotal;
+    if (clientSubTotal !== calc.subTotal) {
       throw new BadRequestException(
-        `subTotal (${clientSubTotal}) does not match sum of item totals (${calculatedSubTotal})`,
+        `subTotal (${clientSubTotal}) does not match calculated subtotal (${calc.subTotal})`,
       );
     }
-
-    const calculatedGrandTotal = clientSubTotal + (data.totalTax ?? 0) - (data.totalDiscount ?? 0);
-    const clientGrandTotal = data.grandTotal ?? calculatedGrandTotal;
-    if (clientGrandTotal !== calculatedGrandTotal) {
+    if (data.totalTax !== undefined && data.totalTax !== calc.totalTax) {
       throw new BadRequestException(
-        `grandTotal (${clientGrandTotal}) does not match subTotal + totalTax - totalDiscount (${calculatedGrandTotal})`,
+        `totalTax (${data.totalTax}) does not match calculated tax (${calc.totalTax})`,
+      );
+    }
+    if (data.totalDiscount !== undefined && data.totalDiscount !== calc.totalDiscount) {
+      throw new BadRequestException(
+        `totalDiscount (${data.totalDiscount}) does not match calculated discount (${calc.totalDiscount})`,
+      );
+    }
+    const clientGrandTotal = data.grandTotal ?? calc.grandTotal;
+    if (clientGrandTotal !== calc.grandTotal) {
+      throw new BadRequestException(
+        `grandTotal (${clientGrandTotal}) does not match calculated grand total (${calc.grandTotal})`,
       );
     }
 
@@ -88,26 +100,26 @@ export class InvoicesService {
           customerName: data.customerName ?? null,
           issueDate: parsedIssueDate ?? new Date(),
           dueDate: parsedDueDate ?? new Date(),
-          subTotal: calculatedSubTotal,
-          totalTax: data.totalTax ?? 0,
-          totalDiscount: data.totalDiscount ?? 0,
-          grandTotal: calculatedGrandTotal,
+          subTotal: calc.subTotal,
+          totalTax: calc.totalTax,
+          totalDiscount: calc.totalDiscount,
+          grandTotal: calc.grandTotal,
           amountPaid: 0,
           currency: data.currency ?? "SAR",
           notes: data.notes ?? null,
           termsAndConditions: data.termsAndConditions ?? null,
           items: {
-            create: items.map((item) => ({
+            create: items.map((item, i) => ({
               description: item.description,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
               taxRate: item.taxRate ?? 0,
-              discount: item.discount ?? 0,
-              total: item.quantity * item.unitPrice,
+              discount: calc.items[i].lineDiscount,
+              total: calc.items[i].lineTotal,
             })),
           },
         },
-        include: { items: true, customer: true },
+        include: { items: true, customer: true, payments: true },
       });
     } catch (error: any) {
       if (error?.code === "P2002" || error?.message?.includes("Unique constraint")) {
@@ -117,10 +129,29 @@ export class InvoicesService {
     }
   }
 
+  /**
+   * Recompute an invoice's amountPaid as SUM(payments.amount). Never accept a
+   * client-provided amountPaid. Runs on the supplied tx client when given so
+   * it participates in the caller's transaction.
+   */
+  async recomputeAmountPaid(invoiceId: string, tx?: any): Promise<number> {
+    const client = tx ?? this.prisma;
+    const agg = await client.invoicePayment.aggregate({
+      where: { invoiceId },
+      _sum: { amount: true },
+    });
+    const amountPaid = agg._sum.amount ?? 0;
+    await client.invoice.update({
+      where: { id: invoiceId },
+      data: { amountPaid },
+    });
+    return amountPaid;
+  }
+
   async findAll(companyId: string) {
     return this.prisma.invoice.findMany({
       where: { companyId, deletedAt: null },
-      include: { items: true, customer: true },
+      include: { items: true, customer: true, payments: true },
       orderBy: { createdAt: "desc" },
     });
   }
@@ -128,7 +159,7 @@ export class InvoicesService {
   async findOne(id: string, companyId: string) {
     const invoice = await this.prisma.invoice.findFirst({
       where: { id, companyId },
-      include: { items: true, customer: true },
+      include: { items: true, customer: true, payments: true },
     });
     if (!invoice || invoice.deletedAt) {
       throw new NotFoundException("Invoice not found");
@@ -139,10 +170,22 @@ export class InvoicesService {
   async update(id: string, data: Partial<CreateInvoiceDto>, companyId: string) {
     const invoice = await this.prisma.invoice.findFirst({
       where: { id, companyId },
+      include: { items: true },
     });
     if (!invoice || invoice.deletedAt) {
       throw new NotFoundException("Invoice not found");
     }
+
+    // Totals are DERIVED from items via the central calc engine; client-supplied
+    // subTotal/totalTax/totalDiscount/grandTotal are ignored on update.
+    const calc = calcInvoice(
+      invoice.items.map((it) => ({
+        quantity: it.quantity,
+        unitPrice: it.unitPrice,
+        taxRate: it.taxRate,
+        discount: it.discount,
+      })),
+    );
 
     return this.prisma.invoice.update({
       where: { id },
@@ -153,10 +196,10 @@ export class InvoicesService {
         ...(data.customerName !== undefined && { customerName: data.customerName }),
         ...(data.issueDate !== undefined && { issueDate: new Date(data.issueDate) }),
         ...(data.dueDate !== undefined && { dueDate: new Date(data.dueDate) }),
-        ...(data.subTotal !== undefined && { subTotal: data.subTotal }),
-        ...(data.totalTax !== undefined && { totalTax: data.totalTax }),
-        ...(data.totalDiscount !== undefined && { totalDiscount: data.totalDiscount }),
-        ...(data.grandTotal !== undefined && { grandTotal: data.grandTotal }),
+        subTotal: calc.subTotal,
+        totalTax: calc.totalTax,
+        totalDiscount: calc.totalDiscount,
+        grandTotal: calc.grandTotal,
         ...(data.currency !== undefined && { currency: data.currency }),
         ...(data.notes !== undefined && { notes: data.notes }),
         ...(data.termsAndConditions !== undefined && { termsAndConditions: data.termsAndConditions }),

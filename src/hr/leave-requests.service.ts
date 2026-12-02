@@ -6,6 +6,8 @@ import {
 } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service";
+import { LeaveBalancesService } from "./leave-balances.service";
+import { LeaveType, LeaveStatus } from "@prisma/client";
 
 export class CreateLeaveRequestDto {
   employeeId!: string;
@@ -27,7 +29,10 @@ export class UpdateLeaveRequestDto {
 
 @Injectable()
 export class LeaveRequestsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly leaveBalances: LeaveBalancesService,
+  ) {}
 
   async findEmployeeByUserId(userId: string, companyId: string) {
     return this.prisma.employee.findFirst({
@@ -68,17 +73,47 @@ export class LeaveRequestsService {
       throw new BadRequestException("End date must be after start date");
     }
 
-    return this.prisma.leaveRequest.create({
-      data: {
-        employeeId: data.employeeId,
-        companyId: data.companyId,
-        type: data.type as any,
-        startDate: parsedStartDate ?? new Date(),
-        endDate: parsedEndDate ?? new Date(),
-        reason: data.reason,
-        status: "PENDING",
-      },
-      include: { employee: { include: { user: true } } },
+    const startDate = parsedStartDate ?? new Date();
+    const endDate = parsedEndDate ?? new Date();
+    const leaveType = data.type as LeaveType;
+    const days = this.leaveBalances.daysBetween(startDate, endDate);
+    const daysMinor = this.leaveBalances.toMinor(days);
+
+    // Enforce balance only when an allocation exists (opt-in, backward compatible).
+    await this.leaveBalances.assertSufficient(
+      data.employeeId,
+      data.companyId,
+      leaveType,
+      startDate.getFullYear(),
+      daysMinor,
+    );
+
+    return this.prisma.$transaction(async (tx) => {
+      const created = await tx.leaveRequest.create({
+        data: {
+          employeeId: data.employeeId,
+          companyId: data.companyId,
+          type: data.type as any,
+          startDate,
+          endDate,
+          reason: data.reason,
+          status: "PENDING",
+        },
+        include: { employee: { include: { user: true } } },
+      });
+
+      // Reserve the days as pending (skipped if no balance record exists).
+      await this.leaveBalances.applyDelta(
+        tx,
+        data.employeeId,
+        data.companyId,
+        leaveType,
+        startDate.getFullYear(),
+        0,
+        daysMinor,
+      );
+
+      return created;
     });
   }
 
@@ -119,12 +154,55 @@ export class LeaveRequestsService {
       throw new ForbiddenException("Cannot approve or reject your own leave request");
     }
 
-    return this.prisma.leaveRequest.update({
-      where: { id },
-      data: {
-        ...(data.status !== undefined && { status: data.status as any }),
-        ...(data.status && data.status !== "PENDING" && { approvedById: approvedByUserId, approvedAt: new Date() }),
-      },
+    const oldStatus = leaveRequest.status as LeaveStatus;
+    const newStatus = (data.status as LeaveStatus) ?? oldStatus;
+    if (!Object.values(LeaveStatus).includes(newStatus)) {
+      throw new BadRequestException("Invalid leave status");
+    }
+
+    // Compute balance deltas for the status transition.
+    // PENDING reserves `pending`; APPROVED consumes `used`; others neither.
+    const days = this.leaveBalances.daysBetween(
+      leaveRequest.startDate,
+      leaveRequest.endDate,
+    );
+    const daysMinor = this.leaveBalances.toMinor(days);
+    const bucket = (s: LeaveStatus): "pending" | "used" | null =>
+      s === "PENDING" ? "pending" : s === "APPROVED" ? "used" : null;
+    const oldBucket = bucket(oldStatus);
+    const newBucket = bucket(newStatus);
+    const pendingDelta =
+      (newBucket === "pending" ? daysMinor : 0) -
+      (oldBucket === "pending" ? daysMinor : 0);
+    const usedDelta =
+      (newBucket === "used" ? daysMinor : 0) -
+      (oldBucket === "used" ? daysMinor : 0);
+
+    const leaveType = leaveRequest.type as LeaveType;
+    const year = leaveRequest.startDate.getFullYear();
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.leaveRequest.update({
+        where: { id },
+        data: {
+          ...(data.status !== undefined && { status: newStatus }),
+          ...(newStatus !== "PENDING" && { approvedById: approvedByUserId, approvedAt: new Date() }),
+        },
+      });
+
+      if (pendingDelta !== 0 || usedDelta !== 0) {
+        await this.leaveBalances.applyDelta(
+          tx,
+          leaveRequest.employeeId,
+          companyId,
+          leaveType,
+          year,
+          usedDelta,
+          pendingDelta,
+        );
+      }
+
+      return updated;
     });
   }
 }

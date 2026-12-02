@@ -198,6 +198,7 @@ model Company {
   platformOverrides     PlatformModuleOverride[]
   storageReservations   StorageReservation[]
   impersonationSessions ImpersonationSession[]   @relation("CompanyImpersonations")
+  attendanceLatePolicies AttendanceLatePolicy[]
 
   @@index([primaryActivity])
 }
@@ -237,6 +238,7 @@ model Branch {
   updatedAt   DateTime     @updatedAt
   deletedAt   DateTime?
   employees   Employee[]
+  attendanceLatePolicies AttendanceLatePolicy[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -335,6 +337,12 @@ enum EmploymentStatus {
   TERMINATED
 }
 
+enum WorkMode {
+  OFFICE
+  REMOTE
+  HYBRID
+}
+
 enum LeaveType {
   ANNUAL
   SICK
@@ -349,6 +357,13 @@ enum LeaveStatus {
   CANCELLED
 }
 
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  OTHER
+}
+
 model Employee {
   id              String           @id @default(cuid())
   userId          String           @unique
@@ -361,6 +376,14 @@ model Employee {
   employeeNumber  String           @unique
   jobTitle        String
   jobTitleAr      String           @default("")
+  firstName       String?
+  lastName        String?
+  avatarUrl       String?
+  managerId       String?
+  manager         Employee?        @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: SetNull)
+  directReports   Employee[]       @relation("EmployeeManager")
+  country         String?
+  workMode        WorkMode?
   employmentStatus EmploymentStatus @default(ACTIVE)
   joiningDate     DateTime
   salary          Int? // minor units
@@ -382,11 +405,13 @@ model Employee {
   user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   attendance      Attendance[]
   leaveRequests   LeaveRequest[]
+  leaveBalances   EmployeeLeaveBalance[]
 
   @@index([companyId])
   @@index([companyId, employmentStatus])
   @@index([branchId])
   @@index([departmentId])
+  @@index([managerId])
   @@index([deletedAt])
 }
 
@@ -432,6 +457,47 @@ model LeaveRequest {
   @@index([employeeId, status])
   @@index([companyId, status])
   @@index([approvedById])
+}
+
+// WP-HR-02: Per-employee, per-leave-type, per-year leave balance.
+// `remaining` is DERIVED (allocated - used - pending) and never stored independently.
+model EmployeeLeaveBalance {
+  id          String    @id @default(cuid())
+  employeeId  String
+  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  companyId   String
+  leaveType   LeaveType
+  year        Int
+  allocated   Int       @default(0) // minor units (days * 100)
+  used        Int       @default(0)
+  pending     Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([employeeId, leaveType, year])
+  @@index([companyId, year])
+  @@index([employeeId, year])
+}
+
+// WP-HR-03: Configurable attendance late policy (company-wide or branch-scoped).
+// Replaces the hardcoded 9 AM start. `standardStartTime` is "HH:MM" 24h local to `timezone`.
+model AttendanceLatePolicy {
+  id                 String    @id @default(cuid())
+  companyId          String
+  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchId           String? // null = company-wide default
+  branch             Branch?   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  enabled            Boolean   @default(true)
+  standardStartTime  String    @default("09:00") // "HH:MM" 24h
+  gracePeriodMinutes Int       @default(0)
+  timezone           String    @default("Asia/Riyadh")
+  effectiveFrom      DateTime  @default(now())
+  effectiveTo        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([companyId, branchId])
+  @@index([companyId, effectiveFrom])
 }
 
 // ---------------------------------------------------------------------------
@@ -836,6 +902,7 @@ model Invoice {
   deletedAt        DateTime?
 
   items            InvoiceItem[]
+  payments         InvoicePayment[]
 
   @@index([companyId])
   @@index([status])
@@ -850,11 +917,31 @@ model InvoiceItem {
   description    String
   quantity       Int
   unitPrice      Int // minor units
-  taxRate        Int    @default(0)
-  discount       Int    @default(0)
+  taxRate        Int    @default(0) // percentage (e.g. 15 = 15%)
+  discount       Int    @default(0) // fixed amount in minor units
   total          Int
 
   @@index([invoiceId])
+}
+
+// WP-FIN-02: Immutable payment ledger per invoice. `amountPaid` on Invoice is
+// derived as SUM(payments.amount); never set directly from client input.
+model InvoicePayment {
+  id            String        @id @default(cuid())
+  invoiceId     String
+  invoice       Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  companyId     String
+  amount        Int // minor units, must be > 0
+  paymentMethod PaymentMethod
+  reference     String?
+  notes         String?
+  paidAt        DateTime      @default(now())
+  createdBy     String // user id
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([invoiceId])
+  @@index([companyId, paidAt])
 }
 
 // ---------------------------------------------------------------------------

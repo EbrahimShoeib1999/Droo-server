@@ -10,7 +10,7 @@ import {
   Query,
   ForbiddenException,
 } from "@nestjs/common";
-import { IsString, IsOptional } from "class-validator";
+import { IsString, IsOptional, IsIn } from "class-validator";
 import { EmployeesService } from "./employees.service";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
@@ -43,6 +43,30 @@ export class CreateEmployeeBody {
   @IsOptional()
   @IsString()
   jobTitleAr?: string;
+
+  @IsOptional()
+  @IsString()
+  firstName?: string;
+
+  @IsOptional()
+  @IsString()
+  lastName?: string;
+
+  @IsOptional()
+  @IsString()
+  avatarUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  managerId?: string;
+
+  @IsOptional()
+  @IsString()
+  country?: string;
+
+  @IsOptional()
+  @IsIn(["OFFICE", "REMOTE", "HYBRID"])
+  workMode?: string;
 
   @IsOptional()
   joiningDate?: Date;
@@ -81,6 +105,30 @@ export class UpdateEmployeeBody {
   @IsOptional()
   @IsString()
   jobTitleAr?: string;
+
+  @IsOptional()
+  @IsString()
+  firstName?: string;
+
+  @IsOptional()
+  @IsString()
+  lastName?: string;
+
+  @IsOptional()
+  @IsString()
+  avatarUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  managerId?: string;
+
+  @IsOptional()
+  @IsString()
+  country?: string;
+
+  @IsOptional()
+  @IsIn(["OFFICE", "REMOTE", "HYBRID"])
+  workMode?: string;
 
   @IsOptional()
   @IsString()

@@ -434,7 +434,7 @@ describe("EmployeesService â€” Tenant Isolation", () => {
 
     expect(prisma.employee.findMany).toHaveBeenCalledWith({
       where: { companyId: "company-a", deletedAt: null },
-      include: { user: true, company: true, branch: true, department: true },
+      include: { user: true, company: true, branch: true, department: true, manager: true },
     });
     expect(result).toEqual([employeeA]);
   });
@@ -853,7 +853,16 @@ describe("AttendanceService â€” Tenant Isolation", () => {
 
   beforeEach(() => {
     resetAllMocks();
-    service = new AttendanceService(prisma as any);
+    const latePolicies = {
+      resolve: jest.fn().mockResolvedValue({
+        standardStartTime: "09:00",
+        gracePeriodMinutes: 0,
+        timezone: "Asia/Riyadh",
+        enabled: true,
+      }),
+      computeLateMinutes: jest.fn().mockReturnValue(0),
+    };
+    service = new AttendanceService(prisma as any, latePolicies as any);
   });
 
   it("create rejects attendance for another company's employee", async () => {
@@ -887,7 +896,14 @@ describe("LeaveRequestsService â€” Tenant Isolation", () => {
 
   beforeEach(() => {
     resetAllMocks();
-    service = new LeaveRequestsService(prisma as any);
+    const leaveBalances = {
+      daysBetween: () => 1,
+      toMinor: (d: number) => d * 100,
+      fromMinor: (m: number) => m / 100,
+      assertSufficient: jest.fn().mockResolvedValue(undefined),
+      applyDelta: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new LeaveRequestsService(prisma as any, leaveBalances as any);
   });
 
   it("create rejects leave request for another company's employee", async () => {

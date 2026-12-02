@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service";
+import { AttendanceLatePoliciesService } from "./attendance-late-policies.service";
 
 export class CreateAttendanceDto {
   employeeId!: string;
@@ -34,7 +35,10 @@ export class UpdateAttendanceDto {
 
 @Injectable()
 export class AttendanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly latePolicies: AttendanceLatePoliciesService,
+  ) {}
 
   async findEmployeeByUserId(userId: string, companyId: string) {
     return this.prisma.employee.findFirst({
@@ -83,10 +87,14 @@ export class AttendanceService {
 
     let lateMinutes = 0;
     if (parsedCheckIn) {
-      const startOfDay = new Date(date);
-      startOfDay.setHours(9, 0, 0, 0); // 9 AM start
-      const diffMs = parsedCheckIn.getTime() - startOfDay.getTime();
-      lateMinutes = diffMs > 0 ? Math.floor(diffMs / 60000) : 0;
+      // Resolve the effective late policy (branch-specific > company-wide >
+      // built-in default) instead of a hardcoded 9 AM start.
+      const policy = await this.latePolicies.resolve(
+        data.companyId,
+        employee.branchId ?? null,
+        date,
+      );
+      lateMinutes = this.latePolicies.computeLateMinutes(parsedCheckIn, policy, date);
     }
 
     return this.prisma.attendance.create({

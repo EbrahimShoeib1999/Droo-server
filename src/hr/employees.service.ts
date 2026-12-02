@@ -14,6 +14,12 @@ export class CreateEmployeeDto {
   employeeNumber!: string;
   jobTitle!: string;
   jobTitleAr?: string;
+  firstName?: string;
+  lastName?: string;
+  avatarUrl?: string;
+  managerId?: string;
+  country?: string;
+  workMode?: string;
   joiningDate?: Date;
   salary?: number;
   currency?: string;
@@ -27,6 +33,12 @@ export class CreateEmployeeDto {
 export class UpdateEmployeeDto {
   jobTitle?: string;
   jobTitleAr?: string;
+  firstName?: string;
+  lastName?: string;
+  avatarUrl?: string;
+  managerId?: string;
+  country?: string;
+  workMode?: string;
   branchId?: string;
   departmentId?: string;
   employmentStatus?: string;
@@ -95,6 +107,15 @@ export class EmployeesService {
       }
     }
 
+    if (data.managerId) {
+      const manager = await this.prisma.employee.findFirst({
+        where: { id: data.managerId, companyId: data.companyId, deletedAt: null },
+      });
+      if (!manager) {
+        throw new BadRequestException("Manager does not belong to the employee company");
+      }
+    }
+
     try {
       return this.prisma.employee.create({
         data: {
@@ -105,6 +126,12 @@ export class EmployeesService {
           employeeNumber: data.employeeNumber,
           jobTitle: data.jobTitle,
           jobTitleAr: data.jobTitleAr ?? "",
+          firstName: data.firstName ?? null,
+          lastName: data.lastName ?? null,
+          avatarUrl: data.avatarUrl ?? null,
+          managerId: data.managerId ?? null,
+          country: data.country ?? null,
+          workMode: (data.workMode as any) ?? null,
           joiningDate: data.joiningDate ?? new Date(),
           salary: data.salary ?? null,
           currency: data.currency ?? "SAR",
@@ -114,7 +141,7 @@ export class EmployeesService {
           requireGps: data.requireGps ?? false,
           mandatoryGps: data.mandatoryGps ?? false,
         },
-        include: { user: true, company: true, branch: true, department: true },
+        include: { user: true, company: true, branch: true, department: true, manager: true },
       });
     } catch (error: any) {
       if (error?.code === "P2002" || error?.message?.includes("Unique constraint")) {
@@ -127,14 +154,14 @@ export class EmployeesService {
   async findAll(companyId: string) {
     return this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
-      include: { user: true, company: true, branch: true, department: true },
+      include: { user: true, company: true, branch: true, department: true, manager: true },
     });
   }
 
   async findOne(id: string, companyId: string) {
     const employee = await this.prisma.employee.findFirst({
       where: { id, companyId },
-      include: { user: true, company: true, branch: true, department: true },
+      include: { user: true, company: true, branch: true, department: true, manager: true },
     });
     if (!employee || employee.deletedAt) {
       throw new NotFoundException("Employee not found");
@@ -159,11 +186,29 @@ export class EmployeesService {
       }
     }
 
+    if (data.managerId) {
+      if (data.managerId === id) {
+        throw new BadRequestException("Employee cannot be their own manager");
+      }
+      const manager = await this.prisma.employee.findFirst({
+        where: { id: data.managerId, companyId, deletedAt: null },
+      });
+      if (!manager) {
+        throw new BadRequestException("Manager does not belong to the employee company");
+      }
+    }
+
     return this.prisma.employee.update({
       where: { id },
       data: {
         ...(data.jobTitle !== undefined && { jobTitle: data.jobTitle }),
         ...(data.jobTitleAr !== undefined && { jobTitleAr: data.jobTitleAr }),
+        ...(data.firstName !== undefined && { firstName: data.firstName ?? null }),
+        ...(data.lastName !== undefined && { lastName: data.lastName ?? null }),
+        ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl ?? null }),
+        ...(data.managerId !== undefined && { managerId: data.managerId ?? null }),
+        ...(data.country !== undefined && { country: data.country ?? null }),
+        ...(data.workMode !== undefined && { workMode: (data.workMode as any) ?? null }),
         ...(data.branchId !== undefined && { branchId: data.branchId ?? null }),
         ...(data.departmentId !== undefined && { departmentId: data.departmentId ?? null }),
         ...(data.employmentStatus !== undefined && { employmentStatus: data.employmentStatus as any }),
