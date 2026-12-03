@@ -17,3 +17,8 @@ coverage/
 
 # Logs
 *.log
+*.txt
+
+# Temporary diagnostic output
+backend_output.txt
+test-output.txt
