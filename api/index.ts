@@ -24,6 +24,20 @@ async function getInstance(): Promise<ExpressInstance> {
 }
 
 export default async function handler(req: unknown, res: unknown): Promise<void> {
-  const instance = await getInstance();
-  instance(req, res);
+  try {
+    const instance = await getInstance();
+    instance(req, res);
+  } catch (error) {
+    // If NestJS could not initialize, return a clear 500 instead of a raw crash.
+    const resWithStatus = res as { statusCode?: number; end?: (chunk?: string) => void; setHeader?: (name: string, value: string) => void };
+    resWithStatus.statusCode = 500;
+    resWithStatus.setHeader?.("Content-Type", "application/json");
+    resWithStatus.end?.(
+      JSON.stringify({
+        statusCode: 500,
+        message: "Internal server error — NestJS application failed to initialize",
+        error: error instanceof Error ? error.message : String(error),
+      })
+    );
+  }
 }
