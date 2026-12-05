@@ -1,13 +1,12 @@
 {
-  "buildCommand": "npm run build",
+  "buildCommand": "prisma generate && npm run build",
   "devCommand": "npm run dev",
   "installCommand": "npm ci",
   "functions": {
     "api/index.ts": {
-      "runtime": "nodejs20.x",
       "memory": 1024,
       "maxDuration": 10,
-      "includeFiles": ["dist/**/*", "node_modules/**/*"]
+      "includeFiles": ["dist/**/*"]
     }
   },
   "rewrites": [
