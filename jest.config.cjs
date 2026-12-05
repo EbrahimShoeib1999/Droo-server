@@ -4,8 +4,12 @@ module.exports = {
   roots: ["<rootDir>/src"],
   testMatch: ["**/*.spec.ts"],
   transform: {
-    "^.+\\.ts$": ["ts-jest", { tsconfig: { project: "./tsconfig.json", diagnostics: false } }],
+    "^.+\\.ts$": [
+      "ts-jest",
+      { tsconfig: "./tsconfig.jest.json", diagnostics: false },
+    ],
   },
   moduleFileExtensions: ["ts", "js", "json"],
   clearMocks: true,
+  resolver: "<rootDir>/jest.resolver.cjs",
 };

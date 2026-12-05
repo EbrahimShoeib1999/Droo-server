@@ -3,9 +3,9 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { StorageService } from "../storage/storage.service";
-import { validateUploadedFile } from "./utils/file-validation";
+import { PrismaService } from "../common/prisma.service.js";
+import { StorageService } from "../storage/storage.service.js";
+import { validateUploadedFile } from "./utils/file-validation.js";
 
 export interface CreateAttachmentDto {
   entityType: string;

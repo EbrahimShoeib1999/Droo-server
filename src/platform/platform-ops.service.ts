@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
+import { PrismaService } from "../common/prisma.service.js";
 
 /**
  * PlatformOpsService — real operational aggregations for the Platform Control

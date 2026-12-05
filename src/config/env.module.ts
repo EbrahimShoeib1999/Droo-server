@@ -1,5 +1,5 @@
 import { DynamicModule, Module } from "@nestjs/common";
-import { loadEnv } from "./env";
+import { loadEnv } from "./env.js";
 
 @Module({
   providers: [

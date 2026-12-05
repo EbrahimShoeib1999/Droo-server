@@ -1,35 +1,35 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { StorageModule } from "../storage/storage.module";
-import { EntitlementsModule } from "../entitlements/entitlements.module";
-import { CustomersController } from "./customers.controller";
-import { CustomersService } from "./customers.service";
-import { LeadsController } from "./leads.controller";
-import { LeadsService } from "./leads.service";
-import { DealsController } from "./deals.controller";
-import { DealsService } from "./deals.service";
-import { ActivitiesController } from "./activities.controller";
-import { ActivitiesService } from "./activities.service";
-import { NotificationsController } from "./notifications.controller";
-import { NotificationsService } from "./notifications.service";
-import { ContractsController } from "./contracts.controller";
-import { ContractsService } from "./contracts.service";
-import { QuotationsController } from "./quotations.controller";
-import { QuotationsService } from "./quotations.service";
-import { CrmTasksController } from "./crm-tasks.controller";
-import { CrmTasksService } from "./crm-tasks.service";
-import { NotesController } from "./notes.controller";
-import { NotesService } from "./notes.service";
-import { AttachmentsController } from "./attachments.controller";
-import { AttachmentsService } from "./attachments.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { StorageModule } from "../storage/storage.module.js";
+import { EntitlementsModule } from "../entitlements/entitlements.module.js";
+import { CustomersController } from "./customers.controller.js";
+import { CustomersService } from "./customers.service.js";
+import { LeadsController } from "./leads.controller.js";
+import { LeadsService } from "./leads.service.js";
+import { DealsController } from "./deals.controller.js";
+import { DealsService } from "./deals.service.js";
+import { ActivitiesController } from "./activities.controller.js";
+import { ActivitiesService } from "./activities.service.js";
+import { NotificationsController } from "./notifications.controller.js";
+import { NotificationsService } from "./notifications.service.js";
+import { ContractsController } from "./contracts.controller.js";
+import { ContractsService } from "./contracts.service.js";
+import { QuotationsController } from "./quotations.controller.js";
+import { QuotationsService } from "./quotations.service.js";
+import { CrmTasksController } from "./crm-tasks.controller.js";
+import { CrmTasksService } from "./crm-tasks.service.js";
+import { NotesController } from "./notes.controller.js";
+import { NotesService } from "./notes.service.js";
+import { AttachmentsController } from "./attachments.controller.js";
+import { AttachmentsService } from "./attachments.service.js";
 import {
   ClientReportsController,
   PublicClientReportsController,
-} from "./client-reports.controller";
-import { ClientReportsService } from "./client-reports.service";
-import { ContactClassificationsController } from "./contact-classifications.controller";
-import { ContactClassificationsService } from "./contact-classifications.service";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
+} from "./client-reports.controller.js";
+import { ClientReportsService } from "./client-reports.service.js";
+import { ContactClassificationsController } from "./contact-classifications.controller.js";
+import { ContactClassificationsService } from "./contact-classifications.service.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 
 @Module({
   imports: [StorageModule, EntitlementsModule],

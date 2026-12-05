@@ -1,8 +1,8 @@
 import { INestApplication, ValidationPipe } from "@nestjs/common";
-import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
-import { LoggingInterceptor } from "./common/interceptors/logging.interceptor";
-import { ResponseEnvelopeInterceptor } from "./common/interceptors/response-envelope.interceptor";
-import { loadEnv } from "./config/env";
+import { HttpExceptionFilter } from "./common/filters/http-exception.filter.js";
+import { LoggingInterceptor } from "./common/interceptors/logging.interceptor.js";
+import { ResponseEnvelopeInterceptor } from "./common/interceptors/response-envelope.interceptor.js";
+import { loadEnv } from "./config/env.js";
 
 /**
  * Runtime conventions applied identically in production (main.ts) and tests (e2e specs) —

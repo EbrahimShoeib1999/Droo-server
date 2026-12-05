@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { BranchesController } from "./branches.controller";
-import { BranchesService } from "./branches.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { BranchesController } from "./branches.controller.js";
+import { BranchesService } from "./branches.service.js";
 
 @Module({
   controllers: [BranchesController],

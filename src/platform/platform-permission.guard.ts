@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { PLATFORM_PERMISSION_KEY } from "./platform-permission.decorator";
-import { resolvePlatformRole, roleHasPermission, type PlatformPermission } from "./platform-permissions";
+import { PLATFORM_PERMISSION_KEY } from "./platform-permission.decorator.js";
+import { resolvePlatformRole, roleHasPermission, type PlatformPermission } from "./platform-permissions.js";
 
 /**
  * Enforces granular platform permissions declared via @RequirePlatformPermission.

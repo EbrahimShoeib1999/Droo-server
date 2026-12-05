@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { InvoicesService } from "./invoices.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { InvoicesService } from "./invoices.service.js";
 import { PaymentMethod } from "@prisma/client";
 
 export class CreateInvoicePaymentDto {

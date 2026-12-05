@@ -8,12 +8,12 @@ import {
   UseGuards,
 } from "@nestjs/common";
 import { IsString, IsIn } from "class-validator";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { RequirePermission } from "../auth/decorators/require-permission.decorator";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
-import { ResponseMessage } from "../common/decorators/response-message.decorator";
-import { UsersService } from "./users.service";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { UsersService } from "./users.service.js";
 
 class UpdateRoleBody {
   @IsString()

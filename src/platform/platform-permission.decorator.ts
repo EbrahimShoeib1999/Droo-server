@@ -1,5 +1,5 @@
 import { SetMetadata } from "@nestjs/common";
-import type { PlatformPermission } from "./platform-permissions";
+import type { PlatformPermission } from "./platform-permissions.js";
 
 export const PLATFORM_PERMISSION_KEY = "platform_permission";
 

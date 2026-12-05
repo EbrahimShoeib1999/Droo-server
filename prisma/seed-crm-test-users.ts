@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
-import { loadEnv } from "../src/config/env";
+import { loadEnv } from "../src/config/env.js";
 
 const env = loadEnv();
 const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });

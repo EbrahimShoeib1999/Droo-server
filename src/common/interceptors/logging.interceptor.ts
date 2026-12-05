@@ -1,7 +1,7 @@
 import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { Observable, tap } from "rxjs";
-import { resolveRequestId } from "../request-id";
+import { resolveRequestId } from "../request-id.js";
 
 /**
  * Request logging with a propagated `x-request-id`:

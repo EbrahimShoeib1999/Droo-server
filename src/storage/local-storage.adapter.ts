@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import * as fs from "fs";
 import * as path from "path";
-import { StorageAdapter, StorageFileResult } from "./storage.interface";
+import { StorageAdapter, StorageFileResult } from "./storage.interface.js";
 
 @Injectable()
 export class LocalStorageAdapter implements StorageAdapter {

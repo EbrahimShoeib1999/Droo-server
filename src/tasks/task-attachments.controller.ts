@@ -12,15 +12,15 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { Response } from "express";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { EntitlementGuard } from "../entitlements/entitlement.guard";
-import { RequireModule } from "../entitlements/require-module.decorator";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
-import { PrismaService } from "../common/prisma.service";
-import { StorageService } from "../storage/storage.service";
-import { validateUploadedFile } from "../crm/utils/file-validation";
+import type { Response } from "express";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { PrismaService } from "../common/prisma.service.js";
+import { StorageService } from "../storage/storage.service.js";
+import { validateUploadedFile } from "../crm/utils/file-validation.js";
 
 const MAX_TASK_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 

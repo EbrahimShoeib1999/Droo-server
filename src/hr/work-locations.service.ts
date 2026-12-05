@@ -3,8 +3,8 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { AuditService } from "../audit/audit.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
 import { AttendanceCheckMode, Prisma } from "@prisma/client";
 
 export class CreateWorkLocationDto {

@@ -1,10 +1,10 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { EntitlementsModule } from "../entitlements/entitlements.module";
-import { InvoicesController } from "./invoices.controller";
-import { InvoicesService } from "./invoices.service";
-import { InvoicePaymentsController } from "./invoice-payments.controller";
-import { InvoicePaymentsService } from "./invoice-payments.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { EntitlementsModule } from "../entitlements/entitlements.module.js";
+import { InvoicesController } from "./invoices.controller.js";
+import { InvoicesService } from "./invoices.service.js";
+import { InvoicePaymentsController } from "./invoice-payments.controller.js";
+import { InvoicePaymentsService } from "./invoice-payments.service.js";
 
 @Module({
   imports: [EntitlementsModule],

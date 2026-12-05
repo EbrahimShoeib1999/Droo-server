@@ -4,8 +4,8 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { calcInvoice } from "./calc.engine";
+import { PrismaService } from "../common/prisma.service.js";
+import { calcInvoice } from "./calc.engine.js";
 
 export class CreateInvoiceDto {
   companyId!: string;

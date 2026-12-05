@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import * as crypto from "crypto";
-import { PrismaService } from "../common/prisma.service";
+import { PrismaService } from "../common/prisma.service.js";
 
 export interface CreateClientReportDto {
   contactId: string;

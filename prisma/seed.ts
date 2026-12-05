@@ -13,7 +13,7 @@
  * because @prisma/client does not load .env files itself — only the Prisma CLI does.
  */
 import { PrismaClient, RoleSlug } from "@prisma/client";
-import { loadEnv } from "../src/config/env";
+import { loadEnv } from "../src/config/env.js";
 import {
   EXPECTED_ATOM_COUNT,
   EXPECTED_GRANT_COUNT,
@@ -22,7 +22,7 @@ import {
   ROLE_GRANTS,
   ROLE_ORDER,
   manifestChecksum,
-} from "../src/permissions/manifest";
+} from "../src/permissions/manifest.js";
 
 // The client reads env("DATABASE_URL") at query time and does NOT load .env itself
 // (verified against @prisma/client 6.19.3: unset DATABASE_URL fails with

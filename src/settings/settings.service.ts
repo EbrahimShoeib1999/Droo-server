@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException, Injectable } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
+import { PrismaService } from "../common/prisma.service.js";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 

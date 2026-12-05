@@ -11,13 +11,13 @@ import {
   HttpCode,
 } from "@nestjs/common";
 import { IsString, IsOptional, IsNumber } from "class-validator";
-import { AttendanceService } from "./attendance.service";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { EntitlementGuard } from "../entitlements/entitlement.guard";
-import { RequireModule } from "../entitlements/require-module.decorator";
-import { RequirePermission } from "../auth/decorators/require-permission.decorator";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { AttendanceService } from "./attendance.service.js";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 
 export class CreateAttendanceBody {
   @IsString()

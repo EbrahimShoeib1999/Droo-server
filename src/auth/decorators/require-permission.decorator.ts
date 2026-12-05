@@ -8,14 +8,14 @@ export const RequirePermission = (...permissions: string[]) =>
 export {
   ALLOW_NO_MEMBERSHIP_KEY,
   AllowNoMembership,
-} from "./allow-no-membership.decorator";
+} from "./allow-no-membership.decorator.js";
 
 export {
   PLATFORM_ONLY_KEY,
   PlatformOnly,
-} from "./platform-only.decorator";
+} from "./platform-only.decorator.js";
 
 export {
   IS_PUBLIC_KEY,
   Public,
-} from "./public.decorator";
+} from "./public.decorator.js";

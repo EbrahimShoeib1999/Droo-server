@@ -13,10 +13,10 @@ import {
 } from "@nestjs/common";
 import { ApiTags, ApiOperation } from "@nestjs/swagger";
 import { IsEmail, IsString, MinLength, IsOptional } from "class-validator";
-import { AuthService } from "./auth.service";
-import { JwtAuthGuard } from "./guards/jwt-auth.guard";
-import { EntitlementService } from "../entitlements/entitlement.service";
-import { RateLimit } from "../common/guards/rate-limit.guard";
+import { AuthService } from "./auth.service.js";
+import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
+import { RateLimit } from "../common/guards/rate-limit.guard.js";
 
 export class RegisterDto {
   @IsEmail()

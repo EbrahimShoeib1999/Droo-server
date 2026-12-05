@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException, Inject } from "@nestjs/common";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
-import { PrismaService } from "../../common/prisma.service";
+import { PrismaService } from "../../common/prisma.service.js";
 
 export interface JwtPayload {
   userId: string;
@@ -10,7 +10,7 @@ export interface JwtPayload {
   companyId?: string;
 }
 
-import { loadEnv } from "../../config/env";
+import { loadEnv } from "../../config/env.js";
 const env = loadEnv();
 
 @Injectable()

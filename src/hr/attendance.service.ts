@@ -5,16 +5,16 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Type } from "class-transformer";
-import { PrismaService } from "../common/prisma.service";
-import { AuditService } from "../audit/audit.service";
-import { AttendanceLatePoliciesService } from "./attendance-late-policies.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
+import { AttendanceLatePoliciesService } from "./attendance-late-policies.service.js";
 import {
   evaluateGeo,
   isValidCoords,
   resolveCheckInBlockReason,
   type GeoEmployeeConfig,
   type GeoWorkLocation,
-} from "./attendance-geo.util";
+} from "./attendance-geo.util.js";
 
 export class CreateAttendanceDto {
   employeeId!: string;

@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
+import { PrismaService } from "../common/prisma.service.js";
 import { Prisma } from "@prisma/client";
 
 export class CreateCompanyDto {

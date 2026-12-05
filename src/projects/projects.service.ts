@@ -4,16 +4,16 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { AuditService } from "../audit/audit.service";
-import { StorageService } from "../storage/storage.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
+import { StorageService } from "../storage/storage.service.js";
 import { Prisma } from "@prisma/client";
-import { CreateProjectDto } from "./dto/create-project.dto";
-import { UpdateProjectDto } from "./dto/update-project.dto";
-import { ProjectFilterDto } from "./dto/project-filter.dto";
-import { CreateMilestoneDto } from "./dto/create-milestone.dto";
-import { UpdateMilestoneDto } from "./dto/update-milestone.dto";
-import { AddProjectMemberDto } from "./dto/add-project-member.dto";
+import { CreateProjectDto } from "./dto/create-project.dto.js";
+import { UpdateProjectDto } from "./dto/update-project.dto.js";
+import { ProjectFilterDto } from "./dto/project-filter.dto.js";
+import { CreateMilestoneDto } from "./dto/create-milestone.dto.js";
+import { UpdateMilestoneDto } from "./dto/update-milestone.dto.js";
+import { AddProjectMemberDto } from "./dto/add-project-member.dto.js";
 
 const PROJECT_STATUSES = ["planning", "active", "on_hold", "completed", "cancelled"];
 const PROJECT_PRIORITIES = ["low", "medium", "high", "urgent"];

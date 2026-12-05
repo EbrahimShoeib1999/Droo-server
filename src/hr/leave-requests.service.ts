@@ -5,8 +5,8 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { Type } from "class-transformer";
-import { PrismaService } from "../common/prisma.service";
-import { LeaveBalancesService } from "./leave-balances.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { LeaveBalancesService } from "./leave-balances.service.js";
 import { LeaveType, LeaveStatus } from "@prisma/client";
 
 export class CreateLeaveRequestDto {

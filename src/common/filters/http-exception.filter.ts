@@ -7,7 +7,7 @@ import {
   Logger,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
-import { resolveRequestId } from "../request-id";
+import { resolveRequestId } from "../request-id.js";
 
 /**
  * Maps every error to the frontend's `ApiError` contract exactly:

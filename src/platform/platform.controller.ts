@@ -33,22 +33,22 @@ import {
   ApiSuccessEnvelopeDto,
   PaginatedApiSuccessEnvelopeDto,
   ApiErrorResponseDto,
-} from "../common/dto/api-response.dto";
+} from "../common/dto/api-response.dto.js";
 import { RoleSlug } from "@prisma/client";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { PlatformAdminGuard } from "./platform-admin.guard";
-import { PlatformOnly } from "../auth/decorators/platform-only.decorator";
-import { PrismaService } from "../common/prisma.service";
-import { PlatformAuditService } from "./platform-audit.service";
-import { PlatformAnalyticsService } from "./platform-analytics.service";
-import { EntitlementService } from "../entitlements/entitlement.service";
-import { ReconciliationService } from "../reconciliation/reconciliation.service";
-import { PlatformOpsService } from "./platform-ops.service";
-import { PlatformJobsService } from "./platform-jobs.service";
-import { PlatformPermissionGuard } from "./platform-permission.guard";
-import { RequirePlatformPermission } from "./platform-permission.decorator";
-import { PLATFORM_ROLES, ROLE_PERMISSIONS, PLATFORM_PERMISSIONS } from "./platform-permissions";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { PlatformAdminGuard } from "./platform-admin.guard.js";
+import { PlatformOnly } from "../auth/decorators/platform-only.decorator.js";
+import { PrismaService } from "../common/prisma.service.js";
+import { PlatformAuditService } from "./platform-audit.service.js";
+import { PlatformAnalyticsService } from "./platform-analytics.service.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
+import { ReconciliationService } from "../reconciliation/reconciliation.service.js";
+import { PlatformOpsService } from "./platform-ops.service.js";
+import { PlatformJobsService } from "./platform-jobs.service.js";
+import { PlatformPermissionGuard } from "./platform-permission.guard.js";
+import { RequirePlatformPermission } from "./platform-permission.decorator.js";
+import { PLATFORM_ROLES, ROLE_PERMISSIONS, PLATFORM_PERMISSIONS } from "./platform-permissions.js";
 import { randomBytes } from "crypto";
 
 // ---------------------------------------------------------------------------

@@ -8,11 +8,11 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
-import { ResponseMessage } from "../common/decorators/response-message.decorator";
-import { AuditService } from "./audit.service";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { AuditService } from "./audit.service.js";
 
 interface CreateAuditDto {
   action: string;

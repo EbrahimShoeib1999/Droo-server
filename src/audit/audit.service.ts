@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException, Injectable } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
+import { PrismaService } from "../common/prisma.service.js";
 import { AuditLog, Prisma } from "@prisma/client";
 
 /** Redaction list: keys/paths that must be omitted from before/after Json fields. */

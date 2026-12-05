@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { EntitlementService } from "./entitlement.service";
-import { REQUIRE_MODULE_KEY } from "./require-module.decorator";
+import { EntitlementService } from "./entitlement.service.js";
+import { REQUIRE_MODULE_KEY } from "./require-module.decorator.js";
 
 @Injectable()
 export class EntitlementGuard implements CanActivate {

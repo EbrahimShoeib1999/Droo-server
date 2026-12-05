@@ -14,15 +14,15 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
-import { Response } from "express";
+import type { Response } from "express";
 import { IsString, IsOptional, IsNumber } from "class-validator";
-import { AttachmentsService } from "./attachments.service";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { EntitlementGuard } from "../entitlements/entitlement.guard";
-import { RequireModule } from "../entitlements/require-module.decorator";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
-import { ResponseMessage } from "../common/decorators/response-message.decorator";
+import { AttachmentsService } from "./attachments.service.js";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 
 export class CreateAttachmentBody {
   @IsString()

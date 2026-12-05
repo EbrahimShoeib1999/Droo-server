@@ -1,5 +1,5 @@
 import { Controller, Get } from "@nestjs/common";
-import { ResponseMessage } from "../common/decorators/response-message.decorator";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 
 @Controller("health")
 export class HealthController {

@@ -9,20 +9,20 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { EntitlementGuard } from "../entitlements/entitlement.guard";
-import { RequireModule } from "../entitlements/require-module.decorator";
-import { RequirePermission } from "../auth/decorators/require-permission.decorator";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
-import { ResponseMessage } from "../common/decorators/response-message.decorator";
-import { ProjectsService } from "./projects.service";
-import { CreateProjectDto } from "./dto/create-project.dto";
-import { UpdateProjectDto } from "./dto/update-project.dto";
-import { ProjectFilterDto } from "./dto/project-filter.dto";
-import { CreateMilestoneDto } from "./dto/create-milestone.dto";
-import { UpdateMilestoneDto } from "./dto/update-milestone.dto";
-import { AddProjectMemberDto } from "./dto/add-project-member.dto";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { ProjectsService } from "./projects.service.js";
+import { CreateProjectDto } from "./dto/create-project.dto.js";
+import { UpdateProjectDto } from "./dto/update-project.dto.js";
+import { ProjectFilterDto } from "./dto/project-filter.dto.js";
+import { CreateMilestoneDto } from "./dto/create-milestone.dto.js";
+import { UpdateMilestoneDto } from "./dto/update-milestone.dto.js";
+import { AddProjectMemberDto } from "./dto/add-project-member.dto.js";
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("projects")

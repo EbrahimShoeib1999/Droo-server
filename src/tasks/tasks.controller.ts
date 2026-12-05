@@ -9,18 +9,18 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { EntitlementGuard } from "../entitlements/entitlement.guard";
-import { RequireModule } from "../entitlements/require-module.decorator";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
-import { ResponseMessage } from "../common/decorators/response-message.decorator";
-import { TasksService } from "./tasks.service";
-import { CreateTaskDto } from "./dto/create-task.dto";
-import { UpdateTaskDto } from "./dto/update-task.dto";
-import { TaskFilterDto } from "./dto/task-filter.dto";
-import { ConvertContractTasksDto } from "./dto/convert-contract-tasks.dto";
-import { CreateTimeLogDto } from "./dto/create-time-log.dto";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { TasksService } from "./tasks.service.js";
+import { CreateTaskDto } from "./dto/create-task.dto.js";
+import { UpdateTaskDto } from "./dto/update-task.dto.js";
+import { TaskFilterDto } from "./dto/task-filter.dto.js";
+import { ConvertContractTasksDto } from "./dto/convert-contract-tasks.dto.js";
+import { CreateTimeLogDto } from "./dto/create-time-log.dto.js";
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("tasks")

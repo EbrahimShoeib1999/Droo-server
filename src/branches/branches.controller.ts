@@ -10,11 +10,11 @@ import {
   ForbiddenException,
 } from "@nestjs/common";
 import { IsString, IsOptional } from "class-validator";
-import { BranchesService } from "./branches.service";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { RequirePermission } from "../auth/decorators/require-permission.decorator";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
+import { BranchesService } from "./branches.service.js";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 
 export class CreateBranchBody {
   @IsString()

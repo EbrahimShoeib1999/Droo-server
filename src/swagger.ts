@@ -1,6 +1,6 @@
 import { INestApplication } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
-import { loadEnv } from "./config/env";
+import { loadEnv } from "./config/env.js";
 
 /**
  * Centralized OpenAPI/Swagger configuration for the D-Arrow Platform Admin API.

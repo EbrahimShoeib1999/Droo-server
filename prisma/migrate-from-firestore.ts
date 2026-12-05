@@ -22,7 +22,7 @@
  */
 
 import { PrismaClient } from "@prisma/client";
-import { loadEnv } from "../src/config/env";
+import { loadEnv } from "../src/config/env.js";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 

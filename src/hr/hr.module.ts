@@ -1,19 +1,19 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { EntitlementsModule } from "../entitlements/entitlements.module";
-import { AuditModule } from "../audit/audit.module";
-import { EmployeesController } from "./employees.controller";
-import { EmployeesService } from "./employees.service";
-import { AttendanceController } from "./attendance.controller";
-import { AttendanceService } from "./attendance.service";
-import { LeaveRequestsController } from "./leave-requests.controller";
-import { LeaveRequestsService } from "./leave-requests.service";
-import { LeaveBalancesController } from "./leave-balances.controller";
-import { LeaveBalancesService } from "./leave-balances.service";
-import { AttendanceLatePoliciesController } from "./attendance-late-policies.controller";
-import { AttendanceLatePoliciesService } from "./attendance-late-policies.service";
-import { WorkLocationsController } from "./work-locations.controller";
-import { WorkLocationsService } from "./work-locations.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { EntitlementsModule } from "../entitlements/entitlements.module.js";
+import { AuditModule } from "../audit/audit.module.js";
+import { EmployeesController } from "./employees.controller.js";
+import { EmployeesService } from "./employees.service.js";
+import { AttendanceController } from "./attendance.controller.js";
+import { AttendanceService } from "./attendance.service.js";
+import { LeaveRequestsController } from "./leave-requests.controller.js";
+import { LeaveRequestsService } from "./leave-requests.service.js";
+import { LeaveBalancesController } from "./leave-balances.controller.js";
+import { LeaveBalancesService } from "./leave-balances.service.js";
+import { AttendanceLatePoliciesController } from "./attendance-late-policies.controller.js";
+import { AttendanceLatePoliciesService } from "./attendance-late-policies.service.js";
+import { WorkLocationsController } from "./work-locations.controller.js";
+import { WorkLocationsService } from "./work-locations.service.js";
 
 @Module({
   imports: [EntitlementsModule, AuditModule],

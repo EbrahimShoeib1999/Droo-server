@@ -1,14 +1,14 @@
 import { PrismaClient, DealStage } from "@prisma/client";
-import { ContractsService } from "../src/crm/contracts.service";
-import { QuotationsService } from "../src/crm/quotations.service";
-import { CrmTasksService } from "../src/crm/crm-tasks.service";
-import { NotesService } from "../src/crm/notes.service";
-import { ClientReportsService } from "../src/crm/client-reports.service";
-import { ContactClassificationsService } from "../src/crm/contact-classifications.service";
-import { CustomersService } from "../src/crm/customers.service";
-import { LeadsService } from "../src/crm/leads.service";
-import { DealsService } from "../src/crm/deals.service";
-import { ActivitiesService } from "../src/crm/activities.service";
+import { ContractsService } from "../src/crm/contracts.service.js";
+import { QuotationsService } from "../src/crm/quotations.service.js";
+import { CrmTasksService } from "../src/crm/crm-tasks.service.js";
+import { NotesService } from "../src/crm/notes.service.js";
+import { ClientReportsService } from "../src/crm/client-reports.service.js";
+import { ContactClassificationsService } from "../src/crm/contact-classifications.service.js";
+import { CustomersService } from "../src/crm/customers.service.js";
+import { LeadsService } from "../src/crm/leads.service.js";
+import { DealsService } from "../src/crm/deals.service.js";
+import { ActivitiesService } from "../src/crm/activities.service.js";
 import { NotFoundException, ForbiddenException, BadRequestException } from "@nestjs/common";
 
 const prisma = new PrismaClient();

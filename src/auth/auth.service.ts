@@ -11,8 +11,8 @@ import { JwtService } from "@nestjs/jwt";
 import { Prisma, PrismaClient } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 import { v4 as uuidv4 } from "uuid";
-import { PrismaService } from "../common/prisma.service";
-import { loadEnv } from "../config/env";
+import { PrismaService } from "../common/prisma.service.js";
+import { loadEnv } from "../config/env.js";
 const env = loadEnv();
 
 export interface JwtPayload {

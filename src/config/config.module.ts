@@ -1,5 +1,5 @@
 import { Global, Module } from "@nestjs/common";
-import { loadEnv, type Env } from "./env";
+import { loadEnv, type Env } from "./env.js";
 
 export const ENV_TOKEN = "ENV_TOKEN";
 

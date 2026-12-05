@@ -7,11 +7,11 @@ import {
   Optional,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { PERMISSIONS_KEY } from "../decorators/require-permission.decorator";
-import { IS_PUBLIC_KEY } from "../decorators/public.decorator";
-import { PLATFORM_ONLY_KEY } from "../decorators/platform-only.decorator";
-import { ALLOW_NO_MEMBERSHIP_KEY } from "../decorators/allow-no-membership.decorator";
-import { PrismaService } from "../../common/prisma.service";
+import { PERMISSIONS_KEY } from "../decorators/require-permission.decorator.js";
+import { IS_PUBLIC_KEY } from "../decorators/public.decorator.js";
+import { PLATFORM_ONLY_KEY } from "../decorators/platform-only.decorator.js";
+import { ALLOW_NO_MEMBERSHIP_KEY } from "../decorators/allow-no-membership.decorator.js";
+import { PrismaService } from "../../common/prisma.service.js";
 
 /**
  * Resolves the tenant company for a request from the authenticated user's

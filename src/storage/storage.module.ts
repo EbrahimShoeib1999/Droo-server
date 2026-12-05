@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
-import { STORAGE_ADAPTER } from "./storage.interface";
-import { LocalStorageAdapter } from "./local-storage.adapter";
-import { StorageService } from "./storage.service";
+import { STORAGE_ADAPTER } from "./storage.interface.js";
+import { LocalStorageAdapter } from "./local-storage.adapter.js";
+import { StorageService } from "./storage.service.js";
 
 @Module({
   providers: [

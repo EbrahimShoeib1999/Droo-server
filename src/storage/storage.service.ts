@@ -1,7 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { v4 as uuidv4 } from "uuid";
 import * as path from "path";
-import { STORAGE_ADAPTER, StorageAdapter, StorageFileResult } from "./storage.interface";
+import { STORAGE_ADAPTER } from "./storage.interface.js";
+import type { StorageAdapter, StorageFileResult } from "./storage.interface.js";
 
 @Injectable()
 export class StorageService {

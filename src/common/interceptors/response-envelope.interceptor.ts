@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from "@nestjs/common";
 import { map, Observable } from "rxjs";
-import { RESPONSE_MESSAGE_KEY } from "../decorators/response-message.decorator";
+import { RESPONSE_MESSAGE_KEY } from "../decorators/response-message.decorator.js";
 
 /**
  * Wraps every successful handler result in the frontend's ApiResponse contract:

@@ -1,14 +1,14 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { StorageModule } from "../storage/storage.module";
-import { AuditModule } from "../audit/audit.module";
-import { EntitlementsModule } from "../entitlements/entitlements.module";
-import { TasksController } from "./tasks.controller";
-import { TasksService } from "./tasks.service";
-import { TaskValidationService } from "./tasks-validator.service";
-import { CommentsController } from "./comments.controller";
-import { SprintsController } from "./sprints.controller";
-import { TaskAttachmentsController } from "./task-attachments.controller";
+import { PrismaService } from "../common/prisma.service.js";
+import { StorageModule } from "../storage/storage.module.js";
+import { AuditModule } from "../audit/audit.module.js";
+import { EntitlementsModule } from "../entitlements/entitlements.module.js";
+import { TasksController } from "./tasks.controller.js";
+import { TasksService } from "./tasks.service.js";
+import { TaskValidationService } from "./tasks-validator.service.js";
+import { CommentsController } from "./comments.controller.js";
+import { SprintsController } from "./sprints.controller.js";
+import { TaskAttachmentsController } from "./task-attachments.controller.js";
 
 @Module({
   imports: [StorageModule, AuditModule, EntitlementsModule],

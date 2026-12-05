@@ -4,16 +4,16 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { AuditService } from "../audit/audit.service";
-import { TaskValidationService } from "./tasks-validator.service";
-import { CreateTaskDto } from "./dto/create-task.dto";
-import { UpdateTaskDto } from "./dto/update-task.dto";
-import { TaskFilterDto } from "./dto/task-filter.dto";
-import { ConvertContractTasksDto } from "./dto/convert-contract-tasks.dto";
-import { CreateCommentDto, UpdateCommentDto } from "./dto/create-comment.dto";
-import { CreateSprintDto, UpdateSprintDto } from "./dto/create-sprint.dto";
-import { CreateTimeLogDto } from "./dto/create-time-log.dto";
+import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
+import { TaskValidationService } from "./tasks-validator.service.js";
+import { CreateTaskDto } from "./dto/create-task.dto.js";
+import { UpdateTaskDto } from "./dto/update-task.dto.js";
+import { TaskFilterDto } from "./dto/task-filter.dto.js";
+import { ConvertContractTasksDto } from "./dto/convert-contract-tasks.dto.js";
+import { CreateCommentDto, UpdateCommentDto } from "./dto/create-comment.dto.js";
+import { CreateSprintDto, UpdateSprintDto } from "./dto/create-sprint.dto.js";
+import { CreateTimeLogDto } from "./dto/create-time-log.dto.js";
 
 export function mapTaskToResponse(task: any) {
   return {

@@ -8,12 +8,12 @@ import {
   UseGuards,
   Query,
 } from "@nestjs/common";
-import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
-import { PermissionsGuard } from "../auth/guards/permissions.guard";
-import { CurrentUser } from "../auth/decorators/current-user.decorator";
-import { ResponseMessage } from "../common/decorators/response-message.decorator";
-import { SettingsService } from "./settings.service";
-import { CompanySettingsResponse, CreateCompanySettingsDto } from "./settings.service";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { SettingsService } from "./settings.service.js";
+import type { CompanySettingsResponse, CreateCompanySettingsDto } from "./settings.service.js";
 
 @Controller("settings")
 @UseGuards(JwtAuthGuard, PermissionsGuard)

@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { ReconciliationService } from "./reconciliation.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { ReconciliationService } from "./reconciliation.service.js";
 
 @Module({
   providers: [PrismaService, ReconciliationService],

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service";
-import { PlatformAuditService } from "./platform-audit.service";
+import { PrismaService } from "../common/prisma.service.js";
+import { PlatformAuditService } from "./platform-audit.service.js";
 
 /**
  * PlatformAnalyticsService — aggregates real Platform Admin operational data
