@@ -12,6 +12,7 @@
     "dev": "nest start --watch",
     "build": "tsc -p tsconfig.json && node scripts/check-esm-entry.mjs",
     "check:esm": "node scripts/check-esm-entry.mjs",
+    "test:esm-check": "node scripts/check-esm-entry.test.mjs",
     "start": "node dist/src/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "prisma generate",

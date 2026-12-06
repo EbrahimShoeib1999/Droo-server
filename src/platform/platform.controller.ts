@@ -1197,7 +1197,7 @@ export class PlatformController {
     }
 
     // Subscription lifecycle gating — a suspended/expired company cannot activate modules.
-    const sub = await this.prisma.subscription.findUnique({ where: { companyId }, include: { plan: true } });
+    const sub = await this.prisma.subscription.findUnique({ where: { companyId }, include: { plan: { include: { entitlements: true } } } });
     if (!sub) {
       throw new BadRequestException("Company has no subscription; cannot activate modules");
     }

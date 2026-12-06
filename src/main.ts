@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import "reflect-metadata";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module.js";
@@ -57,7 +59,8 @@ export async function bootstrap(): Promise<void> {
   console.log(`${line}\n`);
 }
 
-if (import.meta.url === process.argv[1]) {
+const isMain = process.argv[1] ? fileURLToPath(import.meta.url) === resolve(process.argv[1]) : false;
+if (isMain) {
   bootstrap().catch((error: unknown) => {
     console.error(`[boot] fatal: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);

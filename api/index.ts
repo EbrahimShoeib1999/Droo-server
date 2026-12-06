@@ -1,22 +1,27 @@
-import { createNestApp } from "../dist/src/main.js";
-
 /**
  * Vercel Serverless Function entry (thin wrapper).
  *
- * Statically imports the ALREADY-COMPILED ESM NestJS app from dist/ so Vercel's
- * builder bundles the compiled graph (decorator metadata is already emitted) and
- * pulls in the required runtime dependencies. The app is initialised once per
- * warm runtime and reused across requests.
+ * Dynamically imports the ALREADY-COMPILED ESM NestJS app from dist/ at runtime.
+ * Using a dynamic import with a non-literal path prevents Vercel's esbuild bundler
+ * from statically following and CommonJS-converting the ESM dist graph into the
+ * entrypoint bundle, which would emit require("@nestjs/core") and throw
+ * ERR_REQUIRE_ESM against ESM-only NestJS packages. dist/src/main.js stays as a
+ * separate ESM file and is loaded via import() — ESM all the way down.
  */
 
 type ExpressInstance = (req: unknown, res: unknown) => void;
+
+// Non-literal path so esbuild cannot statically analyse or bundle dist/src/main.js
+// into the (possibly CJS) entrypoint bundle. It stays a separate ESM file.
+const DIST_ENTRY = "../dist/src/main.js";
 
 let instancePromise: Promise<ExpressInstance> | null = null;
 
 async function getInstance(): Promise<ExpressInstance> {
   if (!instancePromise) {
     instancePromise = (async () => {
-      const app = await createNestApp();
+      const mod = await import(DIST_ENTRY);
+      const app = await mod.createNestApp();
       return app.getHttpAdapter().getInstance() as ExpressInstance;
     })();
   }
