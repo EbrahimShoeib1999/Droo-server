@@ -45,7 +45,9 @@ describe("AuthService token issuance", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPrisma.refreshToken.create.mockResolvedValue({});
-    service = new AuthService(mockPrisma as any, mockJwt as any);
+    service = new AuthService(mockPrisma as any, mockJwt as any, {
+      provisionCompany: jest.fn().mockResolvedValue({ provisioned: true, reason: "PROVISIONED" }),
+    } as any);
     jest.spyOn(service, "verifyPassword").mockResolvedValue(true);
   });
 

@@ -111,6 +111,11 @@ function redactSensitiveData(data: unknown): Prisma.InputJsonValue | null | unde
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Convenience wrapper for services passing a single audit payload object. */
+  async log(dto: CreateAuditDto & { companyId: string; actorUserId: string }): Promise<AuditLogResponse> {
+    return this.record(dto.companyId, dto.actorUserId, dto);
+  }
+
   /** Create a new audit log entry (with sensitive data redaction) */
   async record(
     companyId: string,

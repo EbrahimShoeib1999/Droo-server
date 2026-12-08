@@ -194,7 +194,7 @@ describe("CRM Services (WP-05 through WP-12) Unit & Tenant Isolation Tests", () 
       const service = new AttachmentsService(mockPrisma, mockStorage as any);
       mockPrisma.crmAttachment.findMany.mockResolvedValue([]);
 
-      await service.findAll(companyA, { entityType: "contact", entityId: "cust-1" });
+      await service.findAll(companyA, userA, { entityType: "contact", entityId: "cust-1" });
 
       expect(mockPrisma.crmAttachment.findMany).toHaveBeenCalledWith({
         where: {

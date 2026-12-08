@@ -256,7 +256,9 @@ describe("CompaniesService â€” Tenant Isolation", () => {
 
   beforeEach(() => {
     resetAllMocks();
-    service = new CompaniesService(prisma as any);
+    service = new CompaniesService(prisma as any, {
+      provisionCompany: jest.fn().mockResolvedValue({ provisioned: true, reason: "PROVISIONED" }),
+    } as any);
   });
 
   it("findAll only returns the user's own company", async () => {
@@ -381,7 +383,7 @@ describe("EmployeesService â€” Tenant Isolation", () => {
 
   beforeEach(() => {
     resetAllMocks();
-    service = new EmployeesService(prisma as any);
+    service = new EmployeesService(prisma as any, { log: jest.fn() } as any);
   });
 
   it("create rejects employee creation in another company", async () => {
@@ -539,7 +541,7 @@ describe("InvoicesService â€” Tenant Isolation", () => {
 
   beforeEach(() => {
     resetAllMocks();
-    service = new InvoicesService(prisma as any);
+    service = new InvoicesService(prisma as any, { log: jest.fn() } as any);
   });
 
   it("create rejects invoice creation in another company", async () => {
@@ -578,7 +580,9 @@ describe("AuthService â€” JWT / Membership Model", () => {
   beforeEach(() => {
     resetAllMocks();
     mockJwtService = { sign: jest.fn().mockReturnValue("mock-token") };
-    service = new AuthService(prisma as any, mockJwtService as any);
+    service = new AuthService(prisma as any, mockJwtService as any, {
+      provisionCompany: jest.fn().mockResolvedValue({ provisioned: true, reason: "PROVISIONED" }),
+    } as any);
     jest.spyOn(bcrypt, "hash").mockResolvedValue("hashed-password" as never);
     jest.spyOn(bcrypt, "compare").mockResolvedValue(true as never);
   });

@@ -13,6 +13,7 @@ import { IsString, IsOptional, IsBoolean } from "class-validator";
 import { ContactClassificationsService } from "./contact-classifications.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
@@ -73,12 +74,14 @@ export class ContactClassificationsController {
   ) {}
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Classifications loaded successfully")
   async findAll(@CurrentUser() user: { companyId: string }) {
     return this.classificationsService.findAll(user.companyId);
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Classification loaded successfully")
   async findById(
     @CurrentUser() user: { companyId: string },
@@ -88,6 +91,7 @@ export class ContactClassificationsController {
   }
 
   @Post()
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Classification created successfully")
   async create(
     @CurrentUser() user: { companyId: string },
@@ -97,6 +101,7 @@ export class ContactClassificationsController {
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Classification updated successfully")
   async update(
     @CurrentUser() user: { companyId: string },
@@ -107,6 +112,7 @@ export class ContactClassificationsController {
   }
 
   @Patch(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Classification updated successfully")
   async patch(
     @CurrentUser() user: { companyId: string },
@@ -117,6 +123,7 @@ export class ContactClassificationsController {
   }
 
   @Delete(":id")
+  @RequirePermission("crm.delete")
   @ResponseMessage("Classification deleted successfully")
   async remove(
     @CurrentUser() user: { companyId: string },

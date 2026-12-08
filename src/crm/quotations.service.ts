@@ -13,7 +13,6 @@ export interface CreateQuotationDto {
   currency?: string;
   contactId?: string;
   dealId?: string;
-  approvalStatus?: string;
 }
 
 export interface UpdateQuotationDto {
@@ -24,7 +23,6 @@ export interface UpdateQuotationDto {
   currency?: string;
   contactId?: string;
   dealId?: string;
-  approvalStatus?: string;
 }
 
 function calculateQuotationTotal(form: any): number {
@@ -140,7 +138,7 @@ export class QuotationsService {
         contactId: contactId || null,
         dealId: dealId || null,
         createdBy: userId,
-        approvalStatus: data.approvalStatus || "pending",
+        approvalStatus: "pending",
       },
     });
 
@@ -174,7 +172,6 @@ export class QuotationsService {
     if (data.currency !== undefined) updateData.currency = data.currency;
     if (data.contactId !== undefined) updateData.contactId = data.contactId || null;
     if (data.dealId !== undefined) updateData.dealId = data.dealId || null;
-    if (data.approvalStatus !== undefined) updateData.approvalStatus = data.approvalStatus;
 
     const updated = await this.prisma.crmQuotation.update({
       where: { id },

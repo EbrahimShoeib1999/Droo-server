@@ -130,6 +130,7 @@ model User {
   deletedAt        DateTime?
   memberships      CompanyMembership[]
   refreshTokens    RefreshToken[]
+  passwordResets   PasswordResetToken[]
   employee         Employee?
   leaveApprovals   LeaveRequest[] @relation("LeaveApprover")
   customers        Customer[]
@@ -158,6 +159,19 @@ model RefreshToken {
 
   @@index([userId])
   @@index([token])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Company {
@@ -213,6 +227,36 @@ model Company {
   storageReservations   StorageReservation[]
   impersonationSessions ImpersonationSession[]   @relation("CompanyImpersonations")
   attendanceLatePolicies AttendanceLatePolicy[]
+
+  appNotifications        AppNotification[]
+  notificationPreferences NotificationPreference[]
+  chatConversations       ChatConversation[]
+  userPresences           UserPresence[]
+  meetings                Meeting[]
+
+  remProperties           RemProperty[]
+  remBuildings            RemBuilding[]
+  remUnits                RemUnit[]
+  remOwnerships           RemOwnership[]
+  remLeases               RemLease[]
+  remInstallments         RemInstallment[]
+  remPayments             RemPayment[]
+  remDeposits             RemDeposit[]
+  remExpenses             RemExpense[]
+  remInspections          RemInspection[]
+
+  fmFacilities            FmFacility[]
+  fmAssets                FmAsset[]
+  fmVendors               FmVendor[]
+  fmPmSchedules           FmPmSchedule[]
+  fmWorkOrders            FmWorkOrder[]
+
+  mktCampaigns            MktCampaign[]
+  mktExpenses             MktExpense[]
+  mktDeliverables         MktDeliverable[]
+  automationEvents        AutomationEvent[]
+  customModuleDefinitions CustomModuleDefinition[]
+  customModuleRecords     CustomModuleRecord[]
 
   @@index([primaryActivity])
 }
@@ -1568,4 +1612,645 @@ model ProjectAttachment {
 
   @@index([companyId, projectId])
   @@index([uploadedById])
+}
+
+// ---------------------------------------------------------------------------
+// Communication Domain (Notifications, Chat + Realtime, Meetings)
+// ---------------------------------------------------------------------------
+
+model AppNotification {
+  id        String    @id @default(cuid())
+  companyId String
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  title     String
+  message   String
+  type      String    @default("general")
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  link      String?
+  titleKey  String?
+  bodyKey   String?
+  params    Json?
+  createdAt DateTime  @default(now())
+
+  @@index([companyId, userId, isRead])
+  @@index([companyId, userId, createdAt])
+}
+
+model NotificationPreference {
+  id               String   @id @default(cuid())
+  companyId        String
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId           String
+  emailEnabled     Boolean  @default(true)
+  pushEnabled      Boolean  @default(true)
+  inAppEnabled     Boolean  @default(true)
+  chatMentionsOnly Boolean  @default(false)
+  mutedTypes       String[] @default([])
+  updatedAt        DateTime @updatedAt
+
+  @@unique([companyId, userId])
+  @@index([companyId, userId])
+}
+
+model ChatConversation {
+  id                 String            @id @default(cuid())
+  companyId          String
+  company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type               String            @default("dm") // "dm" | "channel"
+  participantKey     String            @default("")
+  name               String?
+  slug               String?
+  topic              String?
+  visibility         String            @default("public") // "public" | "private"
+  readOnly           Boolean           @default(false)
+  lastMessageAt      DateTime?
+  lastMessagePreview String            @default("")
+  createdBy          String
+  archivedAt         DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  participants       ChatParticipant[]
+  messages           ChatMessage[]
+
+  @@index([companyId, type])
+  @@index([companyId, participantKey])
+  @@index([companyId, lastMessageAt])
+}
+
+model ChatParticipant {
+  id             String           @id @default(cuid())
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  role           String           @default("member") // "owner" | "member"
+  lastReadAt     DateTime?
+  joinedAt       DateTime         @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id               String           @id @default(cuid())
+  conversationId   String
+  conversation     ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId         String
+  body             String           @default("")
+  messageType      String           @default("text") // "text" | "file" | "image" | "audio"
+  attachments      Json?
+  mentionedUserIds String[]         @default([])
+  mentionsEveryone Boolean          @default(false)
+  parentMessageId  String?
+  replyCount       Int              @default(0)
+  lastReplyAt      DateTime?
+  editedAt         DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime         @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([parentMessageId])
+}
+
+model UserPresence {
+  userId     String   @id
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  status     String   @default("offline") // "online" | "away" | "busy" | "offline"
+  lastSeenAt DateTime @default(now())
+
+  @@index([companyId, status])
+}
+
+model Meeting {
+  id                    String   @id @default(cuid())
+  companyId             String
+  company               Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title                 String
+  team                  String   @default("")
+  agenda                String   @default("")
+  startAt               DateTime
+  durationMinutes       Int      @default(30)
+  location              String   @default("")
+  organizerId           String?
+  attendeeIds           String[] @default([])
+  reminderMinutesBefore Int      @default(15)
+  remindedUserIds       String[] @default([])
+  status                String   @default("scheduled") // "scheduled" | "cancelled"
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  @@index([companyId, startAt])
+  @@index([companyId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Real Estate Management Domain (rem_*)
+// ---------------------------------------------------------------------------
+
+model RemProperty {
+  id              String        @id @default(cuid())
+  companyId       String
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code            String
+  nameEn          String
+  nameAr          String?
+  propertyType    String        @default("residential")
+  status          String        @default("active")
+  country         String?
+  city            String?
+  district        String?
+  street          String?
+  buildingAddress String?
+  postalCode      String?
+  lat             Float?
+  lng             Float?
+  acquisitionDate DateTime?
+  acquisitionPrice Decimal?     @db.Decimal(14, 2)
+  valuation       Decimal?      @db.Decimal(14, 2)
+  valuationDate   DateTime?
+  currency        String        @default("SAR")
+  totalArea       Float?
+  commonArea      Float?
+  areaUnit        String        @default("m2")
+  managerId       String?
+  notes           String?
+  documents       Json          @default("[]")
+  archived        Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  buildings       RemBuilding[]
+  units           RemUnit[]
+  ownerships      RemOwnership[]
+  leases          RemLease[]
+  expenses        RemExpense[]
+  inspections     RemInspection[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status, archived])
+}
+
+model RemBuilding {
+  id               String      @id @default(cuid())
+  companyId        String
+  company          Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId       String
+  property         RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  code             String
+  nameEn           String
+  nameAr           String?
+  locationNote     String?
+  floors           Json        @default("[]")
+  sharedFacilities String?
+  notes            String?
+  archived         Boolean     @default(false)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  units            RemUnit[]
+
+  @@unique([companyId, code])
+  @@index([companyId, propertyId])
+}
+
+model RemUnit {
+  id                  String      @id @default(cuid())
+  companyId           String
+  company             Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId          String
+  property            RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  buildingId          String?
+  building            RemBuilding? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+  floorId             String?
+  code                String
+  name                String
+  nameAr              String?
+  unitType            String      @default("apartment")
+  usageClassification String?
+  area                Float?
+  areaUnit            String      @default("m2")
+  bedrooms            Int?
+  bathrooms           Int?
+  roomsCount          Int?
+  parkingSpaces       Int?
+  layoutNote          String?
+  finishingCondition  String?
+  furnished           Boolean     @default(false)
+  amenities           String[]    @default([])
+  operationalStatus   String      @default("active")
+  maintenanceHold     Boolean     @default(false)
+  occupancyStatus     String      @default("vacant")
+  askingRent          Decimal?    @db.Decimal(14, 2)
+  suggestedSalePrice  Decimal?    @db.Decimal(14, 2)
+  currency            String      @default("SAR")
+  availabilityDate    DateTime?
+  availabilityNote    String?
+  meters              Json        @default("[]")
+  archived            Boolean     @default(false)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  leases              RemLease[]
+  inspections         RemInspection[]
+
+  @@unique([companyId, propertyId, code])
+  @@index([companyId, occupancyStatus])
+}
+
+model RemOwnership {
+  id              String      @id @default(cuid())
+  companyId       String
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId      String
+  property        RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  ownerName       String
+  ownerType       String      @default("individual")
+  sharePercent    Float       @default(100)
+  nationalIdOrCr  String?
+  phone           String?
+  email           String?
+  bankAccount     String?
+  notes           String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@index([companyId, propertyId])
+}
+
+model RemLease {
+  id               String           @id @default(cuid())
+  companyId        String
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId       String
+  property         RemProperty      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unitId           String
+  unit             RemUnit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  code             String
+  tenantName       String
+  tenantCustomerId String?
+  tenantPhone      String?
+  tenantEmail      String?
+  status           String           @default("draft") // draft | active | expired | terminated
+  startDate        DateTime
+  endDate          DateTime
+  annualRent       Decimal          @db.Decimal(14, 2)
+  currency         String           @default("SAR")
+  paymentFrequency String           @default("monthly") // monthly | quarterly | semi_annual | annual
+  depositAmount    Decimal          @default(0) @db.Decimal(14, 2)
+  terms            String?
+  activatedAt      DateTime?
+  terminatedAt     DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  installments     RemInstallment[]
+  payments         RemPayment[]
+  deposits         RemDeposit[]
+
+  @@unique([companyId, code])
+  @@index([companyId, unitId, status])
+}
+
+model RemInstallment {
+  id          String    @id @default(cuid())
+  companyId   String
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leaseId     String
+  lease       RemLease  @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  sequenceNo  Int
+  dueDate     DateTime
+  amount      Decimal   @db.Decimal(14, 2)
+  paidAmount  Decimal   @default(0) @db.Decimal(14, 2)
+  status      String    @default("pending") // pending | partial | paid | overdue | void
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([leaseId, sequenceNo])
+  @@index([companyId, leaseId, status])
+}
+
+model RemPayment {
+  id             String   @id @default(cuid())
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leaseId        String
+  lease          RemLease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  code           String
+  amount         Decimal  @db.Decimal(14, 2)
+  method         String   @default("bank_transfer")
+  reference      String?
+  paidAt         DateTime @default(now())
+  allocations    Json     @default("[]")
+  status         String   @default("posted") // posted | void
+  idempotencyKey String?
+  recordedById   String?
+  createdAt      DateTime @default(now())
+
+  @@unique([companyId, code])
+  @@unique([companyId, idempotencyKey])
+  @@index([companyId, leaseId])
+}
+
+model RemDeposit {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leaseId     String
+  lease       RemLease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  amount      Decimal  @db.Decimal(14, 2)
+  heldAmount  Decimal  @db.Decimal(14, 2)
+  deductions  Json     @default("[]")
+  status      String   @default("held") // held | partially_refunded | refunded | forfeited
+  refundedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([companyId, leaseId])
+}
+
+model RemExpense {
+  id          String      @id @default(cuid())
+  companyId   String
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId  String
+  property    RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unitId      String?
+  category    String      @default("maintenance")
+  description String
+  amount      Decimal     @db.Decimal(14, 2)
+  currency    String      @default("SAR")
+  expenseDate DateTime    @default(now())
+  status      String      @default("pending") // pending | approved | paid
+  approvedBy  String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([companyId, propertyId, status])
+}
+
+model RemInspection {
+  id             String      @id @default(cuid())
+  companyId      String
+  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  propertyId     String
+  property       RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unitId         String
+  unit           RemUnit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  leaseId        String?
+  inspectionType String      @default("move_in") // move_in | move_out | routine
+  inspectedAt    DateTime    @default(now())
+  inspectorId    String?
+  checklist      Json        @default("[]")
+  meterReadings  Json        @default("[]")
+  issues         Json        @default("[]")
+  notes          String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([companyId, unitId])
+}
+
+// ---------------------------------------------------------------------------
+// Facilities Management Domain (fm_*)
+// ---------------------------------------------------------------------------
+
+model FmFacility {
+  id          String         @id @default(cuid())
+  companyId   String
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name        String
+  kind        String         @default("building") // building | floor | room | site
+  location    String?
+  area        Float?
+  status      String         @default("operational") // operational | under_maintenance | closed
+  notes       String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  assets      FmAsset[]
+  pmSchedules FmPmSchedule[]
+  workOrders  FmWorkOrder[]
+
+  @@index([companyId, status])
+}
+
+model FmAsset {
+  id           String         @id @default(cuid())
+  companyId    String
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  tag          String
+  name         String
+  category     String         @default("other")
+  facilityId   String?
+  facility     FmFacility?    @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+  location     String?
+  condition    String         @default("good") // good | fair | poor | out_of_service
+  lifecycle    String         @default("active") // active | retired
+  purchaseDate DateTime?
+  purchaseCost Decimal?       @db.Decimal(14, 2)
+  currency     String         @default("SAR")
+  notes        String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  pmSchedules  FmPmSchedule[]
+  workOrders   FmWorkOrder[]
+
+  @@unique([companyId, tag])
+  @@index([companyId, facilityId])
+}
+
+model FmVendor {
+  id         String        @id @default(cuid())
+  companyId  String
+  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name       String
+  specialty  String?
+  phone      String?
+  email      String?
+  notes      String?
+  active     Boolean       @default(true)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+  workOrders FmWorkOrder[]
+
+  @@index([companyId, active])
+}
+
+model FmPmSchedule {
+  id           String        @id @default(cuid())
+  companyId    String
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title        String
+  assetId      String?
+  asset        FmAsset?      @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  facilityId   String?
+  facility     FmFacility?   @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+  intervalDays Int           @default(30)
+  lastDoneDate DateTime?
+  nextDueDate  DateTime
+  assigneeId   String?
+  active       Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  workOrders   FmWorkOrder[]
+
+  @@index([companyId, nextDueDate, active])
+}
+
+model FmWorkOrder {
+  id             String        @id @default(cuid())
+  companyId      String
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code           String
+  title          String
+  description    String?
+  facilityId     String?
+  facility       FmFacility?   @relation(fields: [facilityId], references: [id], onDelete: SetNull)
+  assetId        String?
+  asset          FmAsset?      @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  vendorId       String?
+  vendor         FmVendor?     @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  assigneeId     String?
+  scheduleId     String?
+  schedule       FmPmSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  priority       String        @default("medium") // low | medium | high | urgent
+  status         String        @default("requested") // requested | assigned | in_progress | on_hold | completed | cancelled
+  dueDate        DateTime?
+  requestedBy    String
+  partsCost      Decimal       @default(0) @db.Decimal(14, 2)
+  laborCost      Decimal       @default(0) @db.Decimal(14, 2)
+  currency       String        @default("SAR")
+  completionNote String?
+  completedAt    DateTime?
+  statusHistory  Json          @default("[]")
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([companyId, code])
+  @@index([companyId, status, priority])
+}
+
+// ---------------------------------------------------------------------------
+// Marketing Agency Domain (mkt_*)
+// ---------------------------------------------------------------------------
+
+model MktCampaign {
+  id              String           @id @default(cuid())
+  companyId       String
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  code            String
+  name            String
+  objective       String?
+  clientId        String
+  contractId      String?
+  channels        String[]         @default([])
+  ownerUserId     String?
+  startDate       DateTime?
+  endDate         DateTime?
+  status          String           @default("draft") // draft | approved | active | paused | completed | cancelled
+  budgetAmount    Decimal          @default(0) @db.Decimal(14, 2)
+  currency        String           @default("SAR")
+  budgetRevisions Json             @default("[]")
+  statusHistory   Json             @default("[]")
+  notes           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  expenses        MktExpense[]
+  deliverables    MktDeliverable[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+}
+
+model MktExpense {
+  id          String      @id @default(cuid())
+  companyId   String
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  campaignId  String
+  campaign    MktCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  category    String      @default("media_spend")
+  description String
+  amount      Decimal     @db.Decimal(14, 2)
+  currency    String      @default("SAR")
+  expenseDate DateTime    @default(now())
+  status      String      @default("recorded")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([companyId, campaignId])
+}
+
+model MktDeliverable {
+  id         String      @id @default(cuid())
+  companyId  String
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  campaignId String
+  campaign   MktCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  title      String
+  channel    String      @default("social")
+  status     String      @default("pending") // pending | in_progress | submitted | approved | rejected
+  dueDate    DateTime?
+  assigneeId String?
+  url        String?
+  notes      String?
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@index([companyId, campaignId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Business Automation Domain
+// ---------------------------------------------------------------------------
+
+model AutomationEvent {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  eventKey      String
+  ruleId        String
+  entityId      String
+  firedAt       DateTime @default(now())
+  outcome       String   @default("notified") // notified | skipped_duplicate | skipped_no_recipients | error
+  notifiedCount Int      @default(0)
+  errorMessage  String?
+
+  @@unique([companyId, eventKey])
+  @@index([companyId, ruleId, firedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Custom Business Modules Engine
+// ---------------------------------------------------------------------------
+
+model CustomModuleDefinition {
+  id         String   @id @default(cuid())
+  companyId  String
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  key        String
+  activity   String   @default("CUSTOM")
+  nameEn     String
+  nameAr     String
+  fields     Json     @default("[]")
+  stages     Json     @default("[]")
+  roleGrants Json     @default("{}")
+  listConfig Json     @default("{}")
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([companyId, key])
+  @@index([companyId, active])
+}
+
+model CustomModuleRecord {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  moduleKey String
+  stage     String   @default("draft")
+  data      Json     @default("{}")
+  createdBy String
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId, moduleKey, archived])
 }

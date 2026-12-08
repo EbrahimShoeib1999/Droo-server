@@ -96,6 +96,29 @@ export class UpdateProfileDto {
   @IsString()
   locale?: string;
 }
+
+export class ForgotPasswordDto {
+  @IsEmail()
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  @IsString()
+  token!: string;
+
+  @IsString()
+  @MinLength(6)
+  newPassword!: string;
+}
+
+export class ChangePasswordDto {
+  @IsString()
+  currentPassword!: string;
+
+  @IsString()
+  @MinLength(6)
+  newPassword!: string;
+}
 @ApiTags("Auth")
 @Controller("auth")
 export class AuthController {
@@ -166,5 +189,33 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async updateProfile(@Request() req: any, @Body() dto: UpdateProfileDto) {
     return this.authService.updateProfile(req.user.userId || req.user.id, dto);
+  }
+
+  @Post("forgot-password")
+  @ApiOperation({ summary: "Request a password reset token" })
+  @RateLimit({ max: 5, windowSeconds: 300 })
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  @Post("reset-password")
+  @ApiOperation({ summary: "Reset password using a valid reset token" })
+  @RateLimit({ max: 5, windowSeconds: 300 })
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto.token, dto.newPassword);
+  }
+
+  @Post("change-password")
+  @ApiOperation({ summary: "Change password for the authenticated user" })
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  async changePassword(@Request() req: any, @Body() dto: ChangePasswordDto) {
+    return this.authService.changePassword(
+      req.user.userId || req.user.id,
+      dto.currentPassword,
+      dto.newPassword,
+    );
   }
 }

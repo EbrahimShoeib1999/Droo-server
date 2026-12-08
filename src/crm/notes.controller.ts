@@ -15,6 +15,7 @@ import { IsString, IsOptional } from "class-validator";
 import { NotesService } from "./notes.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
@@ -56,6 +57,7 @@ export class NotesController {
   constructor(private readonly notesService: NotesService) {}
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Notes fetched successfully")
   async findAll(
     @CurrentUser() user: { companyId: string },
@@ -71,6 +73,7 @@ export class NotesController {
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Note fetched successfully")
   async findById(
     @CurrentUser() user: { companyId: string },
@@ -80,6 +83,7 @@ export class NotesController {
   }
 
   @Post()
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Note created successfully")
   async create(
     @CurrentUser() user: { companyId: string; sub?: string; id?: string },
@@ -93,6 +97,7 @@ export class NotesController {
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Note updated successfully")
   async update(
     @CurrentUser() user: { companyId: string },
@@ -103,6 +108,7 @@ export class NotesController {
   }
 
   @Patch(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Note updated successfully")
   async patch(
     @CurrentUser() user: { companyId: string },

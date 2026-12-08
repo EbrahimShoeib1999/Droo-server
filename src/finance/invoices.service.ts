@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
 import { calcInvoice } from "./calc.engine.js";
 
 export class CreateInvoiceDto {
@@ -34,9 +35,22 @@ export class CreateInvoiceItemDto {
 
 @Injectable()
 export class InvoicesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
-  async create(data: CreateInvoiceDto, items: CreateInvoiceItemDto[], requestingUserCompanyId: string) {
+  /** Minimal, non-secret invoice snapshot recorded in audit before/after payloads. */
+  private invoiceSnapshot(invoice: any) {
+    return {
+      invoiceNumber: invoice.invoiceNumber,
+      status: invoice.status,
+      grandTotal: invoice.grandTotal,
+      customerId: invoice.customerId,
+    };
+  }
+
+  async create(data: CreateInvoiceDto, items: CreateInvoiceItemDto[], requestingUserCompanyId: string, actorId?: string) {
     // The user can only create invoices in their own company
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot create an invoice in a company you are not a member of");
@@ -91,7 +105,7 @@ export class InvoicesService {
     }
 
     try {
-      return await this.prisma.invoice.create({
+      const invoice = await this.prisma.invoice.create({
         data: {
           companyId: data.companyId,
           invoiceNumber: data.invoiceNumber,
@@ -121,6 +135,20 @@ export class InvoicesService {
         },
         include: { items: true, customer: true, payments: true },
       });
+      await this.audit.log({
+        companyId: data.companyId,
+        actorUserId: actorId ?? "system",
+        action: "INVOICE_CREATED",
+        resourceType: "Invoice",
+        resourceId: invoice.id,
+        after: {
+          invoiceNumber: invoice.invoiceNumber,
+          status: invoice.status,
+          grandTotal: invoice.grandTotal,
+          customerId: invoice.customerId,
+        },
+      });
+      return invoice;
     } catch (error: any) {
       if (error?.code === "P2002" || error?.message?.includes("Unique constraint")) {
         throw new BadRequestException("Invoice number already exists");
@@ -167,7 +195,7 @@ export class InvoicesService {
     return invoice;
   }
 
-  async update(id: string, data: Partial<CreateInvoiceDto>, companyId: string) {
+  async update(id: string, data: Partial<CreateInvoiceDto>, companyId: string, actorId?: string) {
     const invoice = await this.prisma.invoice.findFirst({
       where: { id, companyId },
       include: { items: true },
@@ -187,7 +215,8 @@ export class InvoicesService {
       })),
     );
 
-    return this.prisma.invoice.update({
+    const before = this.invoiceSnapshot(invoice);
+    const updated = await this.prisma.invoice.update({
       where: { id },
       data: {
         ...(data.invoiceNumber !== undefined && { invoiceNumber: data.invoiceNumber }),
@@ -205,9 +234,19 @@ export class InvoicesService {
         ...(data.termsAndConditions !== undefined && { termsAndConditions: data.termsAndConditions }),
       },
     });
+    await this.audit.log({
+      companyId,
+      actorUserId: actorId ?? "system",
+      action: "INVOICE_UPDATED",
+      resourceType: "Invoice",
+      resourceId: id,
+      before,
+      after: this.invoiceSnapshot(updated),
+    });
+    return updated;
   }
 
-  async remove(id: string, companyId: string) {
+  async remove(id: string, companyId: string, actorId?: string) {
     const invoice = await this.prisma.invoice.findFirst({
       where: { id, companyId },
     });
@@ -215,9 +254,18 @@ export class InvoicesService {
       throw new NotFoundException("Invoice not found");
     }
 
-    return this.prisma.invoice.update({
+    const removed = await this.prisma.invoice.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
+    await this.audit.log({
+      companyId,
+      actorUserId: actorId ?? "system",
+      action: "INVOICE_DELETED",
+      resourceType: "Invoice",
+      resourceId: id,
+      before: this.invoiceSnapshot(invoice),
+    });
+    return removed;
   }
 }

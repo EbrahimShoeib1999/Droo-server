@@ -27,3 +27,23 @@ coverage/
 # Temporary diagnostic output
 backend_output.txt
 test-output.txt
+
+# IDE/editor temp files
+*.bak
+*.old
+*.tmp
+*.new
+*.b64
+*_decoded*.ts
+*_lines.ts
+*_partial.ts
+*_replaced.ts
+
+# Jest generated resolver
+jest.resolver.js
+
+# Prisma migration lock
+prisma/migrations/migration_lock.toml
+
+# Backup config files
+test/tsconfig.e2e.new.json

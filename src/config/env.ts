@@ -42,6 +42,17 @@ const EnvSchema = z.object({
 
   /** Whether CORS credentials are allowed. */
   CORS_CREDENTIALS: z.coerce.boolean().default(true),
+  /** Optional public HTTPS API origin used by Swagger/documentation. */
+  PUBLIC_API_BASE_URL: z.string().optional(),
+
+  /** File storage provider: local (dev/single-instance) | s3 (S3/R2/MinIO persistent object storage). */
+  STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),
+  STORAGE_LOCAL_DIR: z.string().optional(),
+  STORAGE_BUCKET: z.string().optional(),
+  STORAGE_REGION: z.string().default("auto"),
+  STORAGE_ENDPOINT: z.string().optional(),
+  STORAGE_ACCESS_KEY: z.string().optional(),
+  STORAGE_SECRET_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

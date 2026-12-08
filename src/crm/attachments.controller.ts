@@ -21,6 +21,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 
@@ -61,19 +62,11 @@ export class UpdateAttachmentBody {
 
   @IsOptional()
   @IsString()
-  fileUrl?: string;
-
-  @IsOptional()
-  @IsString()
   mimeType?: string;
 
   @IsOptional()
   @IsNumber()
   sizeBytes?: number;
-
-  @IsOptional()
-  @IsString()
-  storageKey?: string;
 }
 
 export class UploadAttachmentBody {
@@ -91,14 +84,16 @@ export class AttachmentsController {
   constructor(private readonly attachmentsService: AttachmentsService) {}
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Attachments fetched successfully")
   async findAll(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Query("entityType") entityType?: string,
     @Query("entityId") entityId?: string,
     @Query("uploadedBy") uploadedBy?: string
   ) {
-    return this.attachmentsService.findAll(user.companyId, {
+    const userId = user.id || user.sub || "system";
+    return this.attachmentsService.findAll(user.companyId, userId, {
       entityType,
       entityId,
       uploadedBy,
@@ -106,6 +101,7 @@ export class AttachmentsController {
   }
 
   @Post("upload")
+  @RequirePermission("crm.manage_contacts")
   @UseInterceptors(
     FileInterceptor("file", {
       limits: { fileSize: 10 * 1024 * 1024 },
@@ -128,12 +124,14 @@ export class AttachmentsController {
   }
 
   @Get(":id/content")
+  @RequirePermission("crm.view")
   async getContent(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string,
     @Res() res: Response
   ) {
-    const content = await this.attachmentsService.getAttachmentContent(user.companyId, id);
+    const userId = user.id || user.sub || "system";
+    const content = await this.attachmentsService.getAttachmentContent(user.companyId, userId, id);
 
     res.set({
       "Content-Type": content.mimeType,
@@ -152,15 +150,18 @@ export class AttachmentsController {
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Attachment fetched successfully")
   async findById(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string
   ) {
-    return this.attachmentsService.findById(user.companyId, id);
+    const userId = user.id || user.sub || "system";
+    return this.attachmentsService.findById(user.companyId, userId, id);
   }
 
   @Post()
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Attachment created successfully")
   async create(
     @CurrentUser() user: { companyId: string; sub?: string; id?: string },
@@ -171,32 +172,38 @@ export class AttachmentsController {
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Attachment updated successfully")
   async update(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string,
     @Body() body: UpdateAttachmentBody
   ) {
-    return this.attachmentsService.update(user.companyId, id, body);
+    const userId = user.id || user.sub || "system";
+    return this.attachmentsService.update(user.companyId, userId, id, body);
   }
 
   @Patch(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Attachment updated successfully")
   async patch(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string,
     @Body() body: UpdateAttachmentBody
   ) {
-    return this.attachmentsService.update(user.companyId, id, body);
+    const userId = user.id || user.sub || "system";
+    return this.attachmentsService.update(user.companyId, userId, id, body);
   }
 
   @Delete(":id")
+  @RequirePermission("crm.delete")
   @ResponseMessage("Attachment deleted successfully")
   async remove(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string
   ) {
-    await this.attachmentsService.remove(user.companyId, id);
+    const userId = user.id || user.sub || "system";
+    await this.attachmentsService.remove(user.companyId, userId, id);
     return { success: true };
   }
 }

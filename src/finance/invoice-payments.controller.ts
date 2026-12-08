@@ -64,6 +64,6 @@ export class InvoicePaymentsController {
     @Param("paymentId") paymentId: string,
     @CurrentUser() user: any,
   ) {
-    return this.service.remove(paymentId, user.companyId);
+    return this.service.remove(paymentId, user.companyId, user.userId || user.id);
   }
 }

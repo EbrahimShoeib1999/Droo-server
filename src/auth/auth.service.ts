@@ -9,9 +9,11 @@ import {
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { createHash, randomBytes } from "node:crypto";
 import * as bcrypt from "bcryptjs";
 import { v4 as uuidv4 } from "uuid";
 import { PrismaService } from "../common/prisma.service.js";
+import { ProvisioningService } from "../entitlements/provisioning.service.js";
 import { loadEnv } from "../config/env.js";
 const env = loadEnv();
 
@@ -32,6 +34,7 @@ export class AuthService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(JwtService) private readonly jwtService: JwtService,
+    @Inject(ProvisioningService) private readonly provisioning: ProvisioningService,
   ) {}
 
   async hashPassword(password: string): Promise<string> {
@@ -97,26 +100,8 @@ export class AuthService {
             status: "ACTIVE",
           },
         });
-        const plan = await tx.subscriptionPlan.findFirst({ where: { code: "STARTER", isActive: true } }) || await tx.subscriptionPlan.findFirst({ where: { isActive: true } });
-        if (plan) {
-          const now = new Date();
-          const trialEnd = new Date(now.getTime() + plan.trialDays * 86400000);
-          await tx.subscription.create({
-            data: {
-              companyId: company.id,
-              planId: plan.id,
-              status: "TRIALING",
-              currentPeriodStart: now,
-              currentPeriodEnd: trialEnd,
-              trialStartedAt: now,
-              trialEndsAt: trialEnd,
-            },
-          });
-          const ents = await tx.planEntitlement.findMany({ where: { planId: plan.id, isIncluded: true } });
-          for (const e of ents) {
-            await tx.companyModule.create({ data: { companyId: company.id, moduleKey: e.moduleKey, isEnabled: true } });
-          }
-        }
+        // Consistent, idempotent provisioning (same rules as CompaniesService.create).
+        await this.provisioning.provisionCompany(tx as any, company.id);
       });
     }
 
@@ -168,6 +153,80 @@ export class AuthService {
 
   async logout(refreshToken: string): Promise<void> {
     await this.prisma.refreshToken.deleteMany({ where: { token: refreshToken } });
+  }
+
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (user && !user.deletedAt) {
+      const rawToken = randomBytes(32).toString("hex");
+      const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+        await tx.passwordResetToken.create({
+          data: {
+            tokenHash,
+            userId: user.id,
+            expiresAt,
+          },
+        });
+      });
+    }
+    return { message: "If an account with that email exists, password reset instructions have been sent." };
+  }
+
+  async resetPassword(token: string, newPassword: string): Promise<{ message: string }> {
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+    const passwordHash = await this.hashPassword(newPassword);
+
+    await this.prisma.$transaction(async (tx) => {
+      const record = await tx.passwordResetToken.findUnique({ where: { tokenHash } });
+      if (!record || record.usedAt || record.expiresAt < new Date()) {
+        throw new BadRequestException("Invalid or expired password reset token");
+      }
+
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { id: record.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (claimed.count === 0) {
+        throw new BadRequestException("Invalid or expired password reset token");
+      }
+
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { passwordHash },
+      });
+
+      await tx.refreshToken.deleteMany({ where: { userId: record.userId } });
+    });
+
+    return { message: "Password has been reset successfully" };
+  }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<{ message: string }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.passwordHash || user.deletedAt) {
+      throw new UnauthorizedException("Invalid user account");
+    }
+
+    const valid = await this.verifyPassword(currentPassword, user.passwordHash);
+    if (!valid) {
+      throw new UnauthorizedException("Current password is incorrect");
+    }
+
+    const newHash = await this.hashPassword(newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { passwordHash: newHash },
+      });
+      await tx.refreshToken.deleteMany({ where: { userId } });
+    });
+
+    return { message: "Password changed successfully" };
   }
 
   async getInvitation(token: string) {

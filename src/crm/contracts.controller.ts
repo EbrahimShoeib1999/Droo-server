@@ -14,6 +14,7 @@ import { IsString, IsOptional, IsBoolean, IsDefined, Allow, IsArray } from "clas
 import { ContractsService } from "./contracts.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
@@ -39,22 +40,6 @@ export class CreateContractBody {
   @IsOptional()
   @IsString()
   dealId?: string;
-
-  @IsOptional()
-  @IsString()
-  approvalStatus?: string;
-
-  @IsOptional()
-  @Allow()
-  approvedAt?: any;
-
-  @IsOptional()
-  @Allow()
-  approvedBy?: any;
-
-  @IsOptional()
-  @IsString()
-  createdBy?: string;
 
   @IsOptional()
   @IsBoolean()
@@ -87,22 +72,6 @@ export class UpdateContractBody {
   dealId?: string;
 
   @IsOptional()
-  @IsString()
-  approvalStatus?: string;
-
-  @IsOptional()
-  @Allow()
-  approvedAt?: any;
-
-  @IsOptional()
-  @Allow()
-  approvedBy?: any;
-
-  @IsOptional()
-  @IsString()
-  createdBy?: string;
-
-  @IsOptional()
   @IsBoolean()
   convertedToTasks?: boolean;
 
@@ -118,6 +87,7 @@ export class ContractsController {
   constructor(private readonly contractsService: ContractsService) {}
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Contracts fetched successfully")
   async findAll(
     @CurrentUser() user: { companyId: string },
@@ -133,6 +103,7 @@ export class ContractsController {
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Contract fetched successfully")
   async findOne(
     @CurrentUser() user: { companyId: string },
@@ -142,6 +113,7 @@ export class ContractsController {
   }
 
   @Post()
+  @RequirePermission("crm.manage_contracts")
   @ResponseMessage("Contract created successfully")
   async create(
     @CurrentUser() user: { companyId: string; sub?: string; id?: string },
@@ -152,6 +124,7 @@ export class ContractsController {
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_contracts")
   @ResponseMessage("Contract updated successfully")
   async update(
     @CurrentUser() user: { companyId: string },
@@ -162,6 +135,7 @@ export class ContractsController {
   }
 
   @Patch(":id")
+  @RequirePermission("crm.manage_contracts")
   @ResponseMessage("Contract updated successfully")
   async patch(
     @CurrentUser() user: { companyId: string },
@@ -171,7 +145,19 @@ export class ContractsController {
     return this.contractsService.update(id, body, user.companyId);
   }
 
+  @Post(":id/approve")
+  @RequirePermission("crm.manage_contracts")
+  @ResponseMessage("Contract approved successfully")
+  async approve(
+    @CurrentUser() user: { companyId: string; sub?: string; id?: string },
+    @Param("id") id: string
+  ) {
+    const userId = user.id || user.sub || "system";
+    return this.contractsService.approve(id, user.companyId, userId);
+  }
+
   @Delete(":id")
+  @RequirePermission("crm.delete")
   @ResponseMessage("Contract deleted successfully")
   async remove(
     @CurrentUser() user: { companyId: string },

@@ -104,6 +104,7 @@ export class ActivitiesController {
   constructor(private readonly activitiesService: ActivitiesService) {}
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Activities retrieved")
   async findAll(
     @Query("entityType") entityType?: string,
@@ -115,18 +116,21 @@ export class ActivitiesController {
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Activity retrieved")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.activitiesService.findOne(id, user.companyId);
   }
 
   @Post()
+  @RequirePermission("crm.manage_tasks")
   @ResponseMessage("Activity created")
   async create(@Body() body: CreateActivityBody, @CurrentUser() user: any) {
     return this.activitiesService.create(body, user.companyId, user.userId);
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_tasks")
   @ResponseMessage("Activity updated")
   async update(
     @Param("id") id: string,
@@ -137,6 +141,7 @@ export class ActivitiesController {
   }
 
   @Patch(":id")
+  @RequirePermission("crm.manage_tasks")
   @ResponseMessage("Activity updated")
   async patch(
     @Param("id") id: string,
@@ -147,6 +152,7 @@ export class ActivitiesController {
   }
 
   @Post("reassign")
+  @RequirePermission("crm.manage_tasks")
   @ResponseMessage("Activities reassigned")
   async reassign(
     @Body() body: ReassignActivitiesBody,

@@ -11,7 +11,6 @@ export interface CreateContractDto {
   form: any;
   contactId?: string;
   dealId?: string;
-  approvalStatus?: string;
   convertedToTasks?: boolean;
   createdTaskIds?: string[];
 }
@@ -22,7 +21,6 @@ export interface UpdateContractDto {
   form?: any;
   contactId?: string;
   dealId?: string;
-  approvalStatus?: string;
   convertedToTasks?: boolean;
   createdTaskIds?: string[];
 }
@@ -115,7 +113,7 @@ export class ContractsService {
         contactId: contactId || null,
         dealId: dealId || null,
         createdBy: userId,
-        approvalStatus: data.approvalStatus || "pending",
+        approvalStatus: "pending",
         convertedToTasks: Boolean(data.convertedToTasks),
         createdTaskIds: data.createdTaskIds ? (data.createdTaskIds as any) : undefined,
       },
@@ -145,7 +143,6 @@ export class ContractsService {
     if (data.form !== undefined) updateData.form = data.form;
     if (data.contactId !== undefined) updateData.contactId = data.contactId || null;
     if (data.dealId !== undefined) updateData.dealId = data.dealId || null;
-    if (data.approvalStatus !== undefined) updateData.approvalStatus = data.approvalStatus;
     if (data.convertedToTasks !== undefined) updateData.convertedToTasks = Boolean(data.convertedToTasks);
     if (data.createdTaskIds !== undefined) updateData.createdTaskIds = data.createdTaskIds as any;
 

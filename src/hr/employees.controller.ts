@@ -166,7 +166,11 @@ export class EmployeesController {
   @Post()
   @RequirePermission("people.manage_employees")
   async create(@Body() body: CreateEmployeeBody, @CurrentUser() user: any) {
-    return this.employeesService.create({ ...body, companyId: user.companyId }, user.companyId);
+    return this.employeesService.create(
+      { ...body, companyId: user.companyId },
+      user.companyId,
+      user.userId || user.id,
+    );
   }
 
   @Get()
@@ -201,13 +205,13 @@ export class EmployeesController {
   @Put(":id")
   @RequirePermission("people.manage_employees")
   async update(@Param("id") id: string, @Body() body: UpdateEmployeeBody, @CurrentUser() user: any) {
-    return this.employeesService.update(id, body, user.companyId);
+    return this.employeesService.update(id, body, user.companyId, user.userId || user.id);
   }
 
   @Delete(":id")
   @RequirePermission("people.manage_employees")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
-    await this.employeesService.remove(id, user.companyId);
+    await this.employeesService.remove(id, user.companyId, user.userId || user.id);
     return { removed: true };
   }
 

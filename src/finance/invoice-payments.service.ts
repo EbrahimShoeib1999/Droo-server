@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { InvoicesService } from "./invoices.service.js";
+import { AuditService } from "../audit/audit.service.js";
 import { PaymentMethod } from "@prisma/client";
 
 export class CreateInvoicePaymentDto {
@@ -22,6 +23,7 @@ export class InvoicePaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly invoices: InvoicesService,
+    private readonly audit: AuditService,
   ) {}
 
   async list(invoiceId: string, companyId: string) {
@@ -102,11 +104,19 @@ export class InvoicePaymentsService {
         },
       });
       await this.invoices.recomputeAmountPaid(data.invoiceId, tx);
+      await this.audit.log({
+        companyId: data.companyId,
+        actorUserId: userId ?? "system",
+        action: "INVOICE_PAYMENT_CREATED",
+        resourceType: "InvoicePayment",
+        resourceId: payment.id,
+        after: { invoiceId: data.invoiceId, amount, paymentMethod },
+      });
       return payment;
     });
   }
 
-  async remove(id: string, companyId: string) {
+  async remove(id: string, companyId: string, actorId?: string) {
     const payment = await this.prisma.invoicePayment.findFirst({
       where: { id, companyId },
     });
@@ -123,6 +133,14 @@ export class InvoicePaymentsService {
       );
       await tx.invoicePayment.delete({ where: { id } });
       await this.invoices.recomputeAmountPaid(payment.invoiceId, tx);
+      await this.audit.log({
+        companyId,
+        actorUserId: actorId ?? "system",
+        action: "INVOICE_PAYMENT_DELETED",
+        resourceType: "InvoicePayment",
+        resourceId: id,
+        before: { invoiceId: payment.invoiceId, amount: payment.amount },
+      });
       return { removed: true };
     });
   }

@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { ProvisioningService } from "../entitlements/provisioning.service.js";
 import { Prisma } from "@prisma/client";
 
 export class CreateCompanyDto {
@@ -23,7 +24,10 @@ export class UpdateCompanyDto {
 
 @Injectable()
 export class CompaniesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly provisioning: ProvisioningService,
+  ) {}
 
   async create(data: CreateCompanyDto, ownerUserId: string) {
     const existingMembership = await this.prisma.companyMembership.findUnique({
@@ -56,6 +60,9 @@ export class CompaniesService {
           status: "ACTIVE",
         },
       });
+
+      // Consistent, idempotent subscription + CompanyModule provisioning.
+      await this.provisioning.provisionCompany(tx as any, company.id);
 
       return company;
     });

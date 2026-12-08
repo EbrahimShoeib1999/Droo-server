@@ -10,6 +10,7 @@ import {
 } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { AuditService } from "./audit.service.js";
@@ -43,18 +44,19 @@ export class AuditController {
 
   /** WP-10: Create a new audit log entry */
   @Post()
+  @RequirePermission("company.manage")
   @ResponseMessage("Audit log created")
   async create(
     @Body() dto: CreateAuditDto,
     @CurrentUser() user: any
   ) {
-    // Derive companyId exclusively from authenticated context â€” NEVER trust client-supplied companyId
+    // Derive companyId exclusively from authenticated context — NEVER trust client-supplied companyId
     const companyId = user.companyId;
     if (!companyId) {
       throw new BadRequestException("companyId not found in user context");
     }
 
-    // Derive actorUserId exclusively from authenticated context â€” NEVER trust actorUserId supplied by frontend
+    // Derive actorUserId exclusively from authenticated context — NEVER trust actorUserId supplied by frontend
     const actorUserId = user.id;
     if (!actorUserId) {
       throw new BadRequestException("actorUserId not found in user context");
@@ -75,6 +77,7 @@ export class AuditController {
 
   /** WP-10: Get recent audit logs for the user's company */
   @Get("recent")
+  @RequirePermission("company.view")
   @ResponseMessage("Recent audit logs retrieved")
   async getRecent(
     @CurrentUser() user: any,
@@ -109,6 +112,7 @@ export class AuditController {
 
   /** WP-10: Get audit logs for a specific company (admin only) */
   @Get("company/:companyId")
+  @RequirePermission("company.view")
   @ResponseMessage("Company audit logs retrieved")
   async getCompanyLogs(
     @Param("companyId") companyId: string,

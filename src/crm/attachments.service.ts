@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -20,10 +21,8 @@ export interface CreateAttachmentDto {
 
 export interface UpdateAttachmentDto {
   fileName?: string;
-  fileUrl?: string;
   mimeType?: string;
   sizeBytes?: number;
-  storageKey?: string;
 }
 
 export interface AttachmentContentResult {
@@ -85,8 +84,35 @@ export class AttachmentsService {
     }
   }
 
+  private async checkAttachmentAccess(
+    companyId: string,
+    userId: string,
+    attachmentId: string,
+    requireOwnership = false
+  ) {
+    const attachment = await this.prisma.crmAttachment.findFirst({
+      where: { id: attachmentId, companyId, deletedAt: null },
+    });
+    if (!attachment) {
+      throw new NotFoundException(`Attachment with ID ${attachmentId} not found`);
+    }
+
+    if (requireOwnership && attachment.uploadedBy !== userId) {
+      const membership = await this.prisma.companyMembership.findFirst({
+        where: { companyId, userId, status: "ACTIVE" },
+      });
+      const isAdmin = membership?.role === "ADMIN" || membership?.role === "SUPER_ADMIN";
+      if (!isAdmin) {
+        throw new ForbiddenException("You do not have permission to modify this attachment");
+      }
+    }
+
+    return attachment;
+  }
+
   async findAll(
     companyId: string,
+    userId: string,
     filters?: { entityType?: string; entityId?: string; uploadedBy?: string }
   ) {
     const where: any = { companyId, deletedAt: null };
@@ -101,14 +127,12 @@ export class AttachmentsService {
     return attachments.map(mapAttachmentToResponse);
   }
 
-  async findById(companyId: string, id: string) {
+  async findById(companyId: string, userId: string, id: string) {
+    await this.checkAttachmentAccess(companyId, userId, id);
     const attachment = await this.prisma.crmAttachment.findFirst({
       where: { id, companyId, deletedAt: null },
     });
-    if (!attachment) {
-      throw new NotFoundException(`Attachment with ID ${id} not found`);
-    }
-    return mapAttachmentToResponse(attachment);
+    return mapAttachmentToResponse(attachment!);
   }
 
   async uploadAttachment(
@@ -125,16 +149,13 @@ export class AttachmentsService {
       throw new BadRequestException("No file uploaded");
     }
 
-    // 1. Validate entity belongs to company
     await this.validateEntityBelongsToCompany(companyId, entityType, entityId);
 
-    // 2. Validate file size, magic bytes and format
     const valResult = validateUploadedFile(file);
     if (!valResult.valid) {
       throw new BadRequestException(valResult.error || "Invalid file");
     }
 
-    // 3. Generate storage key and save binary
     const storageKey = this.storageService.generateKey(
       companyId,
       entityType,
@@ -144,7 +165,6 @@ export class AttachmentsService {
 
     await this.storageService.saveFile(storageKey, file.buffer, valResult.mimeType);
 
-    // 4. Create database record with rollback on failure
     let attachment;
     try {
       attachment = await this.prisma.crmAttachment.create({
@@ -161,18 +181,15 @@ export class AttachmentsService {
         },
       });
 
-      // Update fileUrl to reference the specific attachment ID
       attachment = await this.prisma.crmAttachment.update({
         where: { id: attachment.id },
         data: { fileUrl: `/api/v1/crm/attachments/${attachment.id}/content` },
       });
     } catch (dbErr) {
-      // Clean up orphaned binary file if database write fails
       await this.storageService.deleteFile(storageKey);
       throw dbErr;
     }
 
-    // 5. Create activity log
     try {
       await this.prisma.crmActivity.create({
         data: {
@@ -187,13 +204,13 @@ export class AttachmentsService {
         },
       });
     } catch {
-      // Activity log failure should not fail attachment upload
     }
 
     return mapAttachmentToResponse(attachment);
   }
 
-  async getAttachmentContent(companyId: string, id: string): Promise<AttachmentContentResult> {
+  async getAttachmentContent(companyId: string, userId: string, id: string): Promise<AttachmentContentResult> {
+    await this.checkAttachmentAccess(companyId, userId, id);
     const attachment = await this.prisma.crmAttachment.findFirst({
       where: { id, companyId, deletedAt: null },
     });
@@ -201,7 +218,6 @@ export class AttachmentsService {
       throw new NotFoundException(`Attachment with ID ${id} not found`);
     }
 
-    // Handle persistent local storage files
     if (attachment.storageKey) {
       const exists = await this.storageService.fileExists(attachment.storageKey);
       if (!exists) {
@@ -217,7 +233,6 @@ export class AttachmentsService {
       };
     }
 
-    // Handle legacy base64 data URLs
     if (attachment.fileUrl && attachment.fileUrl.startsWith("data:")) {
       const match = attachment.fileUrl.match(/^data:([^;]+);base64,(.+)$/);
       if (match) {
@@ -241,6 +256,8 @@ export class AttachmentsService {
       throw new BadRequestException("entityType, entityId, fileName, and fileUrl are required");
     }
 
+    await this.validateEntityBelongsToCompany(companyId, dto.entityType, dto.entityId);
+
     const attachment = await this.prisma.crmAttachment.create({
       data: {
         companyId,
@@ -251,22 +268,22 @@ export class AttachmentsService {
         mimeType: dto.mimeType || "application/octet-stream",
         sizeBytes: typeof dto.sizeBytes === "number" ? Math.round(dto.sizeBytes) : 0,
         storageKey: dto.storageKey || null,
-        uploadedBy: dto.uploadedBy || userId,
+        // F-08: never trust a client-supplied uploadedBy — attribute the
+        // attachment to the authenticated actor only.
+        uploadedBy: userId,
       },
     });
 
     return mapAttachmentToResponse(attachment);
   }
 
-  async update(companyId: string, id: string, dto: UpdateAttachmentDto) {
-    await this.findById(companyId, id);
+  async update(companyId: string, userId: string, id: string, dto: UpdateAttachmentDto) {
+    await this.checkAttachmentAccess(companyId, userId, id, true);
 
     const updateData: any = {};
     if (dto.fileName !== undefined) updateData.fileName = dto.fileName;
-    if (dto.fileUrl !== undefined) updateData.fileUrl = dto.fileUrl;
     if (dto.mimeType !== undefined) updateData.mimeType = dto.mimeType;
     if (dto.sizeBytes !== undefined) updateData.sizeBytes = Math.round(dto.sizeBytes);
-    if (dto.storageKey !== undefined) updateData.storageKey = dto.storageKey;
 
     const updated = await this.prisma.crmAttachment.update({
       where: { id },
@@ -276,7 +293,9 @@ export class AttachmentsService {
     return mapAttachmentToResponse(updated);
   }
 
-  async remove(companyId: string, id: string) {
+  async remove(companyId: string, userId: string, id: string) {
+    await this.checkAttachmentAccess(companyId, userId, id, true);
+
     const attachment = await this.prisma.crmAttachment.findFirst({
       where: { id, companyId, deletedAt: null },
     });
@@ -284,7 +303,6 @@ export class AttachmentsService {
       throw new NotFoundException(`Attachment with ID ${id} not found`);
     }
 
-    // Clean up physical file on disk if storageKey exists
     if (attachment.storageKey) {
       await this.storageService.deleteFile(attachment.storageKey);
     }

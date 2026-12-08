@@ -1,0 +1,97 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from "@nestjs/common";
+import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { IsArray, IsBoolean, IsOptional, IsString } from "class-validator";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { NotificationsService } from "./notifications.service.js";
+
+class UpdatePreferencesDto {
+  @IsOptional()
+  @IsBoolean()
+  emailEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  pushEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  inAppEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  chatMentionsOnly?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  mutedTypes?: string[];
+}
+
+@ApiTags("Notifications")
+@ApiBearerAuth("bearer")
+@Controller("notifications")
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+export class NotificationsController {
+  constructor(private readonly notifications: NotificationsService) {}
+
+  @Get()
+  @ApiOperation({ summary: "List notifications for the authenticated user" })
+  async list(
+    @CurrentUser() user: any,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string,
+    @Query("unreadOnly") unreadOnly?: string,
+    @Query("type") type?: string,
+  ) {
+    return this.notifications.listForUser(user.companyId, user.userId || user.id, {
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+      unreadOnly: unreadOnly === "true",
+      type: type || undefined,
+    });
+  }
+
+  @Get("unread-count")
+  @ApiOperation({ summary: "Get unread notification count" })
+  async unreadCount(@CurrentUser() user: any) {
+    return this.notifications.getUnreadCount(user.companyId, user.userId || user.id);
+  }
+
+  @Patch(":id/read")
+  @ApiOperation({ summary: "Mark a notification as read" })
+  async markRead(@CurrentUser() user: any, @Param("id") id: string) {
+    return this.notifications.markRead(user.companyId, user.userId || user.id, id);
+  }
+
+  @Post("read-all")
+  @ApiOperation({ summary: "Mark all notifications as read" })
+  @HttpCode(HttpStatus.OK)
+  async markAllRead(@CurrentUser() user: any) {
+    return this.notifications.markAllRead(user.companyId, user.userId || user.id);
+  }
+
+  @Get("preferences")
+  @ApiOperation({ summary: "Get notification preferences for the authenticated user" })
+  async getPreferences(@CurrentUser() user: any) {
+    return this.notifications.getPreferences(user.companyId, user.userId || user.id);
+  }
+
+  @Patch("preferences")
+  @ApiOperation({ summary: "Update notification preferences for the authenticated user" })
+  async updatePreferences(@CurrentUser() user: any, @Body() dto: UpdatePreferencesDto) {
+    return this.notifications.updatePreferences(user.companyId, user.userId || user.id, dto);
+  }
+}

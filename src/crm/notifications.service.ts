@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -111,7 +112,7 @@ export class NotificationsService {
     return { count: result.count, success: true };
   }
 
-  async create(data: CreateNotificationDto, companyId: string) {
+  async create(data: CreateNotificationDto, companyId: string, actorUserId: string) {
     if (!data.userId || typeof data.userId !== "string") {
       throw new BadRequestException("Target userId is required");
     }
@@ -133,6 +134,20 @@ export class NotificationsService {
 
     if (!member) {
       throw new BadRequestException("Target user does not belong to your company");
+    }
+
+    // Verify actor has permission to create notifications (ADMIN, SUPER_ADMIN, or MANAGER)
+    const actorMembership = await this.prisma.companyMembership.findFirst({
+      where: {
+        companyId,
+        userId: actorUserId,
+        status: "ACTIVE",
+      },
+    });
+
+    const allowedRoles = ["ADMIN", "SUPER_ADMIN", "MANAGER"];
+    if (!actorMembership || !allowedRoles.includes(actorMembership.role)) {
+      throw new ForbiddenException("Insufficient permissions to create notifications");
     }
 
     const type = mapNotificationTypeToPrisma(data.type);
