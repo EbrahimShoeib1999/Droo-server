@@ -13,8 +13,8 @@ export function setupSwagger(app: INestApplication): { uiUrl: string; jsonUrl: s
     .setVersion("1.0.0")
     .addServer(
       env.NODE_ENV === "production"
-        ? (env.PUBLIC_API_BASE_URL ?? "https://droo-server-production.up.railway.app/api/v1")
-        : `http://localhost:${env.PORT}/api/v1`,
+        ? (env.PUBLIC_API_BASE_URL ?? "https://droo-server-production.up.railway.app")
+        : `http://localhost:${env.PORT}`,
       env.NODE_ENV === "production" ? "Production Railway" : "Local development",
     )
     .addBearerAuth(
