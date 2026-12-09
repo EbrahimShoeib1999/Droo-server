@@ -7,7 +7,7 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
  */
 export class ApiSuccessEnvelopeDto {
   @ApiProperty({ description: "Handler payload (the interceptor always emits this key).", example: {} })
-  data!: unknown;
+  data!: any;
 
   @ApiProperty({ description: "Human-readable status message.", example: "OK" })
   message!: string;
