@@ -2,10 +2,14 @@ import { Module } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { CompaniesController } from "./companies.controller.js";
 import { CompaniesService } from "./companies.service.js";
+import { CompanyInvitationsController } from "./invitations.controller.js";
+import { CompanyInvitationsService } from "./invitations.service.js";
+import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 
 @Module({
-  controllers: [CompaniesController],
-  providers: [CompaniesService, PrismaService],
-  exports: [CompaniesService],
+  imports: [EntitlementsModule],
+  controllers: [CompaniesController, CompanyInvitationsController],
+  providers: [CompaniesService, CompanyInvitationsService, PrismaService],
+  exports: [CompaniesService, CompanyInvitationsService],
 })
 export class CompaniesModule {}

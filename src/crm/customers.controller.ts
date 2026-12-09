@@ -436,6 +436,7 @@ export class CustomersController {
   constructor(private readonly customersService: CustomersService) {}
 
   @Post()
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Customer created")
   async create(@Body() body: CreateCustomerBody, @CurrentUser() user: any) {
     return this.customersService.create(
@@ -445,18 +446,21 @@ export class CustomersController {
   }
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Customers listed")
   async findAll(@CurrentUser() user: any) {
     return this.customersService.findAll(user.companyId);
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Customer retrieved")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.customersService.findOne(id, user.companyId);
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Customer updated")
   async update(@Param("id") id: string, @Body() body: UpdateCustomerBody, @CurrentUser() user: any) {
     return this.customersService.update(id, body, user.companyId);

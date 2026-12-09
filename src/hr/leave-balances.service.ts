@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
 import { LeaveType } from "@prisma/client";
 
 const MINOR = 100; // 1 day = 100 minor units (supports half-days)
@@ -19,7 +20,7 @@ export class UpsertLeaveBalanceDto {
 
 @Injectable()
 export class LeaveBalancesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly auditService: AuditService) {}
 
   toMinor(days: number): number {
     return Math.round(days * MINOR);

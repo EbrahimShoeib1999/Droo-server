@@ -41,7 +41,7 @@ export interface UpdateClientReportDto {
   status?: string;
 }
 
-function mapReportToResponse(r: any, isPublicView = false) {
+function mapReportToResponse(r: any, isPublicView = false, isAuthorOrAdmin = false) {
   return {
     id: r.id,
     companyId: r.companyId,
@@ -54,8 +54,8 @@ function mapReportToResponse(r: any, isPublicView = false) {
     authorEmail: r.authorEmail ?? undefined,
     title: r.title,
     description: r.description ?? undefined,
-    // Sensitive/confidential internal notes are stripped on public view
-    internalNotes: isPublicView ? undefined : (r.internalNotes ?? undefined),
+    // Sensitive/confidential internal notes are only visible to author and admins
+    internalNotes: (isPublicView || !isAuthorOrAdmin) ? undefined : (r.internalNotes ?? undefined),
     reportType: r.reportType || "general",
     content: r.content,
     keyOutcomes: Array.isArray(r.keyOutcomes) ? r.keyOutcomes : [],
@@ -78,8 +78,42 @@ function mapReportToResponse(r: any, isPublicView = false) {
 export class ClientReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async checkReportAccess(
+    companyId: string,
+    userId: string,
+    reportId: string,
+    requireOwnership = false
+  ) {
+    const report = await this.prisma.crmClientReport.findFirst({
+      where: { id: reportId, companyId, deletedAt: null },
+    });
+    if (!report) {
+      throw new NotFoundException(`Client report with ID ${reportId} not found`);
+    }
+
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: { companyId, userId, status: "ACTIVE" },
+    });
+    const isAdmin = membership?.role === "ADMIN" || membership?.role === "SUPER_ADMIN";
+    const isAuthor = report.authorId === userId;
+
+    if (requireOwnership && !isAuthor && !isAdmin) {
+      throw new ForbiddenException("You do not have permission to modify this report");
+    }
+
+    return { report, isAuthor, isAdmin };
+  }
+
+  private async getUserRole(companyId: string, userId: string) {
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: { companyId, userId, status: "ACTIVE" },
+    });
+    return membership?.role;
+  }
+
   async findAll(
     companyId: string,
+    userId: string,
     filters?: {
       contactId?: string;
       dealId?: string;
@@ -99,17 +133,16 @@ export class ClientReportsService {
       where,
       orderBy: { createdAt: "desc" },
     });
-    return reports.map((r) => mapReportToResponse(r, false));
+
+    const role = await this.getUserRole(companyId, userId);
+    const isAdmin = role === "ADMIN" || role === "SUPER_ADMIN";
+
+    return reports.map((r) => mapReportToResponse(r, false, r.authorId === userId || isAdmin));
   }
 
-  async findById(companyId: string, id: string) {
-    const report = await this.prisma.crmClientReport.findFirst({
-      where: { id, companyId, deletedAt: null },
-    });
-    if (!report) {
-      throw new NotFoundException(`Client report with ID ${id} not found`);
-    }
-    return mapReportToResponse(report, false);
+  async findById(companyId: string, userId: string, id: string) {
+    const { report, isAuthor, isAdmin } = await this.checkReportAccess(companyId, userId, id);
+    return mapReportToResponse(report, false, isAuthor || isAdmin);
   }
 
   async create(
@@ -144,11 +177,11 @@ export class ClientReportsService {
       },
     });
 
-    return mapReportToResponse(report, false);
+    return mapReportToResponse(report, false, true);
   }
 
-  async update(companyId: string, id: string, dto: UpdateClientReportDto) {
-    await this.findById(companyId, id);
+  async update(companyId: string, userId: string, id: string, dto: UpdateClientReportDto) {
+    const { isAuthor, isAdmin } = await this.checkReportAccess(companyId, userId, id, true);
 
     const updateData: any = {};
     if (dto.contactId !== undefined) updateData.contactId = dto.contactId;
@@ -171,15 +204,20 @@ export class ClientReportsService {
       data: updateData,
     });
 
-    return mapReportToResponse(updated, false);
+    return mapReportToResponse(updated, false, isAuthor || isAdmin);
   }
 
   async approve(
     companyId: string,
+    userId: string,
     id: string,
     reviewer: { id: string; name: string }
   ) {
-    await this.findById(companyId, id);
+    const { isAdmin } = await this.checkReportAccess(companyId, userId, id, true);
+
+    if (!isAdmin) {
+      throw new ForbiddenException("Only admins can approve client reports");
+    }
 
     const updated = await this.prisma.crmClientReport.update({
       where: { id },
@@ -191,19 +229,23 @@ export class ClientReportsService {
       },
     });
 
-    return mapReportToResponse(updated, false);
+    return mapReportToResponse(updated, false, true);
   }
 
-  async remove(companyId: string, id: string) {
-    await this.findById(companyId, id);
+  async remove(companyId: string, userId: string, id: string) {
+    await this.checkReportAccess(companyId, userId, id, true);
     await this.prisma.crmClientReport.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
   }
 
-  async generatePublicToken(companyId: string, id: string, expiresInDays = 30) {
-    await this.findById(companyId, id);
+  async generatePublicToken(companyId: string, userId: string, id: string, expiresInDays = 30) {
+    const { isAuthor, isAdmin } = await this.checkReportAccess(companyId, userId, id, true);
+
+    if (!isAuthor && !isAdmin) {
+      throw new ForbiddenException("Only the author or admins can generate public links");
+    }
 
     const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date();
@@ -225,8 +267,13 @@ export class ClientReportsService {
     };
   }
 
-  async revokePublicToken(companyId: string, id: string) {
-    await this.findById(companyId, id);
+  async revokePublicToken(companyId: string, userId: string, id: string) {
+    const { isAuthor, isAdmin } = await this.checkReportAccess(companyId, userId, id, true);
+
+    if (!isAuthor && !isAdmin) {
+      throw new ForbiddenException("Only the author or admins can revoke public links");
+    }
+
     await this.prisma.crmClientReport.update({
       where: { id },
       data: {

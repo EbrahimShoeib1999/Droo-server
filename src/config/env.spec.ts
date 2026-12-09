@@ -14,6 +14,8 @@ describe("parseEnv (T2.1 — config validation)", () => {
       RATE_LIMIT_WINDOW_SECONDS: 60,
       CORS_ALLOWED_ORIGINS: "",
       CORS_CREDENTIALS: true,
+      STORAGE_PROVIDER: "local",
+      STORAGE_REGION: "auto",
     });
   });
 

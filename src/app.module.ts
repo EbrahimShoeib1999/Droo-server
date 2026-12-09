@@ -15,6 +15,17 @@ import { SettingsModule } from "./settings/settings.module.js";
 import { EntitlementsModule } from "./entitlements/entitlements.module.js";
 import { ReconciliationModule } from "./reconciliation/reconciliation.module.js";
 import { PlatformModule } from "./platform/platform.module.js";
+import { NotificationsModule } from "./notifications/notifications.module.js";
+import { ChatModule } from "./chat/chat.module.js";
+import { MeetingsModule } from "./meetings/meetings.module.js";
+import { RealEstateModule } from "./real-estate/real-estate.module.js";
+import { FacilitiesModule } from "./facilities/facilities.module.js";
+import { AgencyModule } from "./agency/agency.module.js";
+import { AutomationModule } from "./automation/automation.module.js";
+import { CustomModulesModule } from "./custom-modules/custom-modules.module.js";
+import { SearchModule } from "./search/search.module.js";
+import { ReportsModule } from "./reports/reports.module.js";
+import { StorageModule } from "./storage/storage.module.js";
 
 @Module({
   imports: [
@@ -34,6 +45,17 @@ import { PlatformModule } from "./platform/platform.module.js";
     EntitlementsModule,
     ReconciliationModule,
     PlatformModule,
+    NotificationsModule,
+    ChatModule,
+    MeetingsModule,
+    RealEstateModule,
+    FacilitiesModule,
+    AgencyModule,
+    AutomationModule,
+    CustomModulesModule,
+    SearchModule,
+    ReportsModule,
+    StorageModule,
   ],
 })
 export class AppModule {}

@@ -123,6 +123,7 @@ export class DealsController {
   constructor(private readonly dealsService: DealsService) {}
 
   @Post()
+  @RequirePermission("crm.manage_deals")
   @ResponseMessage("Deal created")
   async create(@Body() body: CreateDealBody, @CurrentUser() user: any) {
     return this.dealsService.create(
@@ -132,18 +133,21 @@ export class DealsController {
   }
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Deals listed")
   async findAll(@CurrentUser() user: any) {
     return this.dealsService.findAll(user.companyId);
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Deal retrieved")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.dealsService.findOne(id, user.companyId);
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_deals")
   @ResponseMessage("Deal updated")
   async update(
     @Param("id") id: string,
@@ -154,6 +158,7 @@ export class DealsController {
   }
 
   @Patch(":id")
+  @RequirePermission("crm.manage_deals")
   @ResponseMessage("Deal updated")
   async patch(
     @Param("id") id: string,

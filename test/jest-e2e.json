@@ -11,5 +11,6 @@
   ],
   "moduleFileExtensions": ["ts", "js", "json"],
   "clearMocks": true,
+  "resolver": "<rootDir>/jest.resolver.cjs",
   "testTimeout": 60000
 }

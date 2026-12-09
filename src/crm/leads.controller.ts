@@ -157,6 +157,7 @@ export class LeadsController {
   constructor(private readonly leadsService: LeadsService) {}
 
   @Post()
+  @RequirePermission("crm.manage_leads")
   @ResponseMessage("Lead created")
   async create(@Body() body: CreateLeadBody, @CurrentUser() user: any) {
     return this.leadsService.create(
@@ -166,18 +167,21 @@ export class LeadsController {
   }
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Leads listed")
   async findAll(@CurrentUser() user: any) {
     return this.leadsService.findAll(user.companyId);
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Lead retrieved")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.leadsService.findOne(id, user.companyId);
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_leads")
   @ResponseMessage("Lead updated")
   async update(@Param("id") id: string, @Body() body: UpdateLeadBody, @CurrentUser() user: any) {
     return this.leadsService.update(id, body, user.companyId);

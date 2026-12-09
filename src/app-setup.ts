@@ -21,6 +21,13 @@ export function configureApp(app: INestApplication): void {
     .map((o) => o.trim())
     .filter(Boolean);
 
+  if (env.NODE_ENV === "production") {
+    const verifiedVercelOrigin = "https://d-arrow-business-ekzy.vercel.app";
+    if (!allowedOrigins.includes(verifiedVercelOrigin)) {
+      allowedOrigins.push(verifiedVercelOrigin);
+    }
+  }
+
   app.enableCors({
     origin: allowedOrigins.length > 0 ? allowedOrigins : false,
     credentials: env.CORS_CREDENTIALS && allowedOrigins.length > 0,

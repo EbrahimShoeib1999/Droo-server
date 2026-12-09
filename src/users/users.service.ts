@@ -113,6 +113,86 @@ export class UsersService {
     return { id: userId, status: updated.status };
   }
 
+  async updatePortalAccess(
+    companyId: string,
+    actorId: string,
+    userId: string,
+    portalAccess: string[] | null,
+    portalSubRoles: Record<string, unknown> | null,
+  ) {
+    const member = await this.prisma.companyMembership.findFirst({
+      where: { companyId, userId, status: { not: MembershipStatus.REMOVED } },
+    });
+    if (!member) throw new NotFoundException("User not found in this company");
+
+    const updated = await this.prisma.companyMembership.update({
+      where: { id: member.id },
+      data: {
+        portalAccess: portalAccess as any,
+        portalSubRoles: portalSubRoles as any,
+      },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "USER_PORTAL_ACCESS_UPDATED",
+      resourceType: "User",
+      resourceId: userId,
+      before: {
+        portalAccess: member.portalAccess,
+        portalSubRoles: member.portalSubRoles,
+      },
+      after: {
+        portalAccess: updated.portalAccess,
+        portalSubRoles: updated.portalSubRoles,
+      },
+    });
+
+    return {
+      id: userId,
+      portalAccess: updated.portalAccess,
+      portalSubRoles: updated.portalSubRoles,
+    };
+  }
+
+  async updateCustomPermissions(
+    companyId: string,
+    actorId: string,
+    userId: string,
+    customPermissions: string[],
+  ) {
+    const member = await this.prisma.companyMembership.findFirst({
+      where: { companyId, userId, status: { not: MembershipStatus.REMOVED } },
+    });
+    if (!member) throw new NotFoundException("User not found in this company");
+
+    const updated = await this.prisma.companyMembership.update({
+      where: { id: member.id },
+      data: { customPermissions: [...new Set(customPermissions)] },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "USER_CUSTOM_PERMISSIONS_UPDATED",
+      resourceType: "User",
+      resourceId: userId,
+      before: { customPermissions: member.customPermissions },
+      after: { customPermissions: updated.customPermissions },
+    });
+
+    return { id: userId, customPermissions: updated.customPermissions };
+  }
+
+  async removeByEmail(companyId: string, actorId: string, email: string) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) throw new BadRequestException("Email is required");
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalizedEmail },
+    });
+    if (!user) throw new NotFoundException("User not found");
+
+    return this.remove(companyId, actorId, user.id);
+  }
+
   async remove(companyId: string, actorId: string, userId: string) {
     if (userId === actorId) {
       throw new BadRequestException("You cannot remove yourself");

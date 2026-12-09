@@ -49,7 +49,7 @@ export async function createNestApp() {
 export async function bootstrap(): Promise<void> {
   const env = loadEnv();
   const app = await createNestApp();
-  await app.listen(env.PORT);
+  await app.listen(env.PORT, "0.0.0.0");
 
   const line = "─".repeat(52);
   console.log(`\n${line}`);

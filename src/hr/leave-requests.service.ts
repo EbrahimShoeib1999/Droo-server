@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
 import { LeaveBalancesService } from "./leave-balances.service.js";
 import { LeaveType, LeaveStatus } from "@prisma/client";
 
@@ -32,6 +33,7 @@ export class LeaveRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly leaveBalances: LeaveBalancesService,
+    private readonly auditService: AuditService,
   ) {}
 
   async findEmployeeByUserId(userId: string, companyId: string) {
@@ -88,7 +90,7 @@ export class LeaveRequestsService {
       daysMinor,
     );
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const created = await tx.leaveRequest.create({
         data: {
           employeeId: data.employeeId,
@@ -115,6 +117,16 @@ export class LeaveRequestsService {
 
       return created;
     });
+
+    const actorUserId = callerUser ? (callerUser.userId || callerUser.id) : employee.userId;
+    await this.auditService.record(data.companyId, actorUserId, {
+      action: "LEAVE_REQUEST_CREATED",
+      resourceType: "LeaveRequest",
+      resourceId: created.id,
+      after: created,
+    });
+
+    return created;
   }
 
   async findAll(companyId: string, employeeId?: string, status?: string) {
@@ -181,7 +193,7 @@ export class LeaveRequestsService {
     const leaveType = leaveRequest.type as LeaveType;
     const year = leaveRequest.startDate.getFullYear();
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.leaveRequest.update({
         where: { id },
         data: {
@@ -204,5 +216,15 @@ export class LeaveRequestsService {
 
       return updated;
     });
+
+    await this.auditService.record(companyId, approvedByUserId, {
+      action: "LEAVE_REQUEST_STATUS_CHANGED",
+      resourceType: "LeaveRequest",
+      resourceId: id,
+      before: { status: oldStatus },
+      after: { status: newStatus },
+    });
+
+    return result;
   }
 }

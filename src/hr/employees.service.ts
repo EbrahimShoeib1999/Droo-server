@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
 
 export class CreateEmployeeDto {
   userId!: string;
@@ -50,9 +51,19 @@ export class UpdateEmployeeDto {
 
 @Injectable()
 export class EmployeesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly auditService: AuditService) {}
 
-  async create(data: CreateEmployeeDto, requestingUserCompanyId: string) {
+  /** Minimal, non-secret snapshot recorded in audit before/after payloads. */
+  private employeeSnapshot(employee: any) {
+    return {
+      employeeNumber: employee.employeeNumber,
+      userId: employee.userId,
+      jobTitle: employee.jobTitle,
+      status: employee.employmentStatus,
+    };
+  }
+
+  async create(data: CreateEmployeeDto, requestingUserCompanyId: string, actorId?: string) {
     // The user can only create employees in their own company
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot create an employee in a company you are not a member of");
@@ -117,7 +128,7 @@ export class EmployeesService {
     }
 
     try {
-      return this.prisma.employee.create({
+      const created = await this.prisma.employee.create({
         data: {
           userId: data.userId,
           companyId: data.companyId,
@@ -143,6 +154,15 @@ export class EmployeesService {
         },
         include: { user: true, company: true, branch: true, department: true, manager: true },
       });
+      await this.auditService.log({
+        companyId: created.companyId ?? data.companyId,
+        actorUserId: actorId ?? "system",
+        action: "EMPLOYEE_CREATED",
+        resourceType: "Employee",
+        resourceId: created.id,
+        after: this.employeeSnapshot(created),
+      });
+      return created;
     } catch (error: any) {
       if (error?.code === "P2002" || error?.message?.includes("Unique constraint")) {
         throw new BadRequestException("An employee record already exists for this user");
@@ -169,7 +189,7 @@ export class EmployeesService {
     return employee;
   }
 
-  async update(id: string, data: UpdateEmployeeDto, companyId: string) {
+  async update(id: string, data: UpdateEmployeeDto, companyId: string, actorId?: string) {
     const employee = await this.prisma.employee.findFirst({
       where: { id, companyId },
     });
@@ -198,7 +218,8 @@ export class EmployeesService {
       }
     }
 
-    return this.prisma.employee.update({
+    const before = this.employeeSnapshot(employee);
+    const updated = await this.prisma.employee.update({
       where: { id },
       data: {
         ...(data.jobTitle !== undefined && { jobTitle: data.jobTitle }),
@@ -218,9 +239,19 @@ export class EmployeesService {
         ...(data.address !== undefined && { address: data.address }),
       } as any,
     });
+    await this.auditService.log({
+      companyId,
+      actorUserId: actorId ?? "system",
+      action: "EMPLOYEE_UPDATED",
+      resourceType: "Employee",
+      resourceId: id,
+      before,
+      after: this.employeeSnapshot(updated),
+    });
+    return updated;
   }
 
-  async remove(id: string, companyId: string) {
+  async remove(id: string, companyId: string, actorId?: string) {
     const employee = await this.prisma.employee.findFirst({
       where: { id, companyId },
     });
@@ -228,10 +259,19 @@ export class EmployeesService {
       throw new NotFoundException("Employee not found");
     }
 
-    return this.prisma.employee.update({
+    const removed = await this.prisma.employee.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
+    await this.auditService.log({
+      companyId,
+      actorUserId: actorId ?? "system",
+      action: "EMPLOYEE_DELETED",
+      resourceType: "Employee",
+      resourceId: id,
+      before: this.employeeSnapshot(employee),
+    });
+    return removed;
   }
 
   async checkEmail(email: string, companyId: string) {

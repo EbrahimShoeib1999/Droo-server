@@ -43,6 +43,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { PlatformAuditService } from "./platform-audit.service.js";
 import { PlatformAnalyticsService } from "./platform-analytics.service.js";
 import { EntitlementService } from "../entitlements/entitlement.service.js";
+import { CORE_MODULE_KEYS } from "../entitlements/entitlement-keys.js";
 import { ReconciliationService } from "../reconciliation/reconciliation.service.js";
 import { PlatformOpsService } from "./platform-ops.service.js";
 import { PlatformJobsService } from "./platform-jobs.service.js";
@@ -2074,5 +2075,72 @@ export class PlatformController {
   async markAllNotificationsRead() {
     await this.prisma.platformNotification.updateMany({ where: { read: false }, data: { read: true } });
     return { ok: true };
+  }
+
+  // =========================================================================
+  // Effective access / history / core sync (centralized plan management)
+  // =========================================================================
+
+  @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Entitlements")
+  @ApiOperation({ summary: "View effective module access for a company", description: "Returns every active catalog module with allowed=true/false and the deterministic reason. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "companyId", description: "Company (tenant) identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Company not found", type: ApiErrorResponseDto })
+  @Get("companies/:companyId/effective-access")
+  async getCompanyEffectiveAccess(@Param("companyId") companyId: string) {
+    const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { id: true } });
+    if (!company) throw new NotFoundException("Company not found");
+    return this.entitlements.getEffectiveAccess(companyId);
+  }
+
+  @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Entitlements")
+  @ApiOperation({ summary: "View subscription/entitlement history for a company", description: "Returns SubscriptionHistory rows (plan/status transitions). Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "companyId", description: "Company (tenant) identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff", type: ApiErrorResponseDto })
+  @Get("companies/:companyId/subscription-history")
+  async getCompanySubscriptionHistory(@Param("companyId") companyId: string) {
+    return this.prisma.subscriptionHistory.findMany({
+      where: { companyId },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    });
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("plans.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Entitlements")
+  @ApiOperation({ summary: "Ensure all core modules are entitled on a plan", description: "Idempotently adds/updates PlanEntitlement rows for every core module (crm, tasks, hr_core, finance, projects). Does not remove add-on entitlements. Authentication: Bearer JWT (platform staff only). Required permission: plans.write." })
+  @ApiParam({ name: "planId", description: "Subscription plan identifier", type: String })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Plan not found", type: ApiErrorResponseDto })
+  @Post("plans/:planId/sync-core")
+  async syncPlanCore(@Request() req: any, @Param("planId") planId: string) {
+    const actor = actorOf(req);
+    const plan = await this.prisma.subscriptionPlan.findUnique({ where: { id: planId }, select: { id: true, code: true } });
+    if (!plan) throw new NotFoundException("Plan not found");
+    for (const moduleKey of CORE_MODULE_KEYS) {
+      await this.prisma.planEntitlement.upsert({
+        where: { planId_moduleKey: { planId, moduleKey } },
+        create: { planId, moduleKey, isIncluded: true },
+        update: { isIncluded: true },
+      });
+    }
+    await audit(this.prisma, this.audit, actor, "PLAN_CORE_SYNCED", "ENTITLEMENT", "SubscriptionPlan", planId, null, {
+      planCode: plan.code,
+      coreModules: [...CORE_MODULE_KEYS],
+    });
+    return { planId, planCode: plan.code, coreModules: [...CORE_MODULE_KEYS] };
   }
 }

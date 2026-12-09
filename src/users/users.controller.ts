@@ -7,7 +7,12 @@ import {
   Patch,
   UseGuards,
 } from "@nestjs/common";
-import { IsString, IsIn } from "class-validator";
+import {
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+} from "class-validator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
@@ -17,14 +22,35 @@ import { UsersService } from "./users.service.js";
 
 class UpdateRoleBody {
   @IsString()
-  @IsIn(["SUPER_ADMIN", "ADMIN", "MANAGER", "HR_MANAGER", "EMPLOYEE", "VIEWER"])
+  @IsIn([
+    "SUPER_ADMIN",
+    "ADMIN",
+    "MANAGER",
+    "GLOBAL_HR_MANAGER",
+    "EMPLOYEE",
+    "VIEWER",
+  ])
   role!: string;
 }
 
 class UpdateStatusBody {
   @IsString()
-  @IsIn(["ACTIVE", "SUSPENDED", "DISABLED"])
+  @IsIn(["ACTIVE", "SUSPENDED", "REMOVED"])
   status!: string;
+}
+
+class UpdatePortalAccessBody {
+  @IsOptional()
+  portalAccess?: string[] | null;
+
+  @IsOptional()
+  portalSubRoles?: Record<string, unknown> | null;
+}
+
+class UpdateCustomPermissionsBody {
+  @IsArray()
+  @IsString({ each: true })
+  customPermissions!: string[];
 }
 
 @Controller("users")
@@ -66,6 +92,49 @@ export class UsersController {
     @Body() body: UpdateStatusBody,
   ) {
     return this.usersService.updateStatus(user.companyId, user.id, id, body.status);
+  }
+
+  @Patch(":id/portal-access")
+  @RequirePermission("company.manage")
+  @ResponseMessage("User portal access updated")
+  async updatePortalAccess(
+    @CurrentUser() user: any,
+    @Param("id") id: string,
+    @Body() body: UpdatePortalAccessBody,
+  ) {
+    return this.usersService.updatePortalAccess(
+      user.companyId,
+      user.id,
+      id,
+      body.portalAccess ?? null,
+      body.portalSubRoles ?? null,
+    );
+  }
+
+  @Patch(":id/custom-permissions")
+  @RequirePermission("company.manage")
+  @ResponseMessage("User custom permissions updated")
+  async updateCustomPermissions(
+    @CurrentUser() user: any,
+    @Param("id") id: string,
+    @Body() body: UpdateCustomPermissionsBody,
+  ) {
+    return this.usersService.updateCustomPermissions(
+      user.companyId,
+      user.id,
+      id,
+      body.customPermissions,
+    );
+  }
+
+  @Delete("by-email/:email")
+  @RequirePermission("company.manage")
+  @ResponseMessage("User removed by email")
+  async removeByEmail(
+    @CurrentUser() user: any,
+    @Param("email") email: string,
+  ) {
+    return this.usersService.removeByEmail(user.companyId, user.id, email);
   }
 
   @Delete(":id")

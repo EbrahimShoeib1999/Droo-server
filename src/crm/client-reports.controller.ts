@@ -16,6 +16,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { RateLimit } from "../common/guards/rate-limit.guard.js";
@@ -139,16 +140,18 @@ export class ClientReportsController {
   constructor(private readonly reportsService: ClientReportsService) {}
 
   @Get()
+  @RequirePermission("crm.view")
   @ResponseMessage("Client reports fetched successfully")
   async findAll(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Query("contactId") contactId?: string,
     @Query("dealId") dealId?: string,
     @Query("authorId") authorId?: string,
     @Query("reportType") reportType?: string,
     @Query("clientMood") clientMood?: string
   ) {
-    return this.reportsService.findAll(user.companyId, {
+    const userId = user.id || user.sub || "system";
+    return this.reportsService.findAll(user.companyId, userId, {
       contactId,
       dealId,
       authorId,
@@ -158,15 +161,18 @@ export class ClientReportsController {
   }
 
   @Get(":id")
+  @RequirePermission("crm.view")
   @ResponseMessage("Client report fetched successfully")
   async findById(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string
   ) {
-    return this.reportsService.findById(user.companyId, id);
+    const userId = user.id || user.sub || "system";
+    return this.reportsService.findById(user.companyId, userId, id);
   }
 
   @Post()
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Client report created successfully")
   async create(
     @CurrentUser() user: { companyId: string; sub?: string; id?: string; email?: string; name?: string },
@@ -181,26 +187,31 @@ export class ClientReportsController {
   }
 
   @Put(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Client report updated successfully")
   async update(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string,
     @Body() body: UpdateClientReportBody
   ) {
-    return this.reportsService.update(user.companyId, id, body);
+    const userId = user.id || user.sub || "system";
+    return this.reportsService.update(user.companyId, userId, id, body);
   }
 
   @Patch(":id")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Client report updated successfully")
   async patch(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string,
     @Body() body: UpdateClientReportBody
   ) {
-    return this.reportsService.update(user.companyId, id, body);
+    const userId = user.id || user.sub || "system";
+    return this.reportsService.update(user.companyId, userId, id, body);
   }
 
   @Post(":id/approve")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Client report approved successfully")
   async approve(
     @CurrentUser() user: { companyId: string; id?: string; sub?: string; name?: string },
@@ -210,35 +221,42 @@ export class ClientReportsController {
       id: user.id || user.sub || "system",
       name: user.name || "Reviewer",
     };
-    return this.reportsService.approve(user.companyId, id, reviewer);
+    const userId = user.id || user.sub || "system";
+    return this.reportsService.approve(user.companyId, userId, id, reviewer);
   }
 
   @Post(":id/share")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Public link created successfully")
   async generateShareLink(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string,
     @Body("expiresInDays") expiresInDays?: number
   ) {
-    return this.reportsService.generatePublicToken(user.companyId, id, expiresInDays);
+    const userId = user.id || user.sub || "system";
+    return this.reportsService.generatePublicToken(user.companyId, userId, id, expiresInDays);
   }
 
   @Post(":id/revoke")
+  @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Public link revoked successfully")
   async revokeShareLink(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string
   ) {
-    return this.reportsService.revokePublicToken(user.companyId, id);
+    const userId = user.id || user.sub || "system";
+    return this.reportsService.revokePublicToken(user.companyId, userId, id);
   }
 
   @Delete(":id")
+  @RequirePermission("crm.delete")
   @ResponseMessage("Client report deleted successfully")
   async remove(
-    @CurrentUser() user: { companyId: string },
+    @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string
   ) {
-    await this.reportsService.remove(user.companyId, id);
+    const userId = user.id || user.sub || "system";
+    await this.reportsService.remove(user.companyId, userId, id);
     return { success: true };
   }
 }
