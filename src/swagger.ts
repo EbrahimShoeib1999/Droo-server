@@ -12,7 +12,7 @@ export function setupSwagger(app: INestApplication): { uiUrl: string; jsonUrl: s
   // server URL must NOT include /api/v1 — otherwise it would be doubled.
   let serverUrl: string;
   if (env.NODE_ENV === "production") {
-    serverUrl = env.PUBLIC_API_BASE_URL ?? "https://droo-server.vercel.app";
+    serverUrl = env.PUBLIC_API_BASE_URL ?? "https://droo-server-production.up.railway.app";
   } else {
     serverUrl = `http://localhost:${env.PORT}`;
   }
