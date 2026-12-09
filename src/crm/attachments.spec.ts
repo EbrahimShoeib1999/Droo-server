@@ -1,9 +1,11 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { AttachmentsService } from "./attachments.service";
+import { AttachmentsController } from "./attachments.controller";
 import { PrismaService } from "../common/prisma.service";
 import { StorageService } from "../storage/storage.service";
 import { LocalStorageAdapter } from "../storage/local-storage.adapter";
-import { STORAGE_ADAPTER } from "../storage/storage.interface";
+import { PERMISSIONS_KEY } from "../auth/decorators/require-permission.decorator";
+import { ForbiddenException } from "@nestjs/common";
 import { validateUploadedFile, sanitizeFilename } from "./utils/file-validation";
 import * as path from "path";
 import * as fs from "fs";
@@ -126,6 +128,7 @@ describe("CRM Storage & Attachments Architecture", () => {
           findMany: jest.fn(),
         },
         crmActivity: { create: jest.fn() },
+        companyMembership: { findFirst: jest.fn() },
       };
 
       mockStorage = {
@@ -135,6 +138,7 @@ describe("CRM Storage & Attachments Architecture", () => {
         getFileStream: jest.fn().mockResolvedValue({ pipe: jest.fn() }),
         deleteFile: jest.fn().mockResolvedValue(undefined),
         fileExists: jest.fn().mockResolvedValue(true),
+        requireTenantFile: jest.fn(async (_companyId: string, key: string) => key),
       };
 
       const module: TestingModule = await Test.createTestingModule({
@@ -193,10 +197,94 @@ describe("CRM Storage & Attachments Architecture", () => {
         sizeBytes: 15,
       });
 
-      const content = await service.getAttachmentContent("comp-1", "att-legacy");
+      const content = await service.getAttachmentContent("comp-1", "user-1", "att-legacy");
       expect(content.type).toBe("buffer");
       expect(content.buffer).toBeDefined();
       expect(content.buffer!.toString()).toContain("%PDF-1.4 legacy");
     });
+
+    it("rejects a client-supplied foreign storage key during attachment creation", async () => {
+      mockPrisma.customer.findFirst.mockResolvedValue({ id: "cust-1", companyId: "comp-1" });
+      mockStorage.requireTenantFile.mockRejectedValue(new ForbiddenException());
+
+      await expect(
+        service.create("comp-1", "user-1", {
+          entityType: "contact",
+          entityId: "cust-1",
+          fileName: "foreign.pdf",
+          fileUrl: "/files/foreign.pdf",
+          storageKey: "crm/other-company/general/unscoped/123e4567-e89b-42d3-a456-426614174000.pdf",
+        })
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(mockPrisma.crmAttachment.create).not.toHaveBeenCalled();
+    });
+
+    it("authorizes a stored key before reading attachment content", async () => {
+      mockPrisma.crmAttachment.findFirst.mockResolvedValue({
+        id: "att-1",
+        companyId: "comp-1",
+        storageKey: "crm/other-company/general/unscoped/123e4567-e89b-42d3-a456-426614174000.pdf",
+        fileName: "foreign.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 100,
+      });
+      mockStorage.requireTenantFile.mockRejectedValue(new ForbiddenException());
+
+      await expect(service.getAttachmentContent("comp-1", "user-1", "att-1"))
+        .rejects.toThrow(ForbiddenException);
+      expect(mockStorage.getFileStream).not.toHaveBeenCalled();
+    });
+
+    it("authorizes a stored key before deleting attachment content", async () => {
+      mockPrisma.crmAttachment.findFirst.mockResolvedValue({
+        id: "att-1",
+        companyId: "comp-1",
+        uploadedBy: "user-1",
+        storageKey: "crm/other-company/general/unscoped/123e4567-e89b-42d3-a456-426614174000.pdf",
+        deletedAt: null,
+      });
+      mockStorage.requireTenantFile.mockRejectedValue(new ForbiddenException());
+
+      await expect(service.remove("comp-1", "user-1", "att-1"))
+        .rejects.toThrow(ForbiddenException);
+      expect(mockStorage.deleteFile).not.toHaveBeenCalled();
+      expect(mockPrisma.crmAttachment.update).not.toHaveBeenCalled();
+    });
+
+    it("denies attachment update and deletion by a non-owner without admin role", async () => {
+      mockPrisma.crmAttachment.findFirst.mockResolvedValue({
+        id: "att-1",
+        companyId: "comp-1",
+        uploadedBy: "owner",
+        deletedAt: null,
+      });
+      mockPrisma.companyMembership.findFirst.mockResolvedValue({ role: "EMPLOYEE" });
+
+      await expect(service.update("comp-1", "other-user", "att-1", { fileName: "changed.pdf" }))
+        .rejects.toThrow(ForbiddenException);
+      await expect(service.remove("comp-1", "other-user", "att-1"))
+        .rejects.toThrow(ForbiddenException);
+      expect(mockPrisma.crmAttachment.update).not.toHaveBeenCalled();
+    });
+  });
+
+  it("requires CRM permissions on all attachment routes", () => {
+    const prototype = AttachmentsController.prototype;
+    const expectedPermissions: Record<string, string> = {
+      findAll: "crm.view",
+      upload: "crm.manage_contacts",
+      getContent: "crm.view",
+      findById: "crm.view",
+      create: "crm.manage_contacts",
+      update: "crm.manage_contacts",
+      patch: "crm.manage_contacts",
+      remove: "crm.delete",
+    };
+
+    for (const [method, permission] of Object.entries(expectedPermissions)) {
+      expect(Reflect.getMetadata(PERMISSIONS_KEY, prototype[method as keyof typeof prototype]))
+        .toEqual([permission]);
+    }
   });
 });

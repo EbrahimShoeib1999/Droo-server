@@ -53,3 +53,10 @@ Call `GET /api/v1/auth/me` without authorization. The live Railway service curre
 - Logout: `POST /api/v1/auth/logout` with `{"refreshToken":"<refresh-token>"}`.
 
 These were not executed live because they require an approved account/session.
+
+## Production server configuration
+
+- Swagger server URL is derived from `PUBLIC_API_BASE_URL` with Railway fallback `https://droo-server-production.up.railway.app` (no `/api/v1` prefix, to avoid double prefix in Swagger UI).
+- Local server URL: `http://localhost:${PORT}` (no `/api/v1` prefix).
+- Live redeployment is required to verify the latest source metadata.
+
