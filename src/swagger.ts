@@ -7,16 +7,29 @@ export function setupSwagger(app: INestApplication): { uiUrl: string; jsonUrl: s
   const flag = (process.env.SWAGGER_ENABLED ?? "true").toLowerCase();
   if (flag === "false" || flag === "0") return null;
 
+  // Build environment-aware server URL (origin only, no path prefix).
+  // NestJS adds app.setGlobalPrefix('api/v1') to all OpenAPI paths, so the
+  // server URL must NOT include /api/v1 — otherwise it would be doubled.
+  let serverUrl: string;
+  if (env.NODE_ENV === "production") {
+    serverUrl = env.PUBLIC_API_BASE_URL ?? "https://droo-server.vercel.app";
+  } else {
+    serverUrl = `http://localhost:${env.PORT}`;
+  }
+
+  // Strip any trailing path (e.g. /api/v1) so the server URL is origin-only.
+  try {
+    const parsed = new URL(serverUrl);
+    serverUrl = parsed.origin;
+  } catch {
+    // Not a valid URL — use as-is.
+  }
+
   const config = new DocumentBuilder()
     .setTitle("D-Arrow API")
     .setDescription("D-Arrow NestJS backend API")
     .setVersion("1.0.0")
-    .addServer(
-      env.NODE_ENV === "production"
-        ? (env.PUBLIC_API_BASE_URL ?? "https://droo-server-production.up.railway.app")
-        : `http://localhost:${env.PORT}`,
-      env.NODE_ENV === "production" ? "Production Railway" : "Local development",
-    )
+    .addServer(serverUrl, env.NODE_ENV === "production" ? "Production" : "Local development")
     .addBearerAuth(
       {
         type: "http",
