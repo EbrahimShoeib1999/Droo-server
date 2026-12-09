@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -67,6 +68,7 @@ export class UpdateAttachmentBody {
   @IsOptional()
   @IsNumber()
   sizeBytes?: number;
+
 }
 
 export class UploadAttachmentBody {
@@ -83,6 +85,14 @@ export class UploadAttachmentBody {
 export class AttachmentsController {
   constructor(private readonly attachmentsService: AttachmentsService) {}
 
+  private getUserId(user: { id?: string; sub?: string }): string {
+    const userId = user.id || user.sub;
+    if (!userId) {
+      throw new ForbiddenException("Authenticated user identity is required");
+    }
+    return userId;
+  }
+
   @Get()
   @RequirePermission("crm.view")
   @ResponseMessage("Attachments fetched successfully")
@@ -92,8 +102,7 @@ export class AttachmentsController {
     @Query("entityId") entityId?: string,
     @Query("uploadedBy") uploadedBy?: string
   ) {
-    const userId = user.id || user.sub || "system";
-    return this.attachmentsService.findAll(user.companyId, userId, {
+    return this.attachmentsService.findAll(user.companyId, this.getUserId(user), {
       entityType,
       entityId,
       uploadedBy,
@@ -113,7 +122,7 @@ export class AttachmentsController {
     @Body() body: UploadAttachmentBody,
     @UploadedFile() file: Express.Multer.File
   ) {
-    const userId = user.id || user.sub || "system";
+    const userId = this.getUserId(user);
     return this.attachmentsService.uploadAttachment(
       user.companyId,
       userId,
@@ -130,8 +139,11 @@ export class AttachmentsController {
     @Param("id") id: string,
     @Res() res: Response
   ) {
-    const userId = user.id || user.sub || "system";
-    const content = await this.attachmentsService.getAttachmentContent(user.companyId, userId, id);
+    const content = await this.attachmentsService.getAttachmentContent(
+      user.companyId,
+      this.getUserId(user),
+      id
+    );
 
     res.set({
       "Content-Type": content.mimeType,
@@ -156,8 +168,7 @@ export class AttachmentsController {
     @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string
   ) {
-    const userId = user.id || user.sub || "system";
-    return this.attachmentsService.findById(user.companyId, userId, id);
+    return this.attachmentsService.findById(user.companyId, this.getUserId(user), id);
   }
 
   @Post()
@@ -167,7 +178,7 @@ export class AttachmentsController {
     @CurrentUser() user: { companyId: string; sub?: string; id?: string },
     @Body() body: CreateAttachmentBody
   ) {
-    const userId = user.id || user.sub || "system";
+    const userId = this.getUserId(user);
     return this.attachmentsService.create(user.companyId, userId, body);
   }
 
@@ -179,8 +190,7 @@ export class AttachmentsController {
     @Param("id") id: string,
     @Body() body: UpdateAttachmentBody
   ) {
-    const userId = user.id || user.sub || "system";
-    return this.attachmentsService.update(user.companyId, userId, id, body);
+    return this.attachmentsService.update(user.companyId, this.getUserId(user), id, body);
   }
 
   @Patch(":id")
@@ -191,8 +201,7 @@ export class AttachmentsController {
     @Param("id") id: string,
     @Body() body: UpdateAttachmentBody
   ) {
-    const userId = user.id || user.sub || "system";
-    return this.attachmentsService.update(user.companyId, userId, id, body);
+    return this.attachmentsService.update(user.companyId, this.getUserId(user), id, body);
   }
 
   @Delete(":id")
@@ -202,8 +211,7 @@ export class AttachmentsController {
     @CurrentUser() user: { companyId: string; id?: string; sub?: string },
     @Param("id") id: string
   ) {
-    const userId = user.id || user.sub || "system";
-    await this.attachmentsService.remove(user.companyId, userId, id);
+    await this.attachmentsService.remove(user.companyId, this.getUserId(user), id);
     return { success: true };
   }
 }

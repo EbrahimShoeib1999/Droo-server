@@ -31,6 +31,7 @@ describe("AttachmentsService — Security: Entitlement/RBAC/Ownership/IDOR", () 
     getFileStream: jest.fn().mockResolvedValue({ pipe: jest.fn() }),
     deleteFile: jest.fn().mockResolvedValue(undefined),
     fileExists: jest.fn().mockResolvedValue(true),
+    requireTenantFile: jest.fn().mockImplementation((_companyId: string, key: string) => key),
   });
 
   const validPdf = {

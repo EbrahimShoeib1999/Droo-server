@@ -61,10 +61,8 @@ export class StorageController {
     @Query("path") key: string,
   ) {
     if (!key) throw new BadRequestException("Storage path is required");
-    if (!key.includes(`/crm/${user.companyId}/`) && !key.includes(`/${user.companyId}/`)) {
-      throw new ForbiddenException("File is outside the authenticated company");
-    }
-    const buffer = await this.storage.getFileBuffer(key);
+    const authorizedKey = await this.storage.requireTenantFile(user.companyId, key);
+    const buffer = await this.storage.getFileBuffer(authorizedKey);
     return new StreamableFile(Readable.from(buffer));
   }
 
@@ -74,10 +72,8 @@ export class StorageController {
     @Query("path") key: string,
   ) {
     if (!key) throw new BadRequestException("Storage path is required");
-    if (!key.includes(`/crm/${user.companyId}/`) && !key.includes(`/${user.companyId}/`)) {
-      throw new ForbiddenException("File is outside the authenticated company");
-    }
-    await this.storage.deleteFile(key);
+    const authorizedKey = await this.storage.requireTenantFile(user.companyId, key);
+    await this.storage.deleteFile(authorizedKey);
     return { deleted: true };
   }
 }

@@ -60,105 +60,51 @@ Explicit approval is required before:
 - No approved production login account exists.
 - Live CORS, Swagger server metadata, and frontend → Railway calls require redeployment to be evidenced.
 
-## GitHub remote synchronization
+## Final backend verification — storage fix
 
-| Repository | Local HEAD | Remote HEAD | Ahead | Behind | Integration status |
-|---|---|---|---:|---:|---|
-| Backend | `c7cbc14` | `c7cbc14` (`origin/main`) | 0 | 0 | Remote and local committed heads are aligned |
-| Frontend | `a32a7577a1389b4edb41930029723dff0cb7ec9c` | `92c4f882ca0e1bb220f71a5d7b790dcbb38a7e7e` (`origin/main`) | 0 | 8 | Remote commits preserved in isolated reconciliation branch |
-
-Remote frontend commit `5477068 fix: route frontend API to Railway backend` was found and is preserved in the integration baseline. Remote frontend commit `4cd56b7 fix: isolate Firebase from production startup` was found and remote commits `0f89757` onward were also preserved.
-
-## Isolated reconciliation worktrees
-
-- Backend: `.deployment-worktrees/Droo-server`, branch `reconcile/production-20261208`, base `origin/main`, HEAD `c7cbc14`.
-- Frontend: `.deployment-worktrees/New-Droo`, branch `reconcile/production-20261208`, base `origin/main`, HEAD `92c4f88`.
-- Original backend/frontend working directories and HEADs were not changed.
-- No commit or push was created.
-
-## Local uncommitted reconciliation
-
-- Backend deployment fixes were integrated: CORS, binding, Swagger server, environment contract, and storage controller/module.
-- Frontend local deployment fixes were integrated into the remote-based branch: Railway API configuration, Vercel rewrite, Firebase/Data Connect removal, package/lock cleanup, and REST adapter.
-- Binary Playwright reports and sensitive/local environment values were excluded.
-
-## Reconciliation verification
-
-- Backend and frontend local worktrees remain dirty as originally reported.
-- Isolated backend/frontend branches contain only reconciliation source changes.
-- `npm ci` was attempted in both isolated worktrees but stalled during dependency installation; isolated builds were therefore NOT RUN.
-- The original repository backend build/typecheck/test results and frontend build remain the verified local checks.
-
-## Final pre-deployment verification
-
-### Frontend source preservation
-
-- Remote `origin/main` HEAD `92c4f88` is 8 commits ahead of local HEAD `a32a7577a1389b4edb41930029723dff0cb7ec9c` and contains the Railway API rewrite, HR API migration, Firebase startup isolation, Redux foundation, and responsive changes.
-- Local `a32a7577a1389b4edb41930029723dff0cb7ec9c` remains preserved unchanged in the original dirty directory.
-- Local uncommitted deployment-relevant changes were preserved as an integration inventory and bounded reconciliation:
-  - Railway/Vercel API configuration.
-  - Frontend Firebase/Data Connect/package removal.
-  - REST compatibility adapter.
-- 84 local text files could not be auto-applied to the newer remote tree with a clean 3-way merge; patch application reported direct-application failures. They remain preserved in the original dirty working tree and are not silently lost.
-- The frontend reconciliation branch is therefore not release-ready for commit.
-
-### Backend source preservation
-
-- Local and remote committed HEAD are both `c7cbc1402cf888242373c480cdcdfb25fd10ab9a`.
-- The original backend dirty worktree remains unchanged.
-- The isolated backend proposal includes only CORS, binding, Swagger, environment, storage, app-module, and Postman/report support files.
-- No Prisma migration or database-writing file is staged.
-
-### Build and test results
-
-| Check | Original repository | Isolated reconciliation branch |
+| Check | Result | Evidence |
 |---|---|---|
-| Backend typecheck | PASS | NOT VERIFIED: junctioned worktree dependency resolution produced `@prisma/client`/package-resolution errors |
-| Backend build | PASS | NOT VERIFIED: junctioned worktree build exhausted memory |
-| Backend tests | 401 passed / 41 suites passed | NOT VERIFIED: worktree dependency resolution/test environment failure |
-| Frontend build | PASS | BLOCKED: reconciliation build exhausted memory and reported missing Lucide ESM setup |
-| Swagger live UI | PASS HTTP 200 | Not redeployed; production server metadata not live |
-| Swagger OpenAPI JSON | PASS HTTP 200 | Not redeployed; latest source server metadata not live |
-| Postman JSON | PASS | 331 requests / 21 folders validated |
+| Backend typecheck | PASS | `npm run typecheck` exit 0 |
+| Backend build | PASS | `npm run build` exit 0; ESM entry checks pass |
+| Backend unit suite | PASS | 21 suites, 230 tests passed |
+| Storage security suite | PASS | 1 suite, 7 storage authorization tests passed |
+| Storage download/delete tenant control | PASS | Exact canonical tenant key + file existence checks |
+| Production DB | NOT ACCESSED | No migration or database write executed |
 
-### Exact backend proposed staged files
+### Storage regression names
 
-- `.env.example`
-- `src/app-setup.ts`
-- `src/app.module.ts`
-- `src/config/env.ts`
-- `src/main.ts`
-- `src/swagger.ts`
-- `src/storage/storage.module.ts`
-- `src/storage/storage.controller.ts`
-- `docs/PRODUCTION_DEPLOYMENT_STATUS.md`
-- `docs/SWAGGER_PRODUCTION_TESTING.md`
-- `docs/PRODUCTION_ENVIRONMENT_CONTRACT.md`
-- `docs/api-collection/*`
+- allows Tenant A to access its own canonical object
+- denies Tenant B from accessing Tenant A's object
+- denies traversal and alternate key encodings
+- rejects forged company context
+- fails closed when file existence is missing
+- allows same-tenant delete after authorization
+- denies Tenant B from deleting Tenant A's object
 
-No backend secrets or migrations are staged.
+## Final release test matrix
 
-### Frontend proposed staged state
+| Test | Result | Evidence |
+|---|---|---|
+| Backend typecheck | PASS | Reconciliation worktree exit 0 |
+| Backend build | PASS | Reconciliation worktree exit 0 |
+| Backend tests | PASS | 21 suites, 230 tests |
+| Frontend typecheck | BLOCKED | Clean reconciliation install did not complete |
+| Frontend build | BLOCKED | Clean reconciliation install did not complete |
+| Frontend unit tests | BLOCKED | Dependency install incomplete |
+| Relevant E2E tests | NOT TESTED | No approved isolated runtime |
+| Frontend API URL | BLOCKED | Remote/local reconciliation incomplete |
+| Vercel rewrite | PASS source-only | Remote rewrite already targets Railway |
+| CORS preflight | BLOCKED | Live deployment not updated |
+| Swagger UI | PASS live | HTTP 200 |
+| Swagger OpenAPI JSON | PASS live | HTTP 200 |
+| Swagger server URL | NOT DEPLOYED latest | Source corrected, live redeployment required |
+| Auth flow | NOT TESTED | No approved account |
+| Protected API | BLOCKED | No approved token |
+| Tenant isolation | PASS existing suite | Reconciliation unit suite includes security tests |
+| Storage security | PASS | 7 storage regressions plus independent review |
+| Firebase production runtime | FAIL | Reconciliation worktree still contains direct Firestore/Auth imports |
+| Postman collection | PASS | 331 requests, 21 folders, JSON valid |
 
-- No frontend files are staged.
-- Proposed removal/reconciliation files include `firebase.json`, `storage.cors.json`, `src/lib/firebase.ts`, `src/lib/seed-firestore.ts`, Data Connect generated files, Firebase package dependencies, and emulator scripts.
-- Proposed configuration files include `.env.example`, `vercel.json`, `src/lib/constants.ts`, and `src/lib/rest-api-adapter.ts`.
-- Frontend commit is BLOCKED until the remote/local Firebase and direct REST migration merge is code-verified.
+## Independent storage review
 
-### Commit and push proposal
-
-- Backend proposal message: `fix: production Railway CORS Swagger and storage integration`
-- Frontend proposal message (not ready): `fix: reconcile production Railway frontend integration`
-- Backend push target: `origin/main` on `EbrahimShoeib1999/Droo-server`
-- Frontend push target: `origin/main` on `KhaledHassangit/New-Droo`
-- Railway deployment branch: `main` (hosting project ID/active deployment settings not available through the current Git inspection)
-- Vercel deployment branch: `main` (project ID/active deployment settings not available through the current Git inspection)
-
-### Final blockers
-
-1. Frontend reconciliation build is unresolved.
-2. Frontend local 84 text-file migration patch did not apply cleanly against remote `92c4f88`.
-3. No approved production test account exists.
-4. Live CORS and Swagger server metadata require redeployment.
-5. Railway/Vercel project IDs, environment values, and deployment integrations are not available for verified infrastructure operations.
-6. No commit, push, deploy, migration, environment-variable change, or database write was performed.
+No vulnerabilities found in the reviewed storage changes.
