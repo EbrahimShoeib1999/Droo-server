@@ -71,6 +71,14 @@ export class UpdateAttachmentBody {
 
 }
 
+export class UploadAttachmentBody {
+  @IsString()
+  entityType!: string;
+
+  @IsString()
+  entityId!: string;
+}
+
 @Controller("crm/attachments")
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("crm")
