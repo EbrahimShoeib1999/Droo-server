@@ -77,7 +77,10 @@ export class AttendanceNotificationsService {
   async sendLateAlert(companyId: string, employeeId: string, lateMinutes: number, date: Date) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      include: { user: true, manager: { include: { user: true } } },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } },
+        manager: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } }
+      },
     });
     if (!employee) return;
 
@@ -111,7 +114,9 @@ export class AttendanceNotificationsService {
   async sendCheckInReminder(companyId: string, employeeId: string, date: Date) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      include: { user: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } }
+      },
     });
     if (!employee) return;
 
@@ -130,7 +135,9 @@ export class AttendanceNotificationsService {
   async sendCheckOutReminder(companyId: string, employeeId: string, date: Date) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      include: { user: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } }
+      },
     });
     if (!employee) return;
 
@@ -149,7 +156,9 @@ export class AttendanceNotificationsService {
   async sendBreakReminder(companyId: string, employeeId: string) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      include: { user: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } }
+      },
     });
     if (!employee) return;
 
@@ -168,7 +177,9 @@ export class AttendanceNotificationsService {
   async sendDailyReportReminder(companyId: string, employeeId: string, date: Date) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      include: { user: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } }
+      },
     });
     if (!employee) return;
 
@@ -187,7 +198,9 @@ export class AttendanceNotificationsService {
   async sendCorrectionAlert(companyId: string, employeeId: string, correctedByUserId: string, changes: Record<string, { from: unknown; to: unknown }>) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
-      include: { user: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } }
+      },
     });
     if (!employee) return;
 
@@ -218,9 +231,48 @@ export class AttendanceNotificationsService {
 
   // Batch methods for scheduled jobs
   async sendDailyLateAlerts(companyId: string, date: Date) {
+    const lateInclude = {
+      employee: {
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              name: true,
+              nameAr: true,
+              phone: true,
+              avatarUrl: true,
+              isPlatformAdmin: true,
+              platformRole: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+          manager: {
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  email: true,
+                  name: true,
+                  nameAr: true,
+                  phone: true,
+                  avatarUrl: true,
+                  isPlatformAdmin: true,
+                  platformRole: true,
+                  createdAt: true,
+                  updatedAt: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+
     const attendances = await this.prisma.attendance.findMany({
       where: { companyId, date, lateMinutes: { gt: 0 } },
-      include: { employee: { include: { user: true, manager: { include: { user: true } } } } },
+      include: lateInclude,
     });
 
     for (const att of attendances) {
@@ -232,7 +284,9 @@ export class AttendanceNotificationsService {
   async sendDailyCheckInReminders(companyId: string, date: Date) {
     const employees = await this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
-      include: { user: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } }
+      },
     });
 
     for (const emp of employees) {
@@ -244,7 +298,7 @@ export class AttendanceNotificationsService {
   async sendDailyCheckOutReminders(companyId: string, date: Date) {
     const openSessions = await this.prisma.attendance.findMany({
       where: { companyId, date, checkOut: null, checkIn: { not: null } },
-      include: { employee: { include: { user: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
 
     for (const session of openSessions) {
@@ -256,7 +310,9 @@ export class AttendanceNotificationsService {
   async sendDailyReportReminders(companyId: string, date: Date) {
     const employees = await this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
-      include: { user: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } }
+      },
     });
 
     for (const emp of employees) {

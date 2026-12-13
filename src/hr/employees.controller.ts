@@ -173,6 +173,20 @@ export class EmployeesController {
     );
   }
 
+  @Get("check-email")
+  @RequirePermission("people.view")
+  async checkEmail(
+    @Query("email") email: string,
+    @Query("companyId") companyId: string,
+    @CurrentUser() user: any,
+  ) {
+    const targetCompanyId = companyId || user.companyId;
+    if (targetCompanyId !== user.companyId) {
+      throw new ForbiddenException("Cannot check emails for another company");
+    }
+    return this.employeesService.checkEmail(email, targetCompanyId);
+  }
+
   @Get()
   @RequirePermission("people.view")
   async findAll(@CurrentUser() user: any) {
@@ -213,19 +227,5 @@ export class EmployeesController {
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     await this.employeesService.remove(id, user.companyId, user.userId || user.id);
     return { removed: true };
-  }
-
-  @Get("check-email")
-  @RequirePermission("people.view")
-  async checkEmail(
-    @Query("email") email: string,
-    @Query("companyId") companyId: string,
-    @CurrentUser() user: any,
-  ) {
-    const targetCompanyId = companyId || user.companyId;
-    if (targetCompanyId !== user.companyId) {
-      throw new ForbiddenException("Cannot check emails for another company");
-    }
-    return this.employeesService.checkEmail(email, targetCompanyId);
   }
 }

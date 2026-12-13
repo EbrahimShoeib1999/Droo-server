@@ -111,6 +111,11 @@ export class AttendanceService {
       throw new NotFoundException("Employee not found");
     }
 
+    // Block suspended/terminated employees from recording attendance
+    if (employee.employmentStatus === "TERMINATED" || employee.employmentStatus === "SUSPENDED") {
+      throw new BadRequestException("Employee employment is inactive");
+    }
+
     // Verify self-service vs people.correct_attendance
     if (callerUser) {
       const callerUserId = callerUser.userId || callerUser.id;
@@ -162,7 +167,7 @@ export class AttendanceService {
         notes: data.notes ?? null,
         userId: callerUser ? (callerUser.userId || callerUser.id) : employee.userId,
       },
-      include: { employee: { include: { user: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
   }
 
@@ -172,7 +177,7 @@ export class AttendanceService {
         companyId,
         ...(employeeId ? { employeeId } : {}),
       },
-      include: { employee: { include: { user: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
       orderBy: { date: "desc" },
     });
   }
@@ -180,7 +185,7 @@ export class AttendanceService {
   async findOne(id: string, companyId: string) {
     const attendance = await this.prisma.attendance.findFirst({
       where: { id, companyId },
-      include: { employee: { include: { user: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
     if (!attendance) {
       throw new NotFoundException("Attendance record not found");
@@ -426,7 +431,7 @@ export class AttendanceService {
           checkInDistanceMeters: decision.trail.distanceMeters ?? null,
           location: decision.trail.locationName ?? null,
         },
-        include: { employee: { include: { user: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
       });
     });
 
@@ -570,3 +575,4 @@ export class AttendanceService {
     return this.update(session.id, { shiftStatus: "on-break" }, companyId, callerUser);
   }
 }
+

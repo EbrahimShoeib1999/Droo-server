@@ -101,7 +101,7 @@ export class LeaveRequestsService {
           reason: data.reason,
           status: "PENDING",
         },
-        include: { employee: { include: { user: true } } },
+        include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
       });
 
       // Reserve the days as pending (skipped if no balance record exists).
@@ -136,7 +136,7 @@ export class LeaveRequestsService {
         ...(employeeId ? { employeeId } : {}),
         ...(status ? { status: status as any } : {}),
       },
-      include: { employee: { include: { user: true } }, approvedBy: { select: { id: true, name: true, email: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } }, approvedBy: { select: { id: true, name: true, email: true } } },
       orderBy: { createdAt: "desc" },
     });
   }
@@ -144,7 +144,7 @@ export class LeaveRequestsService {
   async findOne(id: string, companyId: string) {
     const leaveRequest = await this.prisma.leaveRequest.findFirst({
       where: { id, companyId },
-      include: { employee: { include: { user: true } }, approvedBy: { select: { id: true, name: true, email: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } }, approvedBy: { select: { id: true, name: true, email: true } } },
     });
     if (!leaveRequest) {
       throw new NotFoundException("Leave request not found");
@@ -228,3 +228,4 @@ export class LeaveRequestsService {
     return result;
   }
 }
+

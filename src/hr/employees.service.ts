@@ -152,7 +152,13 @@ export class EmployeesService {
           requireGps: data.requireGps ?? false,
           mandatoryGps: data.mandatoryGps ?? false,
         },
-        include: { user: true, company: true, branch: true, department: true, manager: true },
+        include: { 
+          user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } },
+          company: true, 
+          branch: true, 
+          department: true, 
+          manager: true 
+        },
       });
       await this.auditService.log({
         companyId: created.companyId ?? data.companyId,
@@ -174,14 +180,26 @@ export class EmployeesService {
   async findAll(companyId: string) {
     return this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
-      include: { user: true, company: true, branch: true, department: true, manager: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } },
+        company: true, 
+        branch: true, 
+        department: true, 
+        manager: true 
+      },
     });
   }
 
   async findOne(id: string, companyId: string) {
     const employee = await this.prisma.employee.findFirst({
       where: { id, companyId },
-      include: { user: true, company: true, branch: true, department: true, manager: true },
+      include: { 
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } },
+        company: true, 
+        branch: true, 
+        department: true, 
+        manager: true 
+      },
     });
     if (!employee || employee.deletedAt) {
       throw new NotFoundException("Employee not found");
@@ -277,9 +295,10 @@ export class EmployeesService {
   async checkEmail(email: string, companyId: string) {
     const employees = await this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
-      include: { user: true },
+      include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } },
     });
     const exists = employees.some((e) => e.user?.email.toLowerCase() === email.toLowerCase());
     return { email, exists };
   }
 }
+

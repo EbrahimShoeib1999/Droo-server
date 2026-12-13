@@ -436,7 +436,25 @@ describe("EmployeesService â€” Tenant Isolation", () => {
 
     expect(prisma.employee.findMany).toHaveBeenCalledWith({
       where: { companyId: "company-a", deletedAt: null },
-      include: { user: true, company: true, branch: true, department: true, manager: true },
+      include: {
+        user: {
+          select: {
+            avatar: true,
+            createdAt: true,
+            email: true,
+            id: true,
+            isPlatformAdmin: true,
+            name: true,
+            nameAr: true,
+            platformRole: true,
+            updatedAt: true,
+          },
+        },
+        company: true,
+        branch: true,
+        department: true,
+        manager: true,
+      },
     });
     expect(result).toEqual([employeeA]);
   });

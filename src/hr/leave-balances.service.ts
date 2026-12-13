@@ -43,7 +43,7 @@ export class LeaveBalancesService {
         ...(employeeId ? { employeeId } : {}),
         ...(year ? { year } : {}),
       },
-      include: { employee: { include: { user: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
       orderBy: [{ year: "desc" }, { leaveType: "asc" }],
     });
     return balances.map((b) => this.withRemaining(b));
@@ -52,7 +52,7 @@ export class LeaveBalancesService {
   async findOne(id: string, companyId: string) {
     const balance = await this.prisma.employeeLeaveBalance.findFirst({
       where: { id, companyId },
-      include: { employee: { include: { user: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
     if (!balance) {
       throw new NotFoundException("Leave balance not found");
@@ -100,7 +100,7 @@ export class LeaveBalancesService {
         year: data.year,
         allocated: allocatedMinor,
       },
-      include: { employee: { include: { user: true } } },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
     return this.withRemaining(balance);
   }
@@ -185,3 +185,4 @@ export class LeaveBalancesService {
     };
   }
 }
+
