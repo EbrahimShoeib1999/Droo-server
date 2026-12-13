@@ -251,14 +251,21 @@ model Company {
   fmPmSchedules           FmPmSchedule[]
   fmWorkOrders            FmWorkOrder[]
 
-  mktCampaigns            MktCampaign[]
-  mktExpenses             MktExpense[]
-  mktDeliverables         MktDeliverable[]
-  automationEvents        AutomationEvent[]
-  customModuleDefinitions CustomModuleDefinition[]
-  customModuleRecords     CustomModuleRecord[]
+   mktCampaigns            MktCampaign[]
+   mktExpenses             MktExpense[]
+   mktDeliverables         MktDeliverable[]
+   automationEvents        AutomationEvent[]
+   customModuleDefinitions CustomModuleDefinition[]
+   customModuleRecords     CustomModuleRecord[]
 
-  @@index([primaryActivity])
+   // HR Core extensions
+   scheduleTemplates       ScheduleTemplate[]
+   scheduleAssignments     ScheduleAssignment[]
+   latenessPolicies        LatenessPolicy[]
+   deductionCases          DeductionCase[]
+   dailyReports            DailyReport[]
+
+   @@index([primaryActivity])
 }
 
 // Multi-membership-ready [D7]: today a user belongs to one company [V: user.companyId];
@@ -464,13 +471,16 @@ model Employee {
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
 
-  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  attendance      Attendance[]
-  leaveRequests   LeaveRequest[]
-  leaveBalances   EmployeeLeaveBalance[]
-  workLocations   EmployeeWorkLocation[]
+   user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+   attendance      Attendance[]
+   leaveRequests   LeaveRequest[]
+   leaveBalances   EmployeeLeaveBalance[]
+   workLocations   EmployeeWorkLocation[]
+   scheduleAssignments ScheduleAssignment[]
+   deductionCases  DeductionCase[]
+   dailyReports    DailyReport[]
 
-  @@index([companyId])
+   @@index([companyId])
   @@index([companyId, employmentStatus])
   @@index([branchId])
   @@index([departmentId])
@@ -615,13 +625,220 @@ model AttendanceLatePolicy {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  @@index([companyId, branchId])
-  @@index([companyId, effectiveFrom])
-}
+   @@index([companyId, branchId])
+   @@index([companyId, effectiveFrom])
+ }
+
+ // ============================================================================
+ // HR Core: Work Schedules, Lateness Policies, Deduction Cases, Daily Reports
+ // ============================================================================
+
+ enum ScheduleMode {
+   OFFICE
+   ONLINE
+   CUSTOM
+ }
+
+ enum ThresholdMode {
+   CUMULATIVE
+   STEPPED
+   RESET_AFTER_ACTION
+ }
+
+ enum ThresholdActionKind {
+   WARNING
+   REVIEW
+   PROPOSE_DEDUCTION
+ }
+
+ enum DayWageBasis {
+   CALENDAR_30
+   WORKING_DAYS
+   SALARY_FRACTION
+ }
+
+ enum DeductionCaseStatus {
+   PENDING_REVIEW
+   PROPOSED
+   APPROVED
+   REJECTED
+   POSTED
+   REVERSED
+ }
+
+ enum DailyReportStatus {
+   SUBMITTED
+   SKIPPED
+   REVIEWED
+ }
+
+  model ScheduleTemplate {
+    id              String   @id @default(cuid())
+    companyId       String
+    company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+    name            String
+    description     String?
+    mode            ScheduleMode
+    // Schedule values (frozen at assignment time)
+    startTime       String   @default("13:00")
+    endTime         String   @default("20:00")
+    workingDays     Int[]    @default([0,1,2,3,4])
+    breakMinutes    Int      @default(0)
+    breakCountsAsWork Boolean @default(true)
+    graceMinutes    Int      @default(0)
+    requiredDailyMinutes Int?
+    flexibleStartWindow String[]
+    timezone        String   @default("Asia/Riyadh")
+    overtimeEnabled Boolean  @default(false)
+    overtimeAfterWorkMinutes Int @default(0)
+    effectiveFrom   DateTime?
+    effectiveTo     DateTime?
+    isActive        Boolean  @default(true)
+    version         Int      @default(1)
+    createdBy       String
+    updatedBy       String?
+    createdAt       DateTime @default(now())
+    updatedAt       DateTime @updatedAt
+    changeLog       Json?
+
+    assignments     ScheduleAssignment[]
+
+    @@index([companyId, isActive])
+  }
+
+  model ScheduleAssignment {
+    id              String   @id @default(cuid())
+    companyId       String
+    company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+    scope           String   // "employee" | "group"
+    employeeId      String?
+    employee        Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+    department      String?
+    templateId      String
+    template        ScheduleTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+    templateVersion Int
+    templateMode    ScheduleMode?
+    snapshot        Json
+    overrides       Json?
+    effectiveFrom   DateTime
+    effectiveTo     DateTime?
+    reason          String?
+    status          String   @default("active") // active | deactivated
+    createdBy       String
+    updatedBy       String?
+    createdAt       DateTime @default(now())
+    updatedAt       DateTime @updatedAt
+    audit           Json?
+
+    @@unique([employeeId, templateId, effectiveFrom])
+    @@index([companyId, employeeId])
+    @@index([companyId, status])
+  }
+
+  model LatenessPolicy {
+    id              String   @id @default(cuid())
+    companyId       String
+    company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+    name            String
+    description     String?
+    appliesToWorkModes ScheduleMode[]
+    appliesToDepartments String[]
+   period          String   @default("calendar_month")
+   thresholds      Json
+   thresholdMode   ThresholdMode @default(CUMULATIVE)
+   workingDaysPerMonth Int    @default(26)
+   hoursPerDeductionDay Int?
+   maxMonthlyDeductionAmount Int @default(0)
+   maxMonthlyDeductionGrossFraction Float @default(0)
+   legalBasis      String?
+   isActive        Boolean  @default(true)
+   version         Int      @default(1)
+   effectiveFrom   DateTime @default(now())
+   createdBy       String
+   updatedBy       String?
+   createdAt       DateTime @default(now())
+   updatedAt       DateTime @updatedAt
+
+   cases           DeductionCase[]
+
+   @@index([companyId, isActive])
+ }
+
+ model DeductionCase {
+   id              String   @id @default(cuid())
+   companyId       String
+   company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+   employeeId      String
+   employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+   subjectUserId   String
+   periodKey       String   // "YYYY-MM"
+   accumulatedMinutes Int
+   contributingAttendanceIds String[]
+   thresholdId     String
+   policyId        String
+   policy          LatenessPolicy @relation(fields: [policyId], references: [id], onDelete: Restrict)
+   policySnapshot  Json
+   kind            ThresholdActionKind
+   status          DeductionCaseStatus @default(PENDING_REVIEW)
+   deductionDays   Int?
+   dailyRate       Int?
+   amount          Int?
+   currency        String?
+   proposedBy      String
+   decidedBy       String?
+   decidedAt       DateTime?
+   decisionNote    String?
+   recalculatedAt  DateTime?
+   journalId       String?
+   reversedBy      String?
+   reversedAt      DateTime?
+   reversalNote    String?
+   createdAt       DateTime @default(now())
+   updatedAt       DateTime @updatedAt
+
+   @@unique([employeeId, periodKey, thresholdId])
+   @@index([companyId, periodKey])
+   @@index([companyId, status])
+ }
+
+ model DailyReport {
+   id              String   @id @default(cuid())
+   companyId       String
+   company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+   employeeId      String
+   employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+   employeeName    String
+   userPhotoUrl    String?
+   date            DateTime
+   attendanceId    String
+   checkInTime     String?
+   checkOutTime    String?
+   totalHours      Float?
+   tasksCompleted  Json
+   tasksInProgress Json
+   summary         String
+   blockers        String?
+   planTomorrow    String?
+   productivityRating Int?
+   status          DailyReportStatus @default(SUBMITTED)
+   isSkipped       Boolean @default(false)
+   skipReason      String?
+   managerComment  String?
+   managerRating   Int?
+   reviewedBy      String?
+   reviewedByName  String?
+   reviewedAt      DateTime?
+   createdAt       DateTime @default(now())
+   updatedAt       DateTime @updatedAt
+
+   @@index([companyId, date])
+   @@index([companyId, employeeId, date])
+   @@index([attendanceId])
+ }
 
 // ---------------------------------------------------------------------------
-// CRM: Customers, Leads, Deals (doc 02 §2)
-// ---------------------------------------------------------------------------
+ // CRM: Customers, Leads, Deals (doc 02 §2)
+ // ---------------------------------------------------------------------------
 
 enum CustomerType {
   INDIVIDUAL

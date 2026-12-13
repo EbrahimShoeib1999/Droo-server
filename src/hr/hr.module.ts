@@ -14,6 +14,14 @@ import { AttendanceLatePoliciesController } from "./attendance-late-policies.con
 import { AttendanceLatePoliciesService } from "./attendance-late-policies.service.js";
 import { WorkLocationsController } from "./work-locations.controller.js";
 import { WorkLocationsService } from "./work-locations.service.js";
+import { SchedulesController } from "./schedule.controller.js";
+import { ScheduleTemplatesService, ScheduleAssignmentsService } from "./schedule.service.js";
+import { LatenessController } from "./lateness.controller.js";
+import { LatenessPoliciesService, DeductionCasesService } from "./lateness.service.js";
+import { DailyReportsController } from "./daily-reports.controller.js";
+import { DailyReportsService } from "./daily-reports.service.js";
+import { AttendanceNotificationsController } from "./attendance-notifications.controller.js";
+import { AttendanceNotificationsService } from "./attendance-notifications.service.js";
 
 @Module({
   imports: [EntitlementsModule, AuditModule],
@@ -24,6 +32,10 @@ import { WorkLocationsService } from "./work-locations.service.js";
     LeaveBalancesController,
     AttendanceLatePoliciesController,
     WorkLocationsController,
+    SchedulesController,
+    LatenessController,
+    DailyReportsController,
+    AttendanceNotificationsController,
   ],
   providers: [
     EmployeesService,
@@ -33,6 +45,12 @@ import { WorkLocationsService } from "./work-locations.service.js";
     LeaveBalancesService,
     AttendanceLatePoliciesService,
     WorkLocationsService,
+    ScheduleTemplatesService,
+    ScheduleAssignmentsService,
+    LatenessPoliciesService,
+    DeductionCasesService,
+    DailyReportsService,
+    AttendanceNotificationsService,
   ],
   exports: [
     EmployeesService,
@@ -41,6 +59,12 @@ import { WorkLocationsService } from "./work-locations.service.js";
     LeaveBalancesService,
     AttendanceLatePoliciesService,
     WorkLocationsService,
+    ScheduleTemplatesService,
+    ScheduleAssignmentsService,
+    LatenessPoliciesService,
+    DeductionCasesService,
+    DailyReportsService,
+    AttendanceNotificationsService,
   ],
 })
 export class HrModule {}

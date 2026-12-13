@@ -1,0 +1,280 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
+import { Prisma, DailyReportStatus } from "@prisma/client";
+
+export interface TaskSummaryRefDto {
+  id: string;
+  title: string;
+  status?: string;
+  projectId?: string;
+  projectTitle?: string;
+}
+
+export class CreateDailyReportDto {
+  employeeId!: string;
+  employeeName!: string;
+  userPhotoUrl?: string;
+  attendanceId!: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  totalHours?: number;
+  tasksCompleted!: TaskSummaryRefDto[];
+  tasksInProgress!: TaskSummaryRefDto[];
+  summary!: string;
+  blockers?: string;
+  planTomorrow?: string;
+  productivityRating?: number;
+  isSkipped?: boolean;
+  skipReason?: string;
+}
+
+export class UpdateDailyReportDto {
+  employeeName?: string;
+  userPhotoUrl?: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  totalHours?: number;
+  tasksCompleted?: TaskSummaryRefDto[];
+  tasksInProgress?: TaskSummaryRefDto[];
+  summary?: string;
+  blockers?: string;
+  planTomorrow?: string;
+  productivityRating?: number;
+  isSkipped?: boolean;
+  skipReason?: string;
+}
+
+export class ReviewDailyReportDto {
+  managerComment?: string;
+  managerRating?: number;
+}
+
+@Injectable()
+export class DailyReportsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+  ) {}
+
+  private async loadOwned(companyId: string, id: string) {
+    const report = await this.prisma.dailyReport.findFirst({
+      where: { id, companyId },
+      include: { employee: { include: { user: true } } },
+    });
+    if (!report) throw new NotFoundException("Daily report not found");
+    return report;
+  }
+
+  async list(companyId: string, filters: {
+    employeeId?: string;
+    startDate?: string;
+    endDate?: string;
+    status?: DailyReportStatus;
+    hasBlockers?: boolean;
+    limit?: number;
+    offset?: number;
+  }) {
+    const where: Prisma.DailyReportWhereInput = { companyId };
+    if (filters.employeeId) where.employeeId = filters.employeeId;
+    if (filters.startDate || filters.endDate) {
+      where.date = {};
+      if (filters.startDate) where.date.gte = new Date(filters.startDate);
+      if (filters.endDate) where.date.lte = new Date(filters.endDate);
+    }
+    if (filters.status) where.status = filters.status;
+    if (filters.hasBlockers) where.blockers = { not: { equals: "" } };
+
+    const limit = filters.limit ?? 50;
+    const offset = filters.offset ?? 0;
+    const [records, total] = await Promise.all([
+      this.prisma.dailyReport.findMany({
+        where,
+        orderBy: { date: "desc" },
+        skip: offset,
+        take: limit,
+      }),
+      this.prisma.dailyReport.count({ where }),
+    ]);
+    return { records, total, limit, offset };
+  }
+
+  async get(companyId: string, id: string) {
+    return this.loadOwned(companyId, id);
+  }
+
+  async create(companyId: string, actorId: string, dto: CreateDailyReportDto) {
+    // Verify employee belongs to company
+    const employee = await this.prisma.employee.findFirst({
+      where: { id: dto.employeeId, companyId, deletedAt: null },
+    });
+    if (!employee) throw new NotFoundException("Employee not found in this company");
+
+    // Verify attendance record exists and belongs to employee
+    const attendance = await this.prisma.attendance.findFirst({
+      where: { id: dto.attendanceId, employeeId: dto.employeeId, companyId },
+    });
+    if (!attendance) throw new BadRequestException("Attendance record not found for this employee");
+
+    // Check for existing report for this attendance
+    const existing = await this.prisma.dailyReport.findFirst({
+      where: { companyId, attendanceId: dto.attendanceId },
+    });
+    if (existing) throw new BadRequestException("Daily report already exists for this attendance record");
+
+    const report = await this.prisma.dailyReport.create({
+      data: {
+        companyId,
+        employeeId: dto.employeeId,
+        employeeName: dto.employeeName,
+        userPhotoUrl: dto.userPhotoUrl ?? null,
+        date: attendance.date,
+        attendanceId: dto.attendanceId,
+        checkInTime: dto.checkInTime ?? null,
+        checkOutTime: dto.checkOutTime ?? null,
+        totalHours: dto.totalHours ?? null,
+        tasksCompleted: dto.tasksCompleted as unknown as Prisma.InputJsonValue,
+        tasksInProgress: dto.tasksInProgress as unknown as Prisma.InputJsonValue,
+        summary: dto.summary,
+        blockers: dto.blockers ?? null,
+        planTomorrow: dto.planTomorrow ?? null,
+        productivityRating: dto.productivityRating ?? null,
+        status: dto.isSkipped ? DailyReportStatus.SKIPPED : DailyReportStatus.SUBMITTED,
+        isSkipped: dto.isSkipped ?? false,
+        skipReason: dto.skipReason ?? null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+      include: { employee: { include: { user: true } } },
+    });
+
+    // Mark attendance as having daily report
+    await this.prisma.attendance.update({
+      where: { id: dto.attendanceId },
+      data: { hasDailyReport: true },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "DAILY_REPORT_CREATED",
+      resourceType: "DailyReport",
+      resourceId: report.id,
+      after: { date: report.date.toISOString().slice(0, 10), status: report.status },
+    });
+    return report;
+  }
+
+  async update(companyId: string, actorId: string, id: string, dto: UpdateDailyReportDto, callerUser?: any) {
+    const report = await this.loadOwned(companyId, id);
+
+    // Authorization: employee can edit own report; manager can edit any
+    if (callerUser) {
+      const callerUserId = callerUser.userId || callerUser.id;
+      const canManage = callerUser.permissions?.includes("people.manage_employees");
+      if (!canManage && report.employee.userId !== callerUserId) {
+        throw new ForbiddenException("Cannot edit another employee's daily report");
+      }
+    }
+
+    const before = {
+      summary: report.summary,
+      status: report.status,
+      isSkipped: report.isSkipped,
+    };
+
+    const updateData: Prisma.DailyReportUpdateInput = {
+      ...(dto.employeeName !== undefined && { employeeName: dto.employeeName }),
+      ...(dto.userPhotoUrl !== undefined && { userPhotoUrl: dto.userPhotoUrl }),
+      ...(dto.checkInTime !== undefined && { checkInTime: dto.checkInTime }),
+      ...(dto.checkOutTime !== undefined && { checkOutTime: dto.checkOutTime }),
+      ...(dto.totalHours !== undefined && { totalHours: dto.totalHours }),
+      ...(dto.tasksCompleted !== undefined && { tasksCompleted: dto.tasksCompleted as unknown as Prisma.InputJsonValue }),
+      ...(dto.tasksInProgress !== undefined && { tasksInProgress: dto.tasksInProgress as unknown as Prisma.InputJsonValue }),
+      ...(dto.summary !== undefined && { summary: dto.summary }),
+      ...(dto.blockers !== undefined && { blockers: dto.blockers }),
+      ...(dto.planTomorrow !== undefined && { planTomorrow: dto.planTomorrow }),
+      ...(dto.productivityRating !== undefined && { productivityRating: dto.productivityRating }),
+      ...(dto.isSkipped !== undefined && { 
+        isSkipped: dto.isSkipped, 
+        status: dto.isSkipped ? DailyReportStatus.SKIPPED : DailyReportStatus.SUBMITTED 
+      }),
+      ...(dto.skipReason !== undefined && { skipReason: dto.skipReason }),
+      updatedAt: new Date(),
+    };
+
+    const updated = await this.prisma.dailyReport.update({
+      where: { id },
+      data: updateData,
+      include: { employee: { include: { user: true } } },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "DAILY_REPORT_UPDATED",
+      resourceType: "DailyReport",
+      resourceId: id,
+      before,
+      after: { summary: updated.summary, status: updated.status, isSkipped: updated.isSkipped },
+    });
+    return updated;
+  }
+
+  async review(companyId: string, actorId: string, id: string, dto: ReviewDailyReportDto) {
+    const report = await this.loadOwned(companyId, id);
+
+    const updated = await this.prisma.dailyReport.update({
+      where: { id },
+      data: {
+        managerComment: dto.managerComment ?? null,
+        managerRating: dto.managerRating ?? null,
+        status: DailyReportStatus.REVIEWED,
+        reviewedBy: actorId,
+        reviewedByName: actorId, // Would need to lookup name
+        reviewedAt: new Date(),
+        updatedAt: new Date(),
+      },
+      include: { employee: { include: { user: true } } },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "DAILY_REPORT_REVIEWED",
+      resourceType: "DailyReport",
+      resourceId: id,
+      after: { managerComment: updated.managerComment, managerRating: updated.managerRating },
+    });
+    return updated;
+  }
+
+  async remove(companyId: string, actorId: string, id: string) {
+    const report = await this.loadOwned(companyId, id);
+
+    await this.prisma.dailyReport.delete({ where: { id } });
+
+    // Update attendance hasDailyReport
+    const remaining = await this.prisma.dailyReport.count({ where: { attendanceId: report.attendanceId } });
+    if (remaining === 0) {
+      await this.prisma.attendance.update({
+        where: { id: report.attendanceId },
+        data: { hasDailyReport: false },
+      });
+    }
+
+    await this.auditService.record(companyId, actorId, {
+      action: "DAILY_REPORT_DELETED",
+      resourceType: "DailyReport",
+      resourceId: id,
+      before: { date: report.date.toISOString().slice(0, 10), employeeId: report.employeeId },
+    });
+    return { removed: true };
+  }
+
+  // Get report for employee on specific date
+  async getByEmployeeAndDate(companyId: string, employeeId: string, dateIso: string) {
+    return this.prisma.dailyReport.findFirst({
+      where: { companyId, employeeId, date: { gte: new Date(dateIso), lt: new Date(new Date(dateIso).getTime() + 24 * 60 * 60 * 1000) } },
+    });
+  }
+}
