@@ -15,7 +15,7 @@ import {
   ForbiddenException,
   Request,
 } from "@nestjs/common";
-import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, Max, IsUrl, IsDateString } from "class-validator";
+import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, Max, IsUrl, IsDateString, MinLength, MaxLength, Length, IsObject } from "class-validator";
 import {
   ApiTags,
   ApiBearerAuth,
@@ -41,6 +41,7 @@ import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { PlatformAdminGuard } from "./platform-admin.guard.js";
 import { PlatformOnly } from "../auth/decorators/platform-only.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
+import { Prisma } from "@prisma/client";
 import { PlatformAuditService } from "./platform-audit.service.js";
 import { PlatformAnalyticsService } from "./platform-analytics.service.js";
 import { EntitlementService, planRank } from "../entitlements/entitlement.service.js";
@@ -67,6 +68,35 @@ export class ChangeCompanyStatusDto {
   @IsString()
   @IsEnum(["ACTIVE", "SUSPENDED", "ARCHIVED", "PROVISIONING", "PENDING_SETUP"])
   status!: "ACTIVE" | "SUSPENDED" | "ARCHIVED" | "PROVISIONING" | "PENDING_SETUP";
+}
+
+export class CreateCompanyPlatformDto {
+  @ApiProperty({ description: "Company name (unique).", example: "Acme Corp" })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  name!: string;
+
+  @ApiPropertyOptional({ description: "Primary business activity.", example: "Technology" })
+  @IsOptional()
+  @IsString()
+  primaryActivity?: string;
+
+  @ApiPropertyOptional({ description: "Default currency (ISO 4217, 3 chars).", example: "SAR" })
+  @IsOptional()
+  @IsString()
+  @Length(3, 3)
+  defaultCurrency?: string;
+
+  @ApiPropertyOptional({ description: "Company settings JSON.", example: {} })
+  @IsOptional()
+  @IsObject()
+  settings?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ description: "Plan code to provision (e.g., STARTER, PRO).", example: "STARTER" })
+  @IsOptional()
+  @IsString()
+  planCode?: string;
 }
 
 export class CreatePlanDto {
@@ -607,6 +637,66 @@ export class PlatformController {
     ]);
     await audit(this.prisma, this.audit, actor, "COMPANY_LIST", "PLATFORM_ADMIN", "Company", null, null, { count: items.length, search });
     return { items, total, page: p, limit: l };
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("companies.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Tenants")
+  @ApiOperation({ summary: "Create a new company (tenant)", description: "Create a new company (tenant) with optional plan provisioning. Authentication: Bearer JWT (platform staff only). Required permission: companies.write." })
+  @ApiBody({ type: CreateCompanyPlatformDto, required: true, schema: { example: { name: "Acme Corp", primaryActivity: "Technology", defaultCurrency: "SAR", planCode: "STARTER" } } })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
+  @Post("companies")
+  async createCompany(@Request() req: any, @Body() body: CreateCompanyPlatformDto) {
+    const actor = actorOf(req);
+    const company = await this.prisma.company.create({
+      data: {
+        name: body.name,
+        primaryActivity: body.primaryActivity ?? null,
+        defaultCurrency: body.defaultCurrency ?? "SAR",
+        settings: (body.settings ?? Prisma.DbNull) as any,
+        status: "PROVISIONING",
+      } as any,
+    });
+
+    // Provision subscription and modules if planCode provided
+    if (body.planCode) {
+      const plan = await this.prisma.subscriptionPlan.findUnique({ where: { code: body.planCode } });
+      if (plan) {
+        const subscription = await this.prisma.subscription.create({
+          data: {
+            companyId: company.id,
+            planId: plan.id,
+            status: "ACTIVE",
+            currentPeriodStart: new Date(),
+            currentPeriodEnd: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+          },
+        });
+        // Provision core modules (category = CORE)
+        const coreModules = await this.prisma.moduleCatalog.findMany({ where: { category: "CORE" } });
+        for (const mod of coreModules) {
+          await this.prisma.companyModule.upsert({
+            where: { companyId_moduleKey: { companyId: company.id, moduleKey: mod.key } },
+            create: { companyId: company.id, moduleKey: mod.key, isEnabled: true },
+            update: { isEnabled: true },
+          });
+        }
+      }
+    }
+
+    // Update status to ACTIVE after provisioning
+    const updated = await this.prisma.company.update({
+      where: { id: company.id },
+      data: { status: "ACTIVE" },
+      include: { subscription: { include: { plan: true } } },
+    });
+
+    await audit(this.prisma, this.audit, actor, "COMPANY_CREATED", "PLATFORM_ADMIN", "Company", company.id, company.id, { name: body.name, planCode: body.planCode });
+    return updated;
   }
 
   @PlatformOnly()
