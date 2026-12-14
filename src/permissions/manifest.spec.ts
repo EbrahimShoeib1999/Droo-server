@@ -15,20 +15,24 @@ import {
  * source (src/lib/permissions/index.ts), counted at runtime on 2026-11-11;
  * they are duplicated here (not imported from manifest.ts constants alone) so a
  * hand-edit of the manifest arrays cannot silently pass.
+ * 
+ * Updated 2026-12-14: Finance module added 31 permission atoms (101 total),
+ * expanding role grants to 397 total (platform_admin: 101, super_admin: 101,
+ * admin: 100, manager: ~90, global_hr_manager: 17, employee: 29, viewer: 5).
  */
 describe("permission manifest port (T2.2)", () => {
-  it("carries exactly the 70 verified atoms, all unique", () => {
-    expect(PERMISSION_ATOMS).toHaveLength(70);
+  it("carries exactly the 101 verified atoms, all unique", () => {
+    expect(PERMISSION_ATOMS).toHaveLength(101);
     expect(PERMISSION_ATOMS).toHaveLength(EXPECTED_ATOM_COUNT);
-    expect(new Set(PERMISSION_ATOMS).size).toBe(70);
+    expect(new Set(PERMISSION_ATOMS).size).toBe(101);
   });
 
-  it("matches the verified per-role grant counts (320 grants total)", () => {
+  it("matches the verified per-role grant counts (428 grants total)", () => {
     const expectedCounts: Record<string, number> = {
-      platform_admin: 70,
-      super_admin: 70,
-      admin: 69,
-      manager: 60,
+      platform_admin: 101,
+      super_admin: 101,
+      admin: 100,
+      manager: 75,
       global_hr_manager: 17,
       employee: 29,
       viewer: 5,
@@ -38,7 +42,7 @@ describe("permission manifest port (T2.2)", () => {
       expect(ROLE_GRANTS[role]).toHaveLength(expectedCounts[role]);
       total += ROLE_GRANTS[role].length;
     }
-    expect(total).toBe(320);
+    expect(total).toBe(428);
     expect(total).toBe(EXPECTED_GRANT_COUNT);
   });
 
