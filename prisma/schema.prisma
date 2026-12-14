@@ -1,21 +1,3 @@
-// D-Arrow backend — Prisma schema (Phase 2 / T2.2: core identity, tenancy, RBAC, invitations, audit).
-// Design source: docs/transformation/phase-1/02-database-schema.md (owner-approved 2026-11-11).
-//
-// Conventions (doc 02 §1):
-// - Text PKs; migrated rows keep their Firestore document ids (D2). New rows use cuid().
-// - Tenant-owned tables carry companyId with composite indexes; uniques are company-scoped.
-// - createdAt/updatedAt on all tables; soft delete (deletedAt) on business records.
-// - FKs: Cascade only parent → owned child rows (Company → branches/departments/
-//   memberships/invitations, User → memberships, Permission → role grants — all
-//   explicit below); Department.branch is SetNull so a department survives branch
-//   deletion. Everything else keeps the Prisma default (Restrict for required).
-// - Money as integer minor units; JSONB only for engine definitions / company config.
-//
-// Phase-scoped omissions (deliberate, added by their owning phases):
-// - SubscriptionPlan / PlanEntitlement / CompanySubscription (§6) and the module-platform
-//   tables (§7) → Phase 7.
-// - MigrationRun (§8, Phase 4 reconciliation bookkeeping) → Phase 4.
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -25,126 +7,60 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ---------------------------------------------------------------------------
-// Enums — exactly the 7 current roles [V: auth.types.UserRole]
-// ---------------------------------------------------------------------------
-
-enum RoleSlug {
-  PLATFORM_ADMIN
-  SUPER_ADMIN
-  ADMIN
-  MANAGER
-  GLOBAL_HR_MANAGER
-  EMPLOYEE
-  VIEWER
-}
-
-// Mirrors INVITABLE_ROLES [V: role-assignment.ts] — the service layer and the
-// enum together enforce the invite role policy landed in 6b38c3b.
-enum InvitableRole {
-  EMPLOYEE
-  VIEWER
-  MANAGER
-  GLOBAL_HR_MANAGER
-}
-
-// Per-employee attendance check mode (People domain).
-// GEOFENCE: must be inside an assigned work-location radius.
-// FLEXIBLE: check-in allowed from anywhere (remote / field).
-enum AttendanceCheckMode {
-  GEOFENCE
-  FLEXIBLE
-}
-
-enum MembershipStatus {
-  ACTIVE
-  SUSPENDED
-  REMOVED
-}
-
-enum InviteStatus {
-  PENDING
-  ACCEPTED
-  REVOKED
-  EXPIRED
-}
-
-// ---------------------------------------------------------------------------
-// SaaS Foundation Enums (WP-SaaS-01)
-// ---------------------------------------------------------------------------
-
-enum CompanyStatus {
-  PROVISIONING
-  PENDING_SETUP
-  ACTIVE
-  SUSPENDED
-  ARCHIVED
-}
-
-enum SubscriptionStatus {
-  TRIALING
-  ACTIVE
-  PAST_DUE
-  GRACE_PERIOD
-  SUSPENDED
-  CANCELLED
-  EXPIRED
-}
-
-enum BillingInterval {
-  MONTHLY
-  YEARLY
-}
-
-enum PlatformOverrideType {
-  GRANT
-  DENY
-}
-
-enum TrialClaimStatus {
-  ACTIVE
-  EXPIRED
-  CONVERTED
-  DISQUALIFIED
-}
-
-// ---------------------------------------------------------------------------
-// Identity & tenancy (doc 02 §2)
-// ---------------------------------------------------------------------------
-
 model User {
-  id               String              @id // = Firebase uid for migrated users [D2]
-  email            String              @unique
-  passwordHash     String? // null while the Firebase bridge is active [D6]
-  firebaseUid      String?             @unique // bridge mapping; dropped at final cutover
-  name             String
-  nameAr           String              @default("")
-  avatar           String              @default("")
-  locale           String              @default("en")
-  isPlatformAdmin  Boolean             @default(false) // platform_admin role [V]
-  platformRole     String?             // granular platform RBAC role (SUPER_ADMIN | PLATFORM_ADMIN | AUDITOR | SUPPORT | BILLING_ADMIN | OPERATIONS_ADMIN)
-  onboardingStatus String              @default("pending") // pending | active [V: user doc field]
-  country          String?
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
-  deletedAt        DateTime?
-  memberships      CompanyMembership[]
-  refreshTokens    RefreshToken[]
-  passwordResets   PasswordResetToken[]
-  employee         Employee?
-  leaveApprovals   LeaveRequest[] @relation("LeaveApprover")
-  customers        Customer[]
-  leads            Lead[]
-  deals            Deal[]
-  crmActivities    CrmActivity[]
-  crmNotifications CrmNotification[]
-  assignedTasks    DepartmentTask[] @relation("TaskAssignee")
-  reportedTasks    DepartmentTask[] @relation("TaskReporter")
-  taskComments     TaskComment[]
-  taskTimeLogs     TaskTimeLog[]
-  taskHistories    TaskHistory[]
-  taskAttachments  TaskAttachment[]
+  id                    String                 @id
+  email                 String                 @unique
+  passwordHash          String?
+  firebaseUid           String?                @unique
+  name                  String
+  nameAr                String                 @default("")
+  avatar                String                 @default("")
+  locale                String                 @default("en")
+  isPlatformAdmin       Boolean                @default(false)
+  platformRole          String?
+  onboardingStatus      String                 @default("pending")
+  country               String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  deletedAt             DateTime?
+  memberships           CompanyMembership?
+  crmActivities         CrmActivity[]
+  crmNotifications      CrmNotification[]
+  customers             Customer[]
+  deals                 Deal[]
+  assignedTasks         DepartmentTask[]       @relation("TaskAssignee")
+  reportedTasks         DepartmentTask[]       @relation("TaskReporter")
+  employee              Employee?
   impersonationSessions ImpersonationSession[] @relation("AdminImpersonator")
+  leads                 Lead[]
+  leadActivities        LeadActivity[]
+  leadAssignments       LeadAssignment[]      @relation("LeadAssignee")
+  leadAssigners         LeadAssignment[]      @relation("LeadAssigner")
+  leadScores            LeadScore[]
+  calls                 Call[]
+  meetings              Meeting[]
+  reminders             Reminder[]
+  dealHistories         DealHistory[]
+  dealTeams             DealTeam[]
+  automationRules       AutomationRule[]
+  crmReports            CrmReport[]
+  dashboards            Dashboard[]
+  journalEntries        JournalEntry[]
+  postedJournalEntries  JournalEntry[]      @relation("PostedJournalEntries")
+  payments              Payment[]
+  vouchers              Voucher[]
+  creditNotes           CreditNote[]
+  fixedAssets           FixedAsset[]
+  zakatRecords          ZakatRecord[]
+  fiscalPeriods         FiscalPeriod[]
+  bankReconciliations   BankReconciliation[]
+  leaveApprovals        LeaveRequest[]         @relation("LeaveApprover")
+  passwordResets        PasswordResetToken[]
+  refreshTokens         RefreshToken[]
+  taskAttachments       TaskAttachment[]
+  taskComments          TaskComment[]
+  taskHistories         TaskHistory[]
+  taskTimeLogs          TaskTimeLog[]
 
   @@index([deletedAt])
 }
@@ -153,9 +69,9 @@ model RefreshToken {
   id        String   @id @default(cuid())
   token     String   @unique
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([token])
@@ -165,175 +81,187 @@ model PasswordResetToken {
   id        String    @id @default(cuid())
   tokenHash String    @unique
   userId    String
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
 }
 
 model Company {
-  id              String              @id
-  name            String
-  primaryActivity String? // stored activity id [V: companies/{id}.primaryActivity]
-  defaultCurrency String              @default("SAR") // [V]
-  settings        Json? // company-scoped settings doc [V: settings collection]
-  ownerId         String?
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
-  deletedAt       DateTime?
-  memberships     CompanyMembership[]
-  branches        Branch[]
-  departments     Department[]
-  invitations     Invitation[]
-  employees       Employee[]
-  customers       Customer[]
-  leads           Lead[]
-  deals           Deal[]
-  invoices        Invoice[]
-  crmActivities   CrmActivity[]
-  crmNotifications CrmNotification[]
-  crmContracts    CrmContract[]
-  crmQuotations   CrmQuotation[]
-  crmTasks        CrmTask[]
-  crmNotes        CrmNote[]
-  crmAttachments  CrmAttachment[]
-  crmClientReports CrmClientReport[]
+  id                        String                     @id
+  name                      String
+  primaryActivity           String?
+  defaultCurrency           String                     @default("SAR")
+  settings                  Json?
+  ownerId                   String?
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  deletedAt                 DateTime?
+  status                    CompanyStatus?
+  code                      String?                    @unique
+  appNotifications          AppNotification[]
+  attendanceLatePolicies    AttendanceLatePolicy[]
+  automationEvents          AutomationEvent[]
+  branches                  Branch[]
+  chatConversations         ChatConversation[]
+  memberships               CompanyMembership[]
+  companyModules            CompanyModule[]
+  crmActivities             CrmActivity[]
+  crmAttachments            CrmAttachment[]
+  crmClientReports          CrmClientReport[]
   crmContactClassifications CrmContactClassification[]
-  departmentTasks  DepartmentTask[]
-  taskComments     TaskComment[]
-  sprints          Sprint[]
-  taskTimeLogs     TaskTimeLog[]
-  taskHistories    TaskHistory[]
-  taskAttachments  TaskAttachment[]
-  projects         Project[]
-  projectMembers   ProjectMember[]
-  milestones       Milestone[]
-  projectAttachments ProjectAttachment[]
-  workLocations    WorkLocation[]
-  employeeWorkLocations EmployeeWorkLocation[]
+  crmContracts              CrmContract[]
+  crmNotes                  CrmNote[]
+  crmNotifications          CrmNotification[]
+  crmQuotations             CrmQuotation[]
+  crmTasks                  CrmTask[]
+  customModuleDefinitions   CustomModuleDefinition[]
+  customModuleRecords       CustomModuleRecord[]
+  customers                 Customer[]
+  dailyReports              DailyReport[]
+  deals                     Deal[]
+  deductionCases            DeductionCase[]
+  departments               Department[]
+  departmentTasks           DepartmentTask[]
+  employees                 Employee[]
+  employeeWorkLocations     EmployeeWorkLocation[]
+  fmAssets                  FmAsset[]
+  fmFacilities              FmFacility[]
+  fmPmSchedules             FmPmSchedule[]
+  fmVendors                 FmVendor[]
+  fmWorkOrders              FmWorkOrder[]
+  impersonationSessions     ImpersonationSession[]     @relation("CompanyImpersonations")
+  invitations               Invitation[]
+  invoices                  Invoice[]
+  latenessPolicies          LatenessPolicy[]
+    leads                     Lead[]
+    leadSources               LeadSource[]
+    crmTags                   CrmTag[]
+    pipelines                 Pipeline[]
+    dealHistories             DealHistory[]
+    dealTeams                 DealTeam[]
+    leadActivities            LeadActivity[]
+    leadAssignments           LeadAssignment[]
+    leadScores                LeadScore[]
+    automationRules           AutomationRule[]
+    notificationTemplates     NotificationTemplate[]
+    crmReports                CrmReport[]
+    dashboards                Dashboard[]
+    metricSnapshots           MetricSnapshot[]
+    accounts                  Account[]
+    journals                  Journal[]
+    journalEntries            JournalEntry[]
+    bills                     Bill[]
+    payments                  Payment[]
+    vouchers                  Voucher[]
+    voucherItems              VoucherItem[]
+    creditNotes               CreditNote[]
+    products                  Product[]
+    taxRates                  TaxRate[]
+    costCenters               CostCenter[]
+    bankAccounts              BankAccount[]
+    bankReconciliations       BankReconciliation[]
+    fixedAssets               FixedAsset[]
+    fixedAssetDepreciations   FixedAssetDepreciation[]
+    zakatRecords              ZakatRecord[]
+    fiscalPeriods             FiscalPeriod[]
+    billingSettings           BillingSettings?
+    documentSequences         DocumentSequence[]
+    milestones                Milestone[]
+  mktCampaigns              MktCampaign[]
+  mktDeliverables           MktDeliverable[]
+  mktExpenses               MktExpense[]
+  notificationPreferences   NotificationPreference[]
+  platformOverrides         PlatformModuleOverride[]
+  projects                  Project[]
+  projectAttachments        ProjectAttachment[]
+  projectMembers            ProjectMember[]
+  remBuildings              RemBuilding[]
+  remDeposits               RemDeposit[]
+  remExpenses               RemExpense[]
+  remInspections            RemInspection[]
+  remInstallments           RemInstallment[]
+  remLeases                 RemLease[]
+  remOwnerships             RemOwnership[]
+  remPayments               RemPayment[]
+  remProperties             RemProperty[]
+  remUnits                  RemUnit[]
+  scheduleAssignments       ScheduleAssignment[]
+  scheduleTemplates         ScheduleTemplate[]
+  sprints                   Sprint[]
+  storageReservations       StorageReservation[]
+  subscription              Subscription?
+  subscriptionHistories     SubscriptionHistory[]
+  taskAttachments           TaskAttachment[]
+  taskComments              TaskComment[]
+  taskHistories             TaskHistory[]
+  taskTimeLogs              TaskTimeLog[]
+  trialClaim                TrialClaim?
+  userPresences             UserPresence[]
+  workLocations             WorkLocation[]
 
-  // SaaS Foundation extensions (WP-SaaS-01)
-  status                CompanyStatus?
-  code                  String?                  @unique
-
-  trialClaim            TrialClaim?
-  subscription          Subscription?
-  subscriptionHistories SubscriptionHistory[]
-  companyModules        CompanyModule[]
-  platformOverrides     PlatformModuleOverride[]
-  storageReservations   StorageReservation[]
-  impersonationSessions ImpersonationSession[]   @relation("CompanyImpersonations")
-  attendanceLatePolicies AttendanceLatePolicy[]
-
-  appNotifications        AppNotification[]
-  notificationPreferences NotificationPreference[]
-  chatConversations       ChatConversation[]
-  userPresences           UserPresence[]
-  meetings                Meeting[]
-
-  remProperties           RemProperty[]
-  remBuildings            RemBuilding[]
-  remUnits                RemUnit[]
-  remOwnerships           RemOwnership[]
-  remLeases               RemLease[]
-  remInstallments         RemInstallment[]
-  remPayments             RemPayment[]
-  remDeposits             RemDeposit[]
-  remExpenses             RemExpense[]
-  remInspections          RemInspection[]
-
-  fmFacilities            FmFacility[]
-  fmAssets                FmAsset[]
-  fmVendors               FmVendor[]
-  fmPmSchedules           FmPmSchedule[]
-  fmWorkOrders            FmWorkOrder[]
-
-   mktCampaigns            MktCampaign[]
-   mktExpenses             MktExpense[]
-   mktDeliverables         MktDeliverable[]
-   automationEvents        AutomationEvent[]
-   customModuleDefinitions CustomModuleDefinition[]
-   customModuleRecords     CustomModuleRecord[]
-
-   // HR Core extensions
-   scheduleTemplates       ScheduleTemplate[]
-   scheduleAssignments     ScheduleAssignment[]
-   latenessPolicies        LatenessPolicy[]
-   deductionCases          DeductionCase[]
-   dailyReports            DailyReport[]
-
-   @@index([primaryActivity])
+  @@index([primaryActivity])
 }
 
-// Multi-membership-ready [D7]: today a user belongs to one company [V: user.companyId];
-// migration creates exactly one membership row per user. Behavior is unchanged;
-// the table permits the SaaS multi-company future without a second migration.
 model CompanyMembership {
   id                String           @id @default(cuid())
-  userId            String @unique
-  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId            String           @unique
   companyId         String
-  company           Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   role              RoleSlug
-  branchId          String? // employment context [V: user doc fields branchId/workLocationId]
+  branchId          String?
   workLocationId    String?
-  portalAccess      Json? // PortalId[] subset [V: user.portalAccess]
-  portalSubRoles    Json? // { tasks, crm, people, billing } [V: user.portalSubRoles]
-  customPermissions String[]         @default([]) // per-user atom grants [V: user.customPermissions]
+  portalAccess      Json?
+  portalSubRoles    Json?
+  customPermissions String[]         @default([])
   invitedByUserId   String?
   joinedAt          DateTime         @default(now())
   status            MembershipStatus @default(ACTIVE)
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
+  company           Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, companyId])
   @@index([companyId, role])
 }
 
 model Branch {
-  id          String       @id
-  companyId   String
-  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  departments Department[]
-  name        String
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  deletedAt   DateTime?
-  employees   Employee[]
+  id                     String                 @id
+  companyId              String
+  name                   String
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  deletedAt              DateTime?
   attendanceLatePolicies AttendanceLatePolicy[]
+  company                Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  departments            Department[]
+  employees              Employee[]
 
   @@unique([companyId, name])
   @@index([companyId])
 }
 
 model Department {
-  id        String    @id
+  id        String     @id
   companyId String
-  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   branchId  String?
-  branch    Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
   name      String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
   deletedAt DateTime?
+  branch    Branch?    @relation(fields: [branchId], references: [id])
+  company   Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
   employees Employee[]
 
   @@unique([companyId, name])
   @@index([companyId])
 }
 
-// ---------------------------------------------------------------------------
-// RBAC (doc 02 §3 — Directive §2)
-// ---------------------------------------------------------------------------
-
-// Atom vocabulary: one row per permission atom, synced from the code-defined
-// manifest (D8) by prisma/seed.ts. Grants referencing an atom cascade away if
-// the atom is ever removed from the manifest (parent → owned child rows).
 model Permission {
-  atom            String           @id // e.g. "tasks.view", "crm.manage_leads" [V: atom grammar]
+  atom            String           @id
   rolePermissions RolePermission[]
 }
 
@@ -345,35 +273,26 @@ model RolePermission {
   @@id([role, atom])
 }
 
-// ---------------------------------------------------------------------------
-// Invitations (doc 02 §4 — first migrated domain, wave W0)
-// ---------------------------------------------------------------------------
-
 model Invitation {
-  id               String        @id // = invite token [V: invites/{token}]
+  id               String        @id
   companyId        String
-  company          Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   email            String
-  role             InvitableRole // INVITABLE_ROLES enforced by service + enum [V]
+  role             InvitableRole
   status           InviteStatus  @default(PENDING)
-  companyName      String // denormalized for emails [V: invites doc carries companyName]
+  companyName      String
   invitedByUserId  String
   invitedByName    String
-  portalAccess     Json? // pre-assigned portal subset [V: invites doc fields]
+  portalAccess     Json?
   portalSubRoles   Json?
   expiresAt        DateTime
   acceptedByUserId String?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
+  company          Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, status])
   @@index([email, status])
 }
-
-// ---------------------------------------------------------------------------
-// Audit (doc 02 §8 — needed by T2.4's audit interceptor; no FKs by design:
-// audit rows must survive referential changes)
-// ---------------------------------------------------------------------------
 
 model AuditLog {
   id           String   @id @default(cuid())
@@ -391,96 +310,56 @@ model AuditLog {
   @@index([actorUserId, createdAt])
 }
 
-// ---------------------------------------------------------------------------
-// HR: Employees, Attendance, Leave Requests (doc 02 §2, §5)
-// ---------------------------------------------------------------------------
-
-enum EmploymentStatus {
-  ACTIVE
-  ONBOARDING
-  SUSPENDED
-  TERMINATED
-}
-
-enum WorkMode {
-  OFFICE
-  REMOTE
-  HYBRID
-}
-
-enum LeaveType {
-  ANNUAL
-  SICK
-  EMERGENCY
-  UNPAID
-}
-
-enum LeaveStatus {
-  PENDING
-  APPROVED
-  REJECTED
-  CANCELLED
-}
-
-enum PaymentMethod {
-  CASH
-  CARD
-  BANK_TRANSFER
-  OTHER
-}
-
 model Employee {
-  id              String           @id @default(cuid())
-  userId          String           @unique
-  companyId       String
-  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branchId        String?
-  branch          Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  departmentId    String?
-  department      Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
-  employeeNumber  String           @unique
-  jobTitle        String
-  jobTitleAr      String           @default("")
-  firstName       String?
-  lastName        String?
-  avatarUrl       String?
-  managerId       String?
-  manager         Employee?        @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: SetNull)
-  directReports   Employee[]       @relation("EmployeeManager")
-  country         String?
-  workMode        WorkMode?
-  employmentStatus EmploymentStatus @default(ACTIVE)
-  joiningDate     DateTime
-  salary          Int? // minor units
-  currency        String           @default("SAR")
-  phone           String?
-  phoneAr         String?
-  address         String?
-  addressAr       String?
-  emergencyContactName   String?
-  emergencyContactPhone  String?
-  workLocationId  String?
-  requireGps      Boolean          @default(false)
-  mandatoryGps    Boolean          @default(false)
-  geofenceEnabled Boolean          @default(false)
-  // People attendance configuration (migrated from Firestore employee doc).
-  attendanceCheckMode AttendanceCheckMode @default(FLEXIBLE)
-  allowRemoteTimer    Boolean          @default(false)
-  workType            String?          // remote / field / hire marker (free-form)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  deletedAt       DateTime?
+  id                    String                 @id @default(cuid())
+  userId                String                 @unique
+  companyId             String
+  branchId              String?
+  departmentId          String?
+  employeeNumber        String                 @unique
+  jobTitle              String
+  jobTitleAr            String                 @default("")
+  firstName             String?
+  lastName              String?
+  avatarUrl             String?
+  managerId             String?
+  country               String?
+  workMode              WorkMode?
+  employmentStatus      EmploymentStatus       @default(ACTIVE)
+  joiningDate           DateTime
+  salary                Int?
+  currency              String                 @default("SAR")
+  phone                 String?
+  phoneAr               String?
+  address               String?
+  addressAr             String?
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  workLocationId        String?
+  requireGps            Boolean                @default(false)
+  mandatoryGps          Boolean                @default(false)
+  geofenceEnabled       Boolean                @default(false)
+  attendanceCheckMode   AttendanceCheckMode    @default(FLEXIBLE)
+  allowRemoteTimer      Boolean                @default(false)
+  workType              String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  deletedAt             DateTime?
+  attendance            Attendance[]
+  dailyReports          DailyReport[]
+  deductionCases        DeductionCase[]
+  branch                Branch?                @relation(fields: [branchId], references: [id])
+  company               Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  department            Department?            @relation(fields: [departmentId], references: [id])
+  manager               Employee?              @relation("EmployeeManager", fields: [managerId], references: [id])
+  directReports         Employee[]             @relation("EmployeeManager")
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveBalances         EmployeeLeaveBalance[]
+  workLocations         EmployeeWorkLocation[]
+  leaveRequests         LeaveRequest[]
+  scheduleAssignments   ScheduleAssignment[]
 
-   user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-   attendance      Attendance[]
-   leaveRequests   LeaveRequest[]
-   leaveBalances   EmployeeLeaveBalance[]
-   workLocations   EmployeeWorkLocation[]
-   scheduleAssignments ScheduleAssignment[]
-   deductionCases  DeductionCase[]
-   dailyReports    DailyReport[]
-
-   @@index([companyId])
+  @@index([companyId])
   @@index([companyId, employmentStatus])
   @@index([branchId])
   @@index([departmentId])
@@ -489,78 +368,71 @@ model Employee {
 }
 
 model Attendance {
-  id              String   @id @default(cuid())
-  employeeId      String
-  employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  companyId       String
-  date            DateTime
-  checkIn         DateTime?
-  checkOut        DateTime?
-  status          String   @default("present") // present, absent, late, half_day
-  totalHours      Float?
-  lateMinutes     Int      @default(0)
-  deductionMinutes Int     @default(0)
-  location        String?
-  notes           String?
-  hasDailyReport  Boolean  @default(false)
-  // Runtime shift state (daily, not employee config): "on-break" while paused.
-  shiftStatus       String?
-  // Effective IANA zone the row's `date` was derived in (schedule → company → UTC).
-  attendanceTimezone String?
-  // Author uid stamped on new check-ins (security boundary for "my attendance").
-  userId            String?
-  // Geo / location validation trail (server-validated, never trusted from client).
-  checkInLat            Float?
-  checkInLng            Float?
-  checkInLocationId     String?
-  checkInLocationName   String?
-  checkInDistanceMeters Int?
-  checkOutLat           Float?
-  checkOutLng           Float?
-  checkOutLocationId    String?
-  checkOutLocationName  String?
+  id                     String    @id @default(cuid())
+  employeeId             String
+  companyId              String
+  date                   DateTime
+  checkIn                DateTime?
+  checkOut               DateTime?
+  status                 String    @default("present")
+  totalHours             Float?
+  lateMinutes            Int       @default(0)
+  deductionMinutes       Int       @default(0)
+  location               String?
+  notes                  String?
+  hasDailyReport         Boolean   @default(false)
+  shiftStatus            String?
+  attendanceTimezone     String?
+  userId                 String?
+  checkInLat             Float?
+  checkInLng             Float?
+  checkInLocationId      String?
+  checkInLocationName    String?
+  checkInDistanceMeters  Int?
+  checkOutLat            Float?
+  checkOutLng            Float?
+  checkOutLocationId     String?
+  checkOutLocationName   String?
   checkOutDistanceMeters Int?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  employee               Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@index([employeeId, date])
   @@index([companyId, date])
   @@index([date])
 }
 
-// Geofence pin for attendance check-in validation (People domain).
 model WorkLocation {
-  id              String   @id @default(cuid())
+  id              String                 @id @default(cuid())
   companyId       String
-  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name            String
   address         String?
   lat             Float
   lng             Float
-  radiusMeters    Int      @default(150)
-  isActive        Boolean  @default(true)
-  geofenceEnabled Boolean  @default(true)
-  requireGps      Boolean  @default(false)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  radiusMeters    Int                    @default(150)
+  isActive        Boolean                @default(true)
+  geofenceEnabled Boolean                @default(true)
+  requireGps      Boolean                @default(false)
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
   deletedAt       DateTime?
-
   employees       EmployeeWorkLocation[]
+  company         Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, isActive])
   @@index([deletedAt])
 }
 
-// Many-to-many: employees may check in from assigned work locations.
 model EmployeeWorkLocation {
   id             String       @id @default(cuid())
   companyId      String
-  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   employeeId     String
-  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   workLocationId String
-  workLocation   WorkLocation @relation(fields: [workLocationId], references: [id], onDelete: Cascade)
   createdAt      DateTime     @default(now())
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  workLocation   WorkLocation @relation(fields: [workLocationId], references: [id], onDelete: Cascade)
 
   @@unique([employeeId, workLocationId])
   @@index([companyId, employeeId])
@@ -568,377 +440,296 @@ model EmployeeWorkLocation {
 }
 
 model LeaveRequest {
-  id              String   @id @default(cuid())
-  employeeId      String
-  employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  companyId       String
-  type            LeaveType
-  startDate       DateTime
-  endDate         DateTime
-  reason          String
-  status          LeaveStatus @default(PENDING)
-  approvedById    String?
-  approvedBy      User?    @relation("LeaveApprover", fields: [approvedById], references: [id], onDelete: SetNull)
-  approvedAt      DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id           String      @id @default(cuid())
+  employeeId   String
+  companyId    String
+  type         LeaveType
+  startDate    DateTime
+  endDate      DateTime
+  reason       String
+  status       LeaveStatus @default(PENDING)
+  approvedById String?
+  approvedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  approvedBy   User?       @relation("LeaveApprover", fields: [approvedById], references: [id])
+  employee     Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@index([employeeId, status])
   @@index([companyId, status])
   @@index([approvedById])
 }
 
-// WP-HR-02: Per-employee, per-leave-type, per-year leave balance.
-// `remaining` is DERIVED (allocated - used - pending) and never stored independently.
 model EmployeeLeaveBalance {
-  id          String    @id @default(cuid())
-  employeeId  String
-  employee    Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  companyId   String
-  leaveType   LeaveType
-  year        Int
-  allocated   Int       @default(0) // minor units (days * 100)
-  used        Int       @default(0)
-  pending     Int       @default(0)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id         String    @id @default(cuid())
+  employeeId String
+  companyId  String
+  leaveType  LeaveType
+  year       Int
+  allocated  Int       @default(0)
+  used       Int       @default(0)
+  pending    Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
 
   @@unique([employeeId, leaveType, year])
   @@index([companyId, year])
   @@index([employeeId, year])
 }
 
-// WP-HR-03: Configurable attendance late policy (company-wide or branch-scoped).
-// Replaces the hardcoded 9 AM start. `standardStartTime` is "HH:MM" 24h local to `timezone`.
 model AttendanceLatePolicy {
   id                 String    @id @default(cuid())
   companyId          String
-  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branchId           String? // null = company-wide default
-  branch             Branch?   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branchId           String?
   enabled            Boolean   @default(true)
-  standardStartTime  String    @default("09:00") // "HH:MM" 24h
+  standardStartTime  String    @default("09:00")
   gracePeriodMinutes Int       @default(0)
   timezone           String    @default("Asia/Riyadh")
   effectiveFrom      DateTime  @default(now())
   effectiveTo        DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
+  branch             Branch?   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  company            Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
-   @@index([companyId, branchId])
-   @@index([companyId, effectiveFrom])
- }
-
- // ============================================================================
- // HR Core: Work Schedules, Lateness Policies, Deduction Cases, Daily Reports
- // ============================================================================
-
- enum ScheduleMode {
-   OFFICE
-   ONLINE
-   CUSTOM
- }
-
- enum ThresholdMode {
-   CUMULATIVE
-   STEPPED
-   RESET_AFTER_ACTION
- }
-
- enum ThresholdActionKind {
-   WARNING
-   REVIEW
-   PROPOSE_DEDUCTION
- }
-
- enum DayWageBasis {
-   CALENDAR_30
-   WORKING_DAYS
-   SALARY_FRACTION
- }
-
- enum DeductionCaseStatus {
-   PENDING_REVIEW
-   PROPOSED
-   APPROVED
-   REJECTED
-   POSTED
-   REVERSED
- }
-
- enum DailyReportStatus {
-   SUBMITTED
-   SKIPPED
-   REVIEWED
- }
-
-  model ScheduleTemplate {
-    id              String   @id @default(cuid())
-    companyId       String
-    company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-    name            String
-    description     String?
-    mode            ScheduleMode
-    // Schedule values (frozen at assignment time)
-    startTime       String   @default("13:00")
-    endTime         String   @default("20:00")
-    workingDays     Int[]    @default([0,1,2,3,4])
-    breakMinutes    Int      @default(0)
-    breakCountsAsWork Boolean @default(true)
-    graceMinutes    Int      @default(0)
-    requiredDailyMinutes Int?
-    flexibleStartWindow String[]
-    timezone        String   @default("Asia/Riyadh")
-    overtimeEnabled Boolean  @default(false)
-    overtimeAfterWorkMinutes Int @default(0)
-    effectiveFrom   DateTime?
-    effectiveTo     DateTime?
-    isActive        Boolean  @default(true)
-    version         Int      @default(1)
-    createdBy       String
-    updatedBy       String?
-    createdAt       DateTime @default(now())
-    updatedAt       DateTime @updatedAt
-    changeLog       Json?
-
-    assignments     ScheduleAssignment[]
-
-    @@index([companyId, isActive])
-  }
-
-  model ScheduleAssignment {
-    id              String   @id @default(cuid())
-    companyId       String
-    company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-    scope           String   // "employee" | "group"
-    employeeId      String?
-    employee        Employee? @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-    department      String?
-    templateId      String
-    template        ScheduleTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
-    templateVersion Int
-    templateMode    ScheduleMode?
-    snapshot        Json
-    overrides       Json?
-    effectiveFrom   DateTime
-    effectiveTo     DateTime?
-    reason          String?
-    status          String   @default("active") // active | deactivated
-    createdBy       String
-    updatedBy       String?
-    createdAt       DateTime @default(now())
-    updatedAt       DateTime @updatedAt
-    audit           Json?
-
-    @@unique([employeeId, templateId, effectiveFrom])
-    @@index([companyId, employeeId])
-    @@index([companyId, status])
-  }
-
-  model LatenessPolicy {
-    id              String   @id @default(cuid())
-    companyId       String
-    company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-    name            String
-    description     String?
-    appliesToWorkModes ScheduleMode[]
-    appliesToDepartments String[]
-   period          String   @default("calendar_month")
-   thresholds      Json
-   thresholdMode   ThresholdMode @default(CUMULATIVE)
-   workingDaysPerMonth Int    @default(26)
-   hoursPerDeductionDay Int?
-   maxMonthlyDeductionAmount Int @default(0)
-   maxMonthlyDeductionGrossFraction Float @default(0)
-   legalBasis      String?
-   isActive        Boolean  @default(true)
-   version         Int      @default(1)
-   effectiveFrom   DateTime @default(now())
-   createdBy       String
-   updatedBy       String?
-   createdAt       DateTime @default(now())
-   updatedAt       DateTime @updatedAt
-
-   cases           DeductionCase[]
-
-   @@index([companyId, isActive])
- }
-
- model DeductionCase {
-   id              String   @id @default(cuid())
-   companyId       String
-   company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-   employeeId      String
-   employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-   subjectUserId   String
-   periodKey       String   // "YYYY-MM"
-   accumulatedMinutes Int
-   contributingAttendanceIds String[]
-   thresholdId     String
-   policyId        String
-   policy          LatenessPolicy @relation(fields: [policyId], references: [id], onDelete: Restrict)
-   policySnapshot  Json
-   kind            ThresholdActionKind
-   status          DeductionCaseStatus @default(PENDING_REVIEW)
-   deductionDays   Int?
-   dailyRate       Int?
-   amount          Int?
-   currency        String?
-   proposedBy      String
-   decidedBy       String?
-   decidedAt       DateTime?
-   decisionNote    String?
-   recalculatedAt  DateTime?
-   journalId       String?
-   reversedBy      String?
-   reversedAt      DateTime?
-   reversalNote    String?
-   createdAt       DateTime @default(now())
-   updatedAt       DateTime @updatedAt
-
-   @@unique([employeeId, periodKey, thresholdId])
-   @@index([companyId, periodKey])
-   @@index([companyId, status])
- }
-
- model DailyReport {
-   id              String   @id @default(cuid())
-   companyId       String
-   company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-   employeeId      String
-   employee        Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-   employeeName    String
-   userPhotoUrl    String?
-   date            DateTime
-   attendanceId    String
-   checkInTime     String?
-   checkOutTime    String?
-   totalHours      Float?
-   tasksCompleted  Json
-   tasksInProgress Json
-   summary         String
-   blockers        String?
-   planTomorrow    String?
-   productivityRating Int?
-   status          DailyReportStatus @default(SUBMITTED)
-   isSkipped       Boolean @default(false)
-   skipReason      String?
-   managerComment  String?
-   managerRating   Int?
-   reviewedBy      String?
-   reviewedByName  String?
-   reviewedAt      DateTime?
-   createdAt       DateTime @default(now())
-   updatedAt       DateTime @updatedAt
-
-   @@index([companyId, date])
-   @@index([companyId, employeeId, date])
-   @@index([attendanceId])
- }
-
-// ---------------------------------------------------------------------------
- // CRM: Customers, Leads, Deals (doc 02 §2)
- // ---------------------------------------------------------------------------
-
-enum CustomerType {
-  INDIVIDUAL
-  COMPANY
-  ESTABLISHMENT
-  GOVERNMENT
+  @@index([companyId, branchId])
+  @@index([companyId, effectiveFrom])
 }
 
-enum LeadStatus {
-  NEW
-  CONTACTED
-  QUALIFIED
-  PROPOSAL
-  NEGOTIATION
-  CLOSED_WON
-  CLOSED_LOST
+model ScheduleTemplate {
+  id                       String               @id @default(cuid())
+  companyId                String
+  name                     String
+  description              String?
+  mode                     ScheduleMode
+  startTime                String               @default("13:00")
+  endTime                  String               @default("20:00")
+  workingDays              Int[]                @default([0, 1, 2, 3, 4])
+  breakMinutes             Int                  @default(0)
+  breakCountsAsWork        Boolean              @default(true)
+  graceMinutes             Int                  @default(0)
+  requiredDailyMinutes     Int?
+  flexibleStartWindow      String[]
+  timezone                 String               @default("Asia/Riyadh")
+  overtimeEnabled          Boolean              @default(false)
+  overtimeAfterWorkMinutes Int                  @default(0)
+  effectiveFrom            DateTime?
+  effectiveTo              DateTime?
+  isActive                 Boolean              @default(true)
+  version                  Int                  @default(1)
+  createdBy                String
+  updatedBy                String?
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+  changeLog                Json?
+  assignments              ScheduleAssignment[]
+  company                  Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, isActive])
 }
 
-enum DealStage {
-  PROSPECTING
-  QUALIFICATION
-  NEEDS_ANALYSIS
-  VALUE_PROPOSAL
-  NEGOTIATION
-  CLOSED_WON
-  CLOSED_LOST
+model ScheduleAssignment {
+  id              String           @id @default(cuid())
+  companyId       String
+  scope           String
+  employeeId      String?
+  department      String?
+  templateId      String
+  templateVersion Int
+  templateMode    ScheduleMode?
+  snapshot        Json
+  overrides       Json?
+  effectiveFrom   DateTime
+  effectiveTo     DateTime?
+  reason          String?
+  status          String           @default("active")
+  createdBy       String
+  updatedBy       String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  audit           Json?
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee        Employee?        @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  template        ScheduleTemplate @relation(fields: [templateId], references: [id])
+
+  @@unique([employeeId, templateId, effectiveFrom])
+  @@index([companyId, employeeId])
+  @@index([companyId, status])
+}
+
+model LatenessPolicy {
+  id                               String          @id @default(cuid())
+  companyId                        String
+  name                             String
+  description                      String?
+  appliesToWorkModes               ScheduleMode[]
+  appliesToDepartments             String[]
+  period                           String          @default("calendar_month")
+  thresholds                       Json
+  thresholdMode                    ThresholdMode   @default(CUMULATIVE)
+  workingDaysPerMonth              Int             @default(26)
+  hoursPerDeductionDay             Int?
+  maxMonthlyDeductionAmount        Int             @default(0)
+  maxMonthlyDeductionGrossFraction Float           @default(0)
+  legalBasis                       String?
+  isActive                         Boolean         @default(true)
+  version                          Int             @default(1)
+  effectiveFrom                    DateTime        @default(now())
+  createdBy                        String
+  updatedBy                        String?
+  createdAt                        DateTime        @default(now())
+  updatedAt                        DateTime        @updatedAt
+  cases                            DeductionCase[]
+  company                          Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, isActive])
+}
+
+model DeductionCase {
+  id                        String              @id @default(cuid())
+  companyId                 String
+  employeeId                String
+  subjectUserId             String
+  periodKey                 String
+  accumulatedMinutes        Int
+  contributingAttendanceIds String[]
+  thresholdId               String
+  policyId                  String
+  policySnapshot            Json
+  kind                      ThresholdActionKind
+  status                    DeductionCaseStatus @default(PENDING_REVIEW)
+  deductionDays             Int?
+  dailyRate                 Int?
+  amount                    Int?
+  currency                  String?
+  proposedBy                String
+  decidedBy                 String?
+  decidedAt                 DateTime?
+  decisionNote              String?
+  recalculatedAt            DateTime?
+  journalId                 String?
+  reversedBy                String?
+  reversedAt                DateTime?
+  reversalNote              String?
+  createdAt                 DateTime            @default(now())
+  updatedAt                 DateTime            @updatedAt
+  company                   Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee                  Employee            @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  policy                    LatenessPolicy      @relation(fields: [policyId], references: [id])
+
+  @@unique([employeeId, periodKey, thresholdId])
+  @@index([companyId, periodKey])
+  @@index([companyId, status])
+}
+
+model DailyReport {
+  id                 String            @id @default(cuid())
+  companyId          String
+  employeeId         String
+  employeeName       String
+  userPhotoUrl       String?
+  date               DateTime
+  attendanceId       String
+  checkInTime        String?
+  checkOutTime       String?
+  totalHours         Float?
+  tasksCompleted     Json
+  tasksInProgress    Json
+  summary            String
+  blockers           String?
+  planTomorrow       String?
+  productivityRating Int?
+  status             DailyReportStatus @default(SUBMITTED)
+  isSkipped          Boolean           @default(false)
+  skipReason         String?
+  managerComment     String?
+  managerRating      Int?
+  reviewedBy         String?
+  reviewedByName     String?
+  reviewedAt         DateTime?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee           Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, date])
+  @@index([companyId, employeeId, date])
+  @@index([attendanceId])
 }
 
 model Customer {
-  id                String          @id @default(cuid())
-  companyId         String
-  company           Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  type              CustomerType    @default(INDIVIDUAL)
-  firstName         String?
-  lastName          String?
-  fatherName        String?
-  accountName       String?
-  legalName         String?
-  email             String?
-  phone             String?
-  secondaryPhone    String?
-  whatsappPhone     String?
-  landlinePhone     String?
-  website           String?
-  commercialRegister String?
-  unifiedNumber     String?
-  taxNumber         String?
-  crExpiryDate      DateTime?
+  id                       String            @id @default(cuid())
+  companyId                String
+  type                     CustomerType      @default(INDIVIDUAL)
+  firstName                String?
+  lastName                 String?
+  accountName              String?
+  legalName                String?
+  email                    String?
+  phone                    String?
+  whatsappPhone            String?
+  website                  String?
+  commercialRegister       String?
+  taxNumber                String?
+  city                     String?
+  country                  String?
+  status                   String            @default("active")
+  assignedToId             String?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+  deletedAt                DateTime?
+  addresses                Json?
+  administration           String?
+  associatedContacts       Json?
+  audienceSize             String?
+  billingAddress           String?
+  branchesCount            Int?
+  classification           String?
+  collaborationAreas       String?
   commercialRegisterExpiry DateTime?
-  mainActivity      String?
-  companySize       String?
-  city              String?
-  region            String?
-  country           String?
-  branchesCount     Int?
-  govSector         String?
-  administration    String?
-  department        String?
-  tenderNumber      String?
-  contractNumber    String?
-  licenseNumber     String?
-  nonProfitType     String?
+  companySize              String?
+  contentNiche             String?
+  contractNumber           String?
+  crExpiryDate             DateTime?
+  crmSalesInfo             Json?
+  department               String?
+  establishmentType        String?
+  fatherName               String?
+  financialInfo            Json?
   financialInstitutionType String?
-  mediaPlatformType String?
-  audienceSize      String?
-  contentNiche      String?
-  collaborationAreas String?
-  managerName       String?
-  nationalId        String?
-  nationality       String?
-  jobTitle          String?
-  establishmentType String?
-  status            String          @default("active")
-  classification    String?
-  satisfaction      String?
-  satisfactionNotes String?
-  source            String?
-  notes             String?
-  interests         Json?           // string[]
-  billingAddress    String?
-  assignedToId      String?
-  assignedTo        User?           @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
-  leadId            String?
-  relationships     Json?           // ContactRelationship[]
-  relationshipStatuses Json?        // Record<string, string>
-  associatedContacts Json?         // AssociatedContactPerson[]
-  socialAccounts    Json?           // ContactSocialAccount[]
-  addresses         Json?           // ContactAddress[]
-  financialInfo     Json?           // ContactFinancialInfo
-  crmSalesInfo      Json?           // ContactCrmSalesInfo
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  deletedAt         DateTime?
-  leads             Lead[]
-  deals             Deal[]
-  invoices          Invoice[]
-  contracts         CrmContract[]
-  quotations        CrmQuotation[]
-  clientReports     CrmClientReport[]
-  departmentTasks   DepartmentTask[]
+  govSector                String?
+  interests                Json?
+  jobTitle                 String?
+  landlinePhone            String?
+  leadId                   String?
+  licenseNumber            String?
+  mainActivity             String?
+  managerName              String?
+  mediaPlatformType        String?
+  nationalId               String?
+  nationality              String?
+  nonProfitType            String?
+  notes                    String?
+  region                   String?
+  relationshipStatuses     Json?
+  relationships            Json?
+  satisfaction             String?
+  satisfactionNotes        String?
+  secondaryPhone           String?
+  socialAccounts           Json?
+  source                   String?
+  tenderNumber             String?
+  unifiedNumber            String?
+  clientReports            CrmClientReport[]
+  contracts                CrmContract[]
+  quotations               CrmQuotation[]
+  assignedTo               User?             @relation(fields: [assignedToId], references: [id])
+  company                  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  deals                    Deal[]
+  departmentTasks          DepartmentTask[]
+  invoices                 Invoice[]
+  leads                    Lead[]
 
   @@index([companyId])
   @@index([email])
@@ -946,87 +737,93 @@ model Customer {
 }
 
 model Lead {
-  id           String   @id @default(cuid())
-  companyId    String
-  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  name         String
-  companyName  String?
-  email        String?
-  phone        String?
-  status       LeadStatus @default(NEW)
-  source       String?
-  sourceOther  String?
+  id              String     @id @default(cuid())
+  companyId       String
+  name            String
+  companyName     String?
+  email           String?
+  phone           String?
+  status          LeadStatus @default(NEW)
+  source          String?
+  sourceId        String?
+  priority        String     @default("medium")
+  assignedToId    String?
+  contactId       String?
+  notes           String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
   serviceCategory String?
-  priority     String   @default("medium")
-  assignedToId String?
-  assignedTo   User?    @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
-  contactId    String?
-  contact      Customer? @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  deals        Deal[]
-  notes        String?
-  tags         Json?    // string[]
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-  deletedAt    DateTime?
+  sourceOther     String?
+  tags            Json?
+  deals           Deal[]
+  activities      LeadActivity[]
+  assignments     LeadAssignment[]
+  score           LeadScore?
+  sourceRel       LeadSource?  @relation(fields: [sourceId], references: [id])
+  assignedTo      User?        @relation(fields: [assignedToId], references: [id])
+  contact         Customer?    @relation(fields: [contactId], references: [id])
+  company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId])
   @@index([status])
   @@index([deletedAt])
+  @@index([sourceId])
 }
 
 model Deal {
-  id             String   @id @default(cuid())
-  companyId      String
-  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  title          String
-  amount         Int // minor units
-  currency       String @default("SAR")
-  stage          DealStage @default(PROSPECTING)
-  probability    Int    @default(0)
+  id                String            @id @default(cuid())
+  companyId         String
+  title             String
+  amount            Int
+  currency          String            @default("SAR")
+  stage             DealStage         @default(PROSPECTING)
+  probability       Int               @default(0)
   expectedCloseDate DateTime?
-  contactId      String?
-  contact        Customer? @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  leadId         String?
-  lead           Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
-  assignedToId   String?
-  assignedTo     User?    @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  deletedAt      DateTime?
-  contracts      CrmContract[]
-  quotations     CrmQuotation[]
-  clientReports  CrmClientReport[]
-  departmentTasks DepartmentTask[]
+  contactId         String?
+  leadId            String?
+  assignedToId      String?
+  pipelineId        String?
+  pipeline          Pipeline?         @relation(fields: [pipelineId], references: [id])
+  pipelineStageId   String?
+  pipelineStage     PipelineStage?    @relation(fields: [pipelineStageId], references: [id])
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  deletedAt         DateTime?
+  clientReports     CrmClientReport[]
+  contracts         CrmContract[]
+  quotations        CrmQuotation[]
+  history           DealHistory[]
+  team              DealTeam[]
+  assignedTo        User?             @relation(fields: [assignedToId], references: [id])
+  company           Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact           Customer?         @relation(fields: [contactId], references: [id])
+  lead              Lead?             @relation(fields: [leadId], references: [id])
+  departmentTasks   DepartmentTask[]
 
   @@index([companyId])
   @@index([stage])
   @@index([deletedAt])
-}
-
-enum CrmActivityType {
-  CALL
-  EMAIL
-  MEETING
-  NOTE
-  OTHER
+  @@index([pipelineId])
+  @@index([pipelineStageId])
 }
 
 model CrmActivity {
   id              String          @id @default(cuid())
   companyId       String
-  company         Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   userId          String
-  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   type            CrmActivityType @default(NOTE)
   subject         String
   description     String?
-  entityType      String          // "lead" | "contact" | "deal" | "customer"
+  entityType      String
   entityId        String
   occurredAt      DateTime        @default(now())
   durationMinutes Int?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
   deletedAt       DateTime?
+  company         Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([companyId, entityType, entityId])
   @@index([companyId, occurredAt])
@@ -1034,58 +831,46 @@ model CrmActivity {
   @@index([deletedAt])
 }
 
-enum CrmNotificationType {
-  ASSIGNMENT
-  DEAL_STAGE
-  LEAD_ASSIGNED
-  REMINDER
-  GENERAL
-}
-
 model CrmNotification {
   id         String              @id @default(cuid())
   companyId  String
-  company    Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
   userId     String
-  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   type       CrmNotificationType @default(GENERAL)
   title      String
   body       String
-  entityType String?             // "lead" | "contact" | "deal" | "crm_task"
+  entityType String?
   entityId   String?
   read       Boolean             @default(false)
   createdAt  DateTime            @default(now())
   updatedAt  DateTime            @updatedAt
+  company    Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([companyId, userId, read])
   @@index([userId, createdAt])
 }
 
-// ---------------------------------------------------------------------------
-// CRM: Contracts, Quotations, Tasks, Notes, Attachments, Reports, Classifications
-// ---------------------------------------------------------------------------
-
 model CrmContract {
-  id               String    @id @default(cuid())
+  id               String           @id @default(cuid())
   companyId        String
-  company          Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title            String
-  status           String    @default("draft") // "draft" | "final"
-  form             Json      // ContractFormDraft (parties, dynamic fields, clauses, services, etc.)
+  status           String           @default("draft")
+  form             Json
   contactId        String?
-  contact          Customer? @relation(fields: [contactId], references: [id], onDelete: SetNull)
   dealId           String?
-  deal             Deal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
   createdBy        String?
-  approvalStatus   String    @default("pending") // "pending" | "approved"
+  approvalStatus   String           @default("pending")
   approvedAt       DateTime?
   approvedBy       String?
-  convertedToTasks Boolean   @default(false)
-  createdTaskIds   Json?     // string[]
-  tasks            DepartmentTask[]
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  convertedToTasks Boolean          @default(false)
+  createdTaskIds   Json?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
   deletedAt        DateTime?
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact          Customer?        @relation(fields: [contactId], references: [id])
+  deal             Deal?            @relation(fields: [dealId], references: [id])
+  tasks            DepartmentTask[]
 
   @@index([companyId])
   @@index([contactId])
@@ -1097,23 +882,23 @@ model CrmContract {
 model CrmQuotation {
   id             String    @id @default(cuid())
   companyId      String
-  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title          String
-  status         String    @default("draft") // "draft" | "sent"
-  form           Json      // QuotationFormDraft (quoteNumber, lines, vatRate, notes, etc.)
+  status         String    @default("draft")
+  form           Json
   total          Float     @default(0)
   currency       String    @default("SAR")
   contactId      String?
-  contact        Customer? @relation(fields: [contactId], references: [id], onDelete: SetNull)
   dealId         String?
-  deal           Deal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
   createdBy      String?
-  approvalStatus String    @default("pending") // "pending" | "approved"
+  approvalStatus String    @default("pending")
   approvedAt     DateTime?
   approvedBy     String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact        Customer? @relation(fields: [contactId], references: [id])
+  deal           Deal?     @relation(fields: [dealId], references: [id])
 
   @@index([companyId])
   @@index([contactId])
@@ -1125,21 +910,21 @@ model CrmQuotation {
 model CrmTask {
   id          String    @id @default(cuid())
   companyId   String
-  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title       String
   description String?
-  taskType    String    @default("follow_up") // "call" | "meeting" | "email" | "follow_up" | "proposal"
-  status      String    @default("pending")   // "pending" | "in_progress" | "completed" | "cancelled"
-  priority    String    @default("medium")    // "low" | "medium" | "high"
+  taskType    String    @default("follow_up")
+  status      String    @default("pending")
+  priority    String    @default("medium")
   dueDate     DateTime?
-  entityType  String    @default("lead")      // "lead" | "contact" | "deal"
+  entityType  String    @default("lead")
   entityId    String
   assigneeId  String?
   ownerId     String?
-  tags        Json?                           // string[]
+  tags        Json?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   deletedAt   DateTime?
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, status])
   @@index([companyId, entityType, entityId])
@@ -1151,14 +936,14 @@ model CrmTask {
 model CrmNote {
   id         String    @id @default(cuid())
   companyId  String
-  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   content    String
-  entityType String    // "lead" | "contact" | "deal" | "customer"
+  entityType String
   entityId   String
   authorId   String
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   deletedAt  DateTime?
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, entityType, entityId])
   @@index([authorId])
@@ -1168,8 +953,7 @@ model CrmNote {
 model CrmAttachment {
   id         String    @id @default(cuid())
   companyId  String
-  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  entityType String    // "lead" | "contact" | "deal" | "customer"
+  entityType String
   entityId   String
   fileName   String
   fileUrl    String
@@ -1179,6 +963,7 @@ model CrmAttachment {
   uploadedBy String
   createdAt  DateTime  @default(now())
   deletedAt  DateTime?
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, entityType, entityId])
   @@index([uploadedBy])
@@ -1188,12 +973,9 @@ model CrmAttachment {
 model CrmClientReport {
   id                   String    @id @default(cuid())
   companyId            String
-  company              Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   contactId            String
-  contact              Customer? @relation(fields: [contactId], references: [id], onDelete: Cascade)
   contactName          String
   dealId               String?
-  deal                 Deal?     @relation(fields: [dealId], references: [id], onDelete: SetNull)
   dealTitle            String?
   authorId             String
   authorName           String
@@ -1201,13 +983,13 @@ model CrmClientReport {
   title                String
   description          String?
   internalNotes        String?
-  reportType           String    @default("general") // "general" | "weekly" | "monthly" | "quarterly" | "incident"
+  reportType           String    @default("general")
   content              String
-  keyOutcomes          Json?     // string[]
-  actionItems          Json?     // { id, text, done, dueDate }[]
-  clientMood           String    @default("satisfied") // "satisfied" | "neutral" | "concerned" | "unhappy"
+  keyOutcomes          Json?
+  actionItems          Json?
+  clientMood           String    @default("satisfied")
   satisfactionRating   Int       @default(5)
-  status               String    @default("submitted") // "draft" | "submitted" | "reviewed"
+  status               String    @default("submitted")
   reviewedBy           String?
   reviewedByName       String?
   reviewedAt           DateTime?
@@ -1217,6 +999,9 @@ model CrmClientReport {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
   deletedAt            DateTime?
+  company              Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact              Customer  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  deal                 Deal?     @relation(fields: [dealId], references: [id])
 
   @@index([companyId])
   @@index([contactId])
@@ -1229,7 +1014,6 @@ model CrmClientReport {
 model CrmContactClassification {
   id         String   @id @default(cuid())
   companyId  String
-  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   key        String
   nameAr     String
   nameEn     String
@@ -1240,50 +1024,375 @@ model CrmContactClassification {
   isArchived Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, key])
   @@index([companyId])
   @@index([key])
 }
 
-// ---------------------------------------------------------------------------
-// Finance: Invoices (doc 02 §2)
-// ---------------------------------------------------------------------------
+// ============================================================================
+// CRM Foundation: Lead Sources, Tags, Classifications
+// ============================================================================
 
-enum InvoiceStatus {
-  DRAFT
-  PENDING
-  SENT
-  PAID
-  OVERDUE
-  CANCELLED
+model LeadSource {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  color       String   @default("primary")
+  isActive    Boolean  @default(true)
+  isDefault   Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leads       Lead[]
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+}
+
+model CrmTag {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  color     String   @default("primary")
+  entityType String? // lead, deal, contact, customer
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+  @@index([companyId, entityType])
+}
+
+// ============================================================================
+// Sales Pipeline: Pipelines, Stages, Deal History, Deal Teams
+// ============================================================================
+
+model Pipeline {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  stages      PipelineStage[]
+  deals       Deal[]
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+}
+
+model PipelineStage {
+  id          String    @id @default(cuid())
+  pipelineId  String
+  pipeline    Pipeline  @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  order       Int       @default(0)
+  probability Int       @default(0)
+  color       String    @default("primary")
+  isClosed    Boolean   @default(false)
+  isWon       Boolean   @default(false)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deals       Deal[]
+
+  @@unique([pipelineId, name])
+  @@index([pipelineId, order])
+}
+
+model DealHistory {
+  id            String       @id @default(cuid())
+  companyId     String
+  dealId        String
+  deal          Deal         @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  field         String       // stage, amount, probability, expectedCloseDate, etc.
+  oldValue      String?
+  newValue      String?
+  changedById   String
+  changedBy     User         @relation(fields: [changedById], references: [id], onDelete: Restrict)
+  createdAt     DateTime     @default(now())
+  company       Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, dealId])
+  @@index([dealId, createdAt])
+}
+
+model DealTeam {
+  id         String   @id @default(cuid())
+  dealId     String
+  deal       Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       String   // owner, collaborator, viewer
+  createdAt  DateTime @default(now())
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId  String
+
+  @@unique([dealId, userId])
+  @@index([dealId])
+  @@index([userId])
+}
+
+// ============================================================================
+// Lead Management: Lead Activities, Assignments, Scores
+// ============================================================================
+
+model LeadActivity {
+  id          String   @id @default(cuid())
+  companyId   String
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type        String   // status_change, assignment, note, call, email, meeting, qualification, score_change
+  description String
+  metadata    Json?
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, leadId])
+  @@index([leadId, createdAt])
+}
+
+model LeadAssignment {
+  id          String   @id @default(cuid())
+  companyId   String
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation("LeadAssignee", fields: [userId], references: [id], onDelete: Cascade)
+  assignedById String
+  assignedBy   User     @relation("LeadAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  reason      String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  unassignedAt DateTime?
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, leadId])
+  @@index([leadId, isActive])
+  @@index([userId, isActive])
+}
+
+model LeadScore {
+  id           String   @id @default(cuid())
+  companyId    String
+  leadId       String
+  lead         Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  score        Int      @default(0)
+  factors      Json     // { source: 10, engagement: 20, company_size: 15, ... }
+  calculatedAt DateTime @default(now())
+  calculatedById String?
+  calculatedBy   User?    @relation(fields: [calculatedById], references: [id])
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([leadId])
+  @@index([companyId, score])
+}
+
+// ============================================================================
+// Activities & Follow-ups: Calls, Meetings, Reminders
+// ============================================================================
+
+model Call {
+  id            String    @id @default(cuid())
+  companyId     String
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entityType    String    // lead, deal, contact, customer
+  entityId      String
+  direction     String    // inbound, outbound
+  phoneNumber   String?
+  durationSec   Int?
+  outcome       String?   // connected, voicemail, no_answer, busy, failed
+  recordingUrl  String?
+  notes         String?
+  occurredAt    DateTime  @default(now())
+  createdAt     DateTime  @default(now())
+
+  @@index([companyId, entityType, entityId])
+  @@index([userId, occurredAt])
+}
+
+model Meeting {
+  id              String    @id @default(cuid())
+  companyId       String
+  organizerId     String
+  organizer       User      @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  title           String
+  description     String?
+  startTime       DateTime
+  endTime         DateTime
+  location        String?
+  meetingUrl      String?
+  entityType      String    // lead, deal, contact, customer
+  entityId        String?
+  status          String    @default("scheduled") // scheduled, completed, cancelled, no_show
+  attendees       Json?     // [{ userId, email, name, status }]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([companyId, entityType, entityId])
+  @@index([organizerId, startTime])
+  @@index([startTime])
+}
+
+model Reminder {
+  id              String    @id @default(cuid())
+  companyId       String
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entityType      String    // lead, deal, contact, customer, task
+  entityId        String
+  title           String
+  message         String?
+  remindAt        DateTime
+  isRecurring     Boolean   @default(false)
+  recurrenceRule  String?   // RRULE format
+  isCompleted     Boolean   @default(false)
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([companyId, userId, remindAt])
+  @@index([remindAt])
+  @@index([entityType, entityId])
+}
+
+// ============================================================================
+// Automation & Notifications: Rules, Templates, Triggers
+// ============================================================================
+
+model AutomationRule {
+  id              String    @id @default(cuid())
+  companyId       String
+  name            String
+  description     String?
+  triggerType     String    // lead_created, lead_status_changed, deal_stage_changed, deal_amount_changed, activity_created, task_due, reminder_due
+  triggerConfig   Json      // { field: "stage", from: "prospecting", to: "qualification", ... }
+  conditions      Json?     // Additional conditions
+  actions         Json      // [{ type: "create_task", params: {...} }, { type: "send_notification", params: {...} }, { type: "assign_lead", params: {...} }]
+  isActive        Boolean   @default(true)
+  createdById     String
+  createdBy       User      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, isActive])
+  @@index([triggerType])
+}
+
+model NotificationTemplate {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  type        String    // email, sms, push, in_app
+  subject     String?
+  body        String
+  variables   Json?     // Available template variables
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+  @@index([companyId, type])
+}
+
+// ============================================================================
+// Analytics & Reporting: Reports, Dashboards, Metrics, Snapshots
+// ============================================================================
+
+model CrmReport {
+  id              String    @id @default(cuid())
+  companyId       String
+  name            String
+  description     String?
+  type            String    // pipeline, conversion, activity, revenue, employee_performance, lead_source
+  config          Json      // Report configuration: filters, groupings, metrics, visualizations
+  schedule        Json?     // { frequency: "daily|weekly|monthly", recipients: [], timezone: "..." }
+  lastRunAt       DateTime?
+  nextRunAt       DateTime?
+  isActive        Boolean   @default(true)
+  createdById     String
+  createdBy       User      @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, type])
+  @@index([isActive, nextRunAt])
+}
+
+model Dashboard {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  description String?
+  layout      Json     // Dashboard layout configuration
+  isDefault   Boolean  @default(false)
+  isPublic    Boolean  @default(false)
+  ownerId     String
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, ownerId])
+}
+
+model MetricSnapshot {
+  id          String   @id @default(cuid())
+  companyId   String
+  metricKey   String   // e.g., "leads.created", "deals.won", "pipeline.value", "conversion.rate"
+  period      String   // "daily", "weekly", "monthly", "quarterly", "yearly"
+  periodStart DateTime
+  periodEnd   DateTime
+  value       Float
+  dimensions  Json?    // { source: "website", assignedTo: "user-id", ... }
+  createdAt   DateTime @default(now())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, metricKey, period, periodStart, periodEnd])
+  @@index([companyId, metricKey, period])
+  @@index([periodStart, periodEnd])
 }
 
 model Invoice {
-  id               String   @id @default(cuid())
-  companyId        String
-  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  invoiceNumber    String   @unique
-  status           InvoiceStatus @default(DRAFT)
-  customerId       String?
-  customer         Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  customerName     String?
-  issueDate        DateTime
-  dueDate          DateTime
-  subTotal         Int // minor units
-  totalTax         Int   @default(0)
-  totalDiscount    Int   @default(0)
-  grandTotal       Int
-  amountPaid       Int   @default(0)
-  currency         String @default("SAR")
-  notes            String?
+  id                 String           @id @default(cuid())
+  companyId          String
+  invoiceNumber      String           @unique
+  status             InvoiceStatus    @default(DRAFT)
+  customerId         String?
+  customerName       String?
+  issueDate          DateTime
+  dueDate            DateTime
+  subTotal           Int
+  totalTax           Int              @default(0)
+  totalDiscount      Int              @default(0)
+  grandTotal         Int
+  amountPaid         Int              @default(0)
+  currency           String           @default("SAR")
+  notes              String?
   termsAndConditions String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  deletedAt        DateTime?
-
-  items            InvoiceItem[]
-  payments         InvoicePayment[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  deletedAt          DateTime?
+  company            Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer           Customer?        @relation(fields: [customerId], references: [id])
+  items              InvoiceItem[]
+  invoicePayments    InvoicePayment[]
+  payments           Payment[]        @relation("InvoicePayments")
+  creditNotes        CreditNote[]
 
   @@index([companyId])
   @@index([status])
@@ -1292,44 +1401,669 @@ model Invoice {
 }
 
 model InvoiceItem {
-  id             String   @id @default(cuid())
-  invoiceId      String
-  invoice        Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
-  description    String
-  quantity       Int
-  unitPrice      Int // minor units
-  taxRate        Int    @default(0) // percentage (e.g. 15 = 15%)
-  discount       Int    @default(0) // fixed amount in minor units
-  total          Int
+  id          String    @id @default(cuid())
+  invoiceId   String
+  productId   String?
+  product     Product?  @relation(fields: [productId], references: [id])
+  description String
+  quantity    Int
+  unitPrice   Int
+  taxRate     Int       @default(0)
+  discount    Int       @default(0)
+  total       Int
+  invoice     Invoice   @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
+  @@index([productId])
 }
 
-// WP-FIN-02: Immutable payment ledger per invoice. `amountPaid` on Invoice is
-// derived as SUM(payments.amount); never set directly from client input.
 model InvoicePayment {
   id            String        @id @default(cuid())
   invoiceId     String
-  invoice       Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   companyId     String
-  amount        Int // minor units, must be > 0
+  amount        Int
   paymentMethod PaymentMethod
   reference     String?
   notes         String?
   paidAt        DateTime      @default(now())
-  createdBy     String // user id
+  createdBy     String
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
+  invoice       Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
   @@index([companyId, paidAt])
 }
 
-// ---------------------------------------------------------------------------
-// D8 sync state — single row (id "current") recording which manifest checksum
-// the Permission/RolePermission tables were last synced from. A startup
-// assertion (Phase 3) compares it against the code manifest to detect drift.
-// ---------------------------------------------------------------------------
+// ============================================================================
+// Finance Module: Chart of Accounts, Journals, Bills, Payments, Vouchers, etc.
+// ============================================================================
+
+model Account {
+  id                  String      @id @default(cuid())
+  companyId           String
+  code                String
+  name                String
+  type                AccountType
+  subType             String
+  parentId            String?
+  parent              Account?    @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children            Account[]   @relation("AccountHierarchy")
+  description         String?
+  isActive            Boolean     @default(true)
+  isSystemAccount     Boolean     @default(false)
+  currency            String      @default("SAR")
+  currentBalance      Int         @default(0)
+  reconcile           Boolean     @default(false)
+  allowManualEntries  Boolean     @default(true)
+  deprecated          Boolean     @default(false)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  deletedAt           DateTime?
+  company             Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  journalItems        JournalItem[]
+  bankAccounts        BankAccount[]
+  voucherItems        VoucherItem[]
+
+  @@unique([companyId, code])
+  @@index([companyId, type])
+  @@index([companyId, isActive])
+  @@index([parentId])
+  @@index([deletedAt])
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+model Journal {
+  id          String   @id @default(cuid())
+  companyId   String
+  code        String   // e.g., SAL, BNK, MISC
+  name        String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  entries     JournalEntry[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+enum JournalEntryStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+model JournalEntry {
+  id            String              @id @default(cuid())
+  companyId     String
+  journalId     String
+  journal       Journal             @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  date          DateTime
+  reference     String
+  memo          String
+  status        JournalEntryStatus  @default(DRAFT)
+  createdById   String
+  createdBy     User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  totalDebit    Int
+  totalCredit   Int
+  postedAt      DateTime?
+  postedById    String?
+  postedBy      User?               @relation("PostedJournalEntries", fields: [postedById], references: [id])
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  deletedAt     DateTime?
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items         JournalItem[]
+
+  @@index([companyId, date])
+  @@index([companyId, status])
+  @@index([journalId, date])
+  @@index([deletedAt])
+}
+
+model JournalItem {
+  id            String   @id @default(cuid())
+  companyId     String
+  entryId       String
+  entry         JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId     String
+  account       Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  description   String
+  debit         Int        @default(0)
+  credit        Int        @default(0)
+  partnerId     String?    // Customer/Vendor ID
+  createdAt     DateTime   @default(now())
+
+  @@index([companyId, entryId])
+  @@index([accountId, entryId])
+}
+
+// ============================================================================
+// Bills (Purchase Invoices) & Payments
+// ============================================================================
+
+enum BillStatus {
+  DRAFT
+  PENDING
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+model Bill {
+  id                    String      @id @default(cuid())
+  companyId             String
+  billNumber            String
+  status                BillStatus  @default(DRAFT)
+  vendorId              String?
+  vendorName            String?
+  issueDate             DateTime
+  dueDate               DateTime
+  subTotal              Int
+  totalTax              Int         @default(0)
+  totalDiscount         Int         @default(0)
+  grandTotal            Int
+  amountPaid            Int         @default(0)
+  currency              String      @default("SAR")
+  notes                 String?
+  termsAndConditions    String?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+  deletedAt             DateTime?
+  company               Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items                 BillItem[]
+  payments              Payment[]
+
+  @@unique([companyId, billNumber])
+  @@index([companyId, status])
+  @@index([vendorId])
+  @@index([deletedAt])
+}
+
+model BillItem {
+  id          String    @id @default(cuid())
+  billId      String
+  productId   String?
+  product     Product?  @relation(fields: [productId], references: [id])
+  bill        Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Int
+  unitPrice   Int
+  taxRate     Int       @default(0)
+  discount    Int       @default(0)
+  total       Int
+  costCenterId String?
+  createdAt   DateTime  @default(now())
+
+  @@index([billId])
+  @@index([productId])
+}
+
+// ============================================================================
+// Payments (Receipts & Payments) & Vouchers
+// ============================================================================
+
+enum PaymentType {
+  RECEIPT   // Customer payment
+  PAYMENT   // Vendor payment
+  TRANSFER  // Internal transfer
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  CARD
+  ONLINE
+  OTHER
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  companyId         String
+  paymentNumber     String
+  type              PaymentType
+  method            PaymentMethod
+  status            String        @default("completed") // completed, cancelled, refunded
+  amount            Int
+  currency          String        @default("SAR")
+  reference         String?
+  notes             String?
+  paidAt            DateTime      @default(now())
+  createdById       String
+  createdBy         User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deletedAt         DateTime?
+  company           Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoice           Invoice?      @relation("InvoicePayments", fields: [invoiceId], references: [id])
+  invoiceId         String?
+  bill              Bill?         @relation(fields: [billId], references: [id])
+  billId            String?
+  bankAccount       BankAccount?  @relation(fields: [bankAccountId], references: [id])
+  bankAccountId     String?
+  voucher           Voucher?      @relation(fields: [voucherId], references: [id])
+  voucherId         String?
+
+  @@unique([companyId, paymentNumber])
+  @@index([companyId, type])
+  @@index([invoiceId])
+  @@index([billId])
+  @@index([bankAccountId])
+  @@index([deletedAt])
+}
+
+enum VoucherType {
+  RECEIPT
+  PAYMENT
+  JOURNAL
+  CONTRA
+  SALES
+  PURCHASE
+}
+
+model Voucher {
+  id              String      @id @default(cuid())
+  companyId       String
+  voucherNumber   String
+  type            VoucherType
+  date            DateTime
+  reference       String?
+  memo            String?
+  status          String      @default("posted") // posted, cancelled
+  totalDebit      Int
+  totalCredit     Int
+  createdById     String
+  createdBy       User        @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items           VoucherItem[]
+  payments        Payment[]
+
+  @@unique([companyId, voucherNumber])
+  @@index([companyId, type, date])
+  @@index([deletedAt])
+}
+
+model VoucherItem {
+  id          String    @id @default(cuid())
+  voucherId   String
+  voucher     Voucher   @relation(fields: [voucherId], references: [id], onDelete: Cascade)
+  accountId   String
+  account     Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  description String?
+  debit       Int       @default(0)
+  credit      Int       @default(0)
+  partyId     String?   // Customer/Vendor/Employee ID
+  partyType   String?   // customer, vendor, employee
+  createdAt   DateTime  @default(now())
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId   String
+
+  @@index([voucherId])
+  @@index([accountId])
+}
+
+// ============================================================================
+// Credit Notes
+// ============================================================================
+
+enum CreditNoteStatus {
+  DRAFT
+  ISSUED
+  APPLIED
+  CANCELLED
+}
+
+model CreditNote {
+  id                  String            @id @default(cuid())
+  companyId           String
+  creditNoteNumber    String
+  status              CreditNoteStatus  @default(DRAFT)
+  customerId          String?
+  customerName        String?
+  invoiceId           String?
+  invoice             Invoice?          @relation(fields: [invoiceId], references: [id])
+  issueDate           DateTime
+  reason              String?
+  subTotal            Int
+  totalTax            Int             @default(0)
+  totalDiscount       Int             @default(0)
+  grandTotal          Int
+  amountApplied       Int             @default(0)
+  currency            String          @default("SAR")
+  notes               String?
+  createdById         String?
+  createdBy           User?           @relation(fields: [createdById], references: [id])
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  deletedAt           DateTime?
+  company             Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  items               CreditNoteItem[]
+
+  @@unique([companyId, creditNoteNumber])
+  @@index([companyId, status])
+  @@index([customerId])
+  @@index([invoiceId])
+  @@index([deletedAt])
+}
+
+model CreditNoteItem {
+  id              String      @id @default(cuid())
+  creditNoteId    String
+  creditNote      CreditNote  @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  description     String
+  quantity        Int
+  unitPrice       Int
+  taxRate         Int         @default(0)
+  discount        Int         @default(0)
+  total           Int
+  createdAt       DateTime    @default(now())
+
+  @@index([creditNoteId])
+}
+
+// ============================================================================
+// Products & Tax Rates
+// ============================================================================
+
+enum ProductType {
+  GOODS
+  SERVICE
+  BUNDLE
+}
+
+model Product {
+  id                String        @id @default(cuid())
+  companyId         String
+  name              String
+  sku               String?
+  description       String?
+  type              ProductType   @default(GOODS)
+  unitOfMeasure     String?       // e.g., PCS, KG, MTR, HR
+  salePrice         Int           @default(0)
+  purchasePrice     Int           @default(0)
+  taxRateId         String?
+  taxRate           TaxRate?      @relation(fields: [taxRateId], references: [id])
+  taxInclusive      Boolean       @default(false)
+  isActive          Boolean       @default(true)
+  trackInventory    Boolean       @default(false)
+  currentStock      Int           @default(0)
+  reorderLevel      Int           @default(0)
+  costCenterId      String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deletedAt         DateTime?
+  company           Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  invoiceItems      InvoiceItem[] // relation via custom logic
+  billItems         BillItem[]    // relation via custom logic
+
+  @@unique([companyId, sku])
+  @@index([companyId, isActive])
+  @@index([deletedAt])
+}
+
+model TaxRate {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String  // e.g., "VAT 15%"
+  rate        Int     // basis points: 1500 = 15%
+  isDefault   Boolean @default(false)
+  isActive    Boolean @default(true)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  products    Product[]
+
+  @@unique([companyId, name])
+  @@index([companyId, isActive])
+}
+
+// ============================================================================
+// Cost Centers
+// ============================================================================
+
+model CostCenter {
+  id          String      @id @default(cuid())
+  companyId   String
+  code        String
+  name        String
+  description String?
+  parentId    String?
+  parent      CostCenter? @relation("CostCenterHierarchy", fields: [parentId], references: [id])
+  children    CostCenter[] @relation("CostCenterHierarchy")
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  deletedAt   DateTime?
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+  @@index([parentId])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// Bank Accounts & Reconciliation
+// ============================================================================
+
+enum BankAccountType {
+  CHECKING
+  SAVINGS
+  CREDIT_CARD
+  LOAN
+  OTHER
+}
+
+model BankAccount {
+  id              String           @id @default(cuid())
+  companyId       String
+  accountId       String
+  account         Account          @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  name            String           // Bank name
+  accountNumber   String
+  iban            String?
+  swift           String?
+  type            BankAccountType  @default(CHECKING)
+  currency        String           @default("SAR")
+  openingBalance  Int              @default(0)
+  currentBalance  Int              @default(0)
+  isActive        Boolean          @default(true)
+  isReconciled    Boolean          @default(false)
+  lastReconciledAt DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  deletedAt       DateTime?
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  reconciliations BankReconciliation[]
+  payments        Payment[]
+
+  @@unique([companyId, accountNumber])
+  @@index([companyId, isActive])
+  @@index([deletedAt])
+}
+
+model BankReconciliation {
+  id                String   @id @default(cuid())
+  companyId         String
+  bankAccountId     String
+  bankAccount       BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  statementDate     DateTime
+  statementBalance  Int
+  bookBalance       Int
+  difference        Int      @default(0)
+  status            String   @default("draft") // draft, completed
+  reconciledById    String?
+  reconciledBy      User?    @relation(fields: [reconciledById], references: [id])
+  reconciledAt      DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([bankAccountId, statementDate])
+  @@index([companyId, status])
+}
+
+// ============================================================================
+// Fixed Assets
+// ============================================================================
+
+enum DepreciationMethod {
+  STRAIGHT_LINE
+  DECLINING_BALANCE
+  UNITS_OF_PRODUCTION
+}
+
+model FixedAsset {
+  id                  String              @id @default(cuid())
+  companyId           String
+  assetNumber         String
+  name                String
+  description         String?
+  category            String?
+  purchaseDate        DateTime
+  purchaseCost        Int
+  salvageValue        Int                 @default(0)
+  usefulLifeMonths    Int
+  depreciationMethod  DepreciationMethod  @default(STRAIGHT_LINE)
+  accumulatedDepreciation Int             @default(0)
+  currentValue        Int
+  status              String              @default("active") // active, disposed, sold
+  location            String?
+  assignedToId        String?
+  assignedTo          User?               @relation(fields: [assignedToId], references: [id])
+  disposedAt          DateTime?
+  disposalValue       Int?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+  deletedAt           DateTime?
+  company             Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  depreciationEntries FixedAssetDepreciation[]
+
+  @@unique([companyId, assetNumber])
+  @@index([companyId, status])
+  @@index([deletedAt])
+}
+
+model FixedAssetDepreciation {
+  id            String       @id @default(cuid())
+  companyId     String
+  assetId       String
+  asset         FixedAsset   @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  periodStart   DateTime
+  periodEnd     DateTime
+  depreciation  Int
+  accumulated   Int
+  bookValue     Int
+  createdAt     DateTime     @default(now())
+  company       Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([assetId, periodStart])
+  @@index([companyId, periodStart])
+}
+
+// ============================================================================
+// Zakat
+// ============================================================================
+
+enum ZakatStatus {
+  DRAFT
+  CALCULATED
+  SUBMITTED
+  PAID
+}
+
+model ZakatRecord {
+  id                  String      @id @default(cuid())
+  companyId           String
+  fiscalYear          String      // e.g., "2024"
+  status              ZakatStatus @default(DRAFT)
+  calculationDate     DateTime
+  zakatBase           Int
+  zakatAmount         Int
+  paidAmount          Int         @default(0)
+  dueDate             DateTime?
+  paidAt              DateTime?
+  paidById            String?
+  paidBy              User?       @relation(fields: [paidById], references: [id])
+  notes               String?
+  calculationDetails  Json?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  deletedAt           DateTime?
+  company             Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, fiscalYear])
+  @@index([companyId, status])
+  @@index([deletedAt])
+}
+
+// ============================================================================
+// Fiscal Periods & Settings
+// ============================================================================
+
+model FiscalPeriod {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String   // e.g., "Q1 2024", "January 2024"
+  startDate   DateTime
+  endDate     DateTime
+  isClosed    Boolean  @default(false)
+  closedAt    DateTime?
+  closedById  String?
+  closedBy    User?    @relation(fields: [closedById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+  @@index([companyId, startDate, endDate])
+  @@index([isClosed])
+}
+
+model BillingSettings {
+  id                String   @id @default(cuid())
+  companyId         String   @unique
+  companyProfile    Json?
+  currencies        Json?    // { base: "SAR", enabled: ["SAR", "USD", "EUR"] }
+  taxes             Json?    // Default tax configuration
+  paymentMethods    Json?    // Enabled payment methods
+  invoiceSequence   Json?    // { prefix, nextNumber, padding }
+  quotationSequence Json?
+  estimateSequence  Json?
+  proposalSequence  Json?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model DocumentSequence {
+  id          String   @id @default(cuid())
+  companyId   String
+  type        String   // invoice, quotation, estimate, proposal, bill, voucher, credit_note, payment
+  prefix      String
+  nextNumber  Int      @default(1)
+  padding     Int      @default(4)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, type])
+  @@index([companyId])
+}
 
 model PermissionSyncState {
   id               String   @id @default("current")
@@ -1339,69 +2073,50 @@ model PermissionSyncState {
   syncedAt         DateTime @default(now())
 }
 
-// ---------------------------------------------------------------------------
-// WP-09: Department Tasks, Sprints, Comments & Operational History
-// ---------------------------------------------------------------------------
-
 model DepartmentTask {
   id             String           @id @default(cuid())
   companyId      String
-  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
   title          String
   description    String           @default("")
-  status         String           @default("todo")      // "todo" | "in_progress" | "in_review" | "done"
-  priority       String           @default("medium")    // "low" | "medium" | "high" | "urgent"
-  type           String           @default("task")      // "task" | "subtask"
-  
-  // Hierarchy & Iterations
+  status         String           @default("todo")
+  priority       String           @default("medium")
+  type           String           @default("task")
   parentId       String?
-  parent         DepartmentTask?  @relation("TaskHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
-  subtasks       DepartmentTask[] @relation("TaskHierarchy")
-  
   sprintId       String?
-  sprint         Sprint?          @relation(fields: [sprintId], references: [id], onDelete: SetNull)
-  
-  // Assignments & Roles (Scoped to Company)
   assigneeId     String?
-  assignee       User?            @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   reporterId     String?
-  reporter       User?            @relation("TaskReporter", fields: [reporterId], references: [id], onDelete: SetNull)
-  department     String?          // e.g. "sales", "legal", "hr", "operations", "tech"
-  
-  // Estimation & Metrics
+  department     String?
   estimatedHours Float            @default(0)
   delayReason    String?
   sequenceOrder  Int?
   claimedAt      DateTime?
   claimedBy      String?
-  
-  // Cross-Module Traceability (CRM & Operations)
   contractId     String?
-  contract       CrmContract?     @relation(fields: [contractId], references: [id], onDelete: SetNull)
   dealId         String?
-  deal           Deal?            @relation(fields: [dealId], references: [id], onDelete: SetNull)
   contactId      String?
-  contact        Customer?        @relation(fields: [contactId], references: [id], onDelete: SetNull)
   projectId      String?
   serviceItemId  String?
-  
-  // Metadata & Timestamps
-  tags           Json?            // string[]
+  tags           Json?
   dueDate        DateTime?
   startDate      DateTime?
   completedAt    DateTime?
   commentsCount  Int              @default(0)
-  
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   deletedAt      DateTime?
-
-  // Normalized Relations
-  comments       TaskComment[]
-  timeLogs       TaskTimeLog[]
-  history        TaskHistory[]
+  assignee       User?            @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contact        Customer?        @relation(fields: [contactId], references: [id])
+  contract       CrmContract?     @relation(fields: [contractId], references: [id])
+  deal           Deal?            @relation(fields: [dealId], references: [id])
+  parent         DepartmentTask?  @relation("TaskHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks       DepartmentTask[] @relation("TaskHierarchy")
+  reporter       User?            @relation("TaskReporter", fields: [reporterId], references: [id])
+  sprint         Sprint?          @relation(fields: [sprintId], references: [id])
   attachments    TaskAttachment[]
+  comments       TaskComment[]
+  history        TaskHistory[]
+  timeLogs       TaskTimeLog[]
 
   @@index([companyId, status])
   @@index([companyId, department])
@@ -1415,20 +2130,17 @@ model DepartmentTask {
 }
 
 model TaskComment {
-  id         String          @id @default(cuid())
-  companyId  String
-  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
-  taskId     String
-  task       DepartmentTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  
-  authorId   String
-  author     User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  
-  content    String
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
-  deletedAt  DateTime?
+  id        String         @id @default(cuid())
+  companyId String
+  taskId    String
+  authorId  String
+  content   String
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  deletedAt DateTime?
+  author    User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  task      DepartmentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@index([companyId, taskId])
   @@index([authorId])
@@ -1436,112 +2148,92 @@ model TaskComment {
 }
 
 model Sprint {
-  id         String           @id @default(cuid())
-  companyId  String
-  company    Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
-  name       String
-  startDate  DateTime
-  endDate    DateTime
-  status     String           @default("planned") // "planned" | "active" | "completed"
-  scope      String           @default("company") // "department" | "company"
-  goal       String?
-  
-  createdAt  DateTime         @default(now())
-  updatedAt  DateTime         @updatedAt
-  deletedAt  DateTime?
-  
-  tasks      DepartmentTask[]
+  id        String           @id @default(cuid())
+  companyId String
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  status    String           @default("planned")
+  scope     String           @default("company")
+  goal      String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  deletedAt DateTime?
+  tasks     DepartmentTask[]
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, status])
   @@index([companyId, scope])
 }
 
 model TaskTimeLog {
-  id          String          @id @default(cuid())
+  id          String         @id @default(cuid())
   companyId   String
-  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
   taskId      String
-  task        DepartmentTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  
   userId      String
-  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  hours       Int             @default(0)
-  minutes     Int             @default(0)
-  description String          @default("")
-  date        DateTime        @default(now())
-  
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  hours       Int            @default(0)
+  minutes     Int            @default(0)
+  description String         @default("")
+  date        DateTime       @default(now())
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  task        DepartmentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([companyId, taskId])
   @@index([userId, date])
 }
 
 model TaskHistory {
-  id         String          @id @default(cuid())
-  companyId  String
-  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
-  taskId     String
-  task       DepartmentTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  
-  action     String          // "created" | "updated" | "attachment_added" | "time_logged"
-  field      String?         // "status", "assigneeId", "priority", "dueDate", etc.
-  oldValue   String?
-  newValue   String?
-  
-  userId     String
-  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userName   String?
-  
-  timestamp  DateTime        @default(now())
+  id        String         @id @default(cuid())
+  companyId String
+  taskId    String
+  action    String
+  field     String?
+  oldValue  String?
+  newValue  String?
+  userId    String
+  userName  String?
+  timestamp DateTime       @default(now())
+  company   Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  task      DepartmentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([companyId, taskId])
   @@index([timestamp])
 }
 
 model TaskAttachment {
-  id          String          @id @default(cuid())
-  companyId   String
-  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  
-  taskId      String
-  task        DepartmentTask  @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  
-  storageKey  String          // Path on persistent local disk or S3
-  fileName    String
-  fileSize    Int             // Bytes
-  mimeType    String
-  
+  id           String         @id @default(cuid())
+  companyId    String
+  taskId       String
+  storageKey   String
+  fileName     String
+  fileSize     Int
+  mimeType     String
   uploadedById String
+  createdAt    DateTime       @default(now())
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  task         DepartmentTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
   uploadedBy   User           @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
-  
-  createdAt   DateTime        @default(now())
 
   @@index([companyId, taskId])
   @@index([uploadedById])
 }
 
-// ============================================================================
-// SaaS Foundation — WP-SaaS-01 Models
-// ============================================================================
-
 model ModuleCatalog {
-  id          String   @id @default(cuid())
-  key         String   @unique // e.g. "crm", "tasks", "hr_core", "finance", "custom_modules"
-  name        String
-  nameAr      String   @default("")
-  description String   @default("")
-  category    String   @default("CORE")
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  planEntitlements  PlanEntitlement[]
+  id                String                   @id @default(cuid())
+  key               String                   @unique
+  name              String
+  nameAr            String                   @default("")
+  description       String                   @default("")
+  category          String                   @default("CORE")
+  isActive          Boolean                  @default(true)
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
   companyModules    CompanyModule[]
+  planEntitlements  PlanEntitlement[]
   platformOverrides PlatformModuleOverride[]
 
   @@index([isActive])
@@ -1549,22 +2241,21 @@ model ModuleCatalog {
 
 model SubscriptionPlan {
   id             String            @id @default(cuid())
-  code           String            @unique // "STARTER", "PRO", "ENTERPRISE", "LEGACY_GRANDFATHERED"
+  code           String            @unique
   name           String
   nameAr         String            @default("")
   description    String            @default("")
   currency       String            @default("SAR")
-  priceMonthly   Int               @default(0) // Minor currency units (e.g. 29900 = 299.00 SAR)
+  priceMonthly   Int               @default(0)
   priceYearly    Int               @default(0)
   maxUsers       Int               @default(10)
   maxBranches    Int               @default(2)
-  storageQuotaMb Int               @default(10240) // 10 GB
+  storageQuotaMb Int               @default(10240)
   trialDays      Int               @default(14)
   isPublic       Boolean           @default(true)
   isActive       Boolean           @default(true)
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
-
   entitlements   PlanEntitlement[]
   subscriptions  Subscription[]
 
@@ -1574,12 +2265,12 @@ model SubscriptionPlan {
 model PlanEntitlement {
   id         String           @id @default(cuid())
   planId     String
-  plan       SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
   moduleKey  String
-  module     ModuleCatalog    @relation(fields: [moduleKey], references: [key], onDelete: Restrict)
   isIncluded Boolean          @default(true)
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
+  module     ModuleCatalog    @relation(fields: [moduleKey], references: [key])
+  plan       SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
 
   @@unique([planId, moduleKey])
   @@index([planId])
@@ -1587,23 +2278,22 @@ model PlanEntitlement {
 }
 
 model Subscription {
-  id                 String             @id @default(cuid())
-  companyId          String             @unique // Strictly 1 active subscription per company
-  company            Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  id                 String                @id @default(cuid())
+  companyId          String                @unique
   planId             String
-  plan               SubscriptionPlan   @relation(fields: [planId], references: [id], onDelete: Restrict)
-  status             SubscriptionStatus @default(TRIALING)
-  billingInterval    BillingInterval    @default(MONTHLY)
-  currentPeriodStart DateTime           @default(now())
+  status             SubscriptionStatus    @default(TRIALING)
+  billingInterval    BillingInterval       @default(MONTHLY)
+  currentPeriodStart DateTime              @default(now())
   currentPeriodEnd   DateTime
   trialStartedAt     DateTime?
   trialEndsAt        DateTime?
   graceEndsAt        DateTime?
   cancelledAt        DateTime?
   suspendedAt        DateTime?
-  createdAt          DateTime           @default(now())
-  updatedAt          DateTime           @updatedAt
-
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  company            Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  plan               SubscriptionPlan      @relation(fields: [planId], references: [id])
   history            SubscriptionHistory[]
 
   @@index([companyId, status])
@@ -1614,16 +2304,16 @@ model Subscription {
 model SubscriptionHistory {
   id             String              @id @default(cuid())
   subscriptionId String
-  subscription   Subscription        @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
   companyId      String
-  company        Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
   oldPlanId      String?
   newPlanId      String
   oldStatus      SubscriptionStatus?
   newStatus      SubscriptionStatus
   reason         String              @default("")
-  actorUserId    String?             // Null if automated system transition
+  actorUserId    String?
   createdAt      DateTime            @default(now())
+  company        Company             @relation(fields: [companyId], references: [id])
+  subscription   Subscription        @relation(fields: [subscriptionId], references: [id])
 
   @@index([companyId, createdAt])
   @@index([subscriptionId])
@@ -1632,16 +2322,16 @@ model SubscriptionHistory {
 model PlatformModuleOverride {
   id           String               @id @default(cuid())
   companyId    String
-  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   moduleKey    String
-  module       ModuleCatalog        @relation(fields: [moduleKey], references: [key], onDelete: Restrict)
-  overrideType PlatformOverrideType // GRANT or DENY
+  overrideType PlatformOverrideType
   reason       String               @default("")
-  actorUserId  String?              // Platform Admin user ID
+  actorUserId  String?
   startsAt     DateTime             @default(now())
-  expiresAt    DateTime?            // Nullable: permanent until manually revoked
+  expiresAt    DateTime?
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
+  company      Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  module       ModuleCatalog        @relation(fields: [moduleKey], references: [key])
 
   @@unique([companyId, moduleKey])
   @@index([companyId, overrideType])
@@ -1652,13 +2342,13 @@ model PlatformModuleOverride {
 model CompanyModule {
   id              String        @id @default(cuid())
   companyId       String
-  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   moduleKey       String
-  module          ModuleCatalog @relation(fields: [moduleKey], references: [key], onDelete: Restrict)
-  isEnabled       Boolean       @default(true) // Tenant Admin operational toggle
-  updatedByUserId String?       // Tenant user who updated the toggle
+  isEnabled       Boolean       @default(true)
+  updatedByUserId String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  module          ModuleCatalog @relation(fields: [moduleKey], references: [key])
 
   @@unique([companyId, moduleKey])
   @@index([companyId, isEnabled])
@@ -1668,35 +2358,35 @@ model CompanyModule {
 model StorageReservation {
   id                    String   @id @default(cuid())
   companyId             String
-  company               Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  uploadId              String   @unique // Client idempotency tracking ID
+  uploadId              String   @unique
   sizeBytes             BigInt
-  status                String   @default("PENDING") // PENDING | COMMITTED | RELEASED | EXPIRED
-  expiresAt             DateTime // Reservation auto-expires after TTL
-  finalizedAttachmentId String?  // Reference to attachment when committed
+  status                String   @default("PENDING")
+  expiresAt             DateTime
+  finalizedAttachmentId String?
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
+  company               Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, status])
   @@index([expiresAt])
 }
 
 model ImpersonationSession {
-  id               String    @id @default(cuid())
-  platformAdminId  String
-  platformAdminUser User     @relation("AdminImpersonator", fields: [platformAdminId], references: [id], onDelete: Cascade)
-  targetCompanyId  String
-  targetCompany    Company   @relation("CompanyImpersonations", fields: [targetCompanyId], references: [id], onDelete: Cascade)
-  targetUserId     String?   // Optional target user perspective
-  reason           String    // Mandatory operational reason
-  sessionTokenHash String    @unique // SHA-256 hash of ephemeral session token
-  startedAt        DateTime  @default(now())
-  expiresAt        DateTime  // Max 15 minutes from startedAt
-  revokedAt        DateTime?
-  revocationReason String?
-  ipAddress        String?
-  userAgent        String?
-  createdAt        DateTime  @default(now())
+  id                String    @id @default(cuid())
+  platformAdminId   String
+  targetCompanyId   String
+  targetUserId      String?
+  reason            String
+  sessionTokenHash  String    @unique
+  startedAt         DateTime  @default(now())
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  revocationReason  String?
+  ipAddress         String?
+  userAgent         String?
+  createdAt         DateTime  @default(now())
+  platformAdminUser User      @relation("AdminImpersonator", fields: [platformAdminId], references: [id], onDelete: Cascade)
+  targetCompany     Company   @relation("CompanyImpersonations", fields: [targetCompanyId], references: [id], onDelete: Cascade)
 
   @@index([targetCompanyId, startedAt])
   @@index([platformAdminId])
@@ -1706,16 +2396,16 @@ model ImpersonationSession {
 
 model PlatformAuditLog {
   id              String   @id @default(cuid())
-  action          String   // e.g. "bootstrap_admin", "override_granted", "plan_created"
-  category        String   // "PLATFORM_ADMIN" | "SUBSCRIPTION" | "ENTITLEMENT" | "TENANT_LIFECYCLE" | "SECURITY"
-  actorId         String   // Platform Admin or System CLI
+  action          String
+  category        String
+  actorId         String
   actorEmail      String
-  effectiveUserId String?  // Target user identity during impersonation
-  targetTenant    String?  // companyId if applicable
-  targetEntity    String?  // Entity type (e.g. "Company", "Subscription", "PlatformModuleOverride")
-  targetId        String?  // Target record ID
-  correlationId   String?  // Request correlation / trace ID
-  details         Json?    // Sanitized JSON metadata (secrets/passwords strictly omitted)
+  effectiveUserId String?
+  targetTenant    String?
+  targetEntity    String?
+  targetId        String?
+  correlationId   String?
+  details         Json?
   ipAddress       String?
   userAgent       String?
   timestamp       DateTime @default(now())
@@ -1729,14 +2419,14 @@ model PlatformAuditLog {
 
 model TrialClaim {
   id              String           @id @default(cuid())
-  companyId       String           @unique // Physical 1-to-1 unique constraint prevents concurrent claims
-  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  companyId       String           @unique
   claimedAt       DateTime         @default(now())
-  claimedByUserId String           // User ID who initiated the trial claim
-  expiresAt       DateTime         // Claimed expiration timestamp (14 days from claimedAt)
+  claimedByUserId String
+  expiresAt       DateTime
   status          TrialClaimStatus @default(ACTIVE)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, status])
   @@index([expiresAt])
@@ -1773,40 +2463,28 @@ model PlatformJobRun {
   @@index([status])
 }
 
-// ============================================================================
-// Projects Core Module — lifecycle, members, milestones, attachments
-// Tenant-isolated by companyId. Reuses DepartmentTask via projectId (loose ref)
-// and the shared StorageService abstraction for attachments (no Firebase).
-// ============================================================================
-
 model Project {
-  id          String   @id @default(cuid())
+  id          String              @id @default(cuid())
   companyId   String
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-
   name        String
-  description String   @default("")
-  status      String   @default("planning") // "planning" | "active" | "on_hold" | "completed" | "cancelled"
-  priority    String   @default("medium")   // "low" | "medium" | "high" | "urgent"
-
+  description String              @default("")
+  status      String              @default("planning")
+  priority    String              @default("medium")
   startDate   DateTime?
   dueDate     DateTime?
-  progress    Int      @default(0)          // 0-100, server-derived from tasks/milestones
-
-  ownerId     String?                       // Project owner user id (loose ref)
-  createdById String?                       // Actor who created the project (loose ref)
+  progress    Int                 @default(0)
+  ownerId     String?
+  createdById String?
   department  String?
-
-  tags        Json?                          // string[]
+  tags        Json?
   archivedAt  DateTime?
   deletedAt   DateTime?
-
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  members     ProjectMember[]
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
   milestones  Milestone[]
+  company     Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
   attachments ProjectAttachment[]
+  members     ProjectMember[]
 
   @@index([companyId, status])
   @@index([companyId, ownerId])
@@ -1817,16 +2495,13 @@ model Project {
 model ProjectMember {
   id        String   @id @default(cuid())
   companyId String
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-
   projectId String
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
-  userId    String                       // loose ref to User (avoids editing User relations)
-  role      String   @default("member")  // "owner" | "manager" | "member" | "viewer"
-
+  userId    String
+  role      String   @default("member")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, userId])
   @@index([companyId, projectId])
@@ -1834,22 +2509,19 @@ model ProjectMember {
 }
 
 model Milestone {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   companyId   String
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-
   projectId   String
-  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
   title       String
-  description String   @default("")
+  description String    @default("")
   dueDate     DateTime?
-  status      String   @default("pending")  // "pending" | "completed"
+  status      String    @default("pending")
   completedAt DateTime?
   deletedAt   DateTime?
-
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([companyId, projectId])
   @@index([projectId, status])
@@ -1859,31 +2531,23 @@ model Milestone {
 model ProjectAttachment {
   id           String   @id @default(cuid())
   companyId    String
-  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-
   projectId    String
-  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
-  storageKey   String                       // Path on persistent local disk / S3 (via StorageService)
+  storageKey   String
   fileName     String
-  fileSize     Int      @default(0)         // Bytes
+  fileSize     Int      @default(0)
   mimeType     String   @default("application/octet-stream")
-
-  uploadedById String?                      // loose ref to User
+  uploadedById String?
   createdAt    DateTime @default(now())
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([companyId, projectId])
   @@index([uploadedById])
 }
 
-// ---------------------------------------------------------------------------
-// Communication Domain (Notifications, Chat + Realtime, Meetings)
-// ---------------------------------------------------------------------------
-
 model AppNotification {
   id        String    @id @default(cuid())
   companyId String
-  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   userId    String
   title     String
   message   String
@@ -1895,6 +2559,7 @@ model AppNotification {
   bodyKey   String?
   params    Json?
   createdAt DateTime  @default(now())
+  company   Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, userId, isRead])
   @@index([companyId, userId, createdAt])
@@ -1903,7 +2568,6 @@ model AppNotification {
 model NotificationPreference {
   id               String   @id @default(cuid())
   companyId        String
-  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   userId           String
   emailEnabled     Boolean  @default(true)
   pushEnabled      Boolean  @default(true)
@@ -1911,6 +2575,7 @@ model NotificationPreference {
   chatMentionsOnly Boolean  @default(false)
   mutedTypes       String[] @default([])
   updatedAt        DateTime @updatedAt
+  company          Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, userId])
   @@index([companyId, userId])
@@ -1919,13 +2584,12 @@ model NotificationPreference {
 model ChatConversation {
   id                 String            @id @default(cuid())
   companyId          String
-  company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  type               String            @default("dm") // "dm" | "channel"
+  type               String            @default("dm")
   participantKey     String            @default("")
   name               String?
   slug               String?
   topic              String?
-  visibility         String            @default("public") // "public" | "private"
+  visibility         String            @default("public")
   readOnly           Boolean           @default(false)
   lastMessageAt      DateTime?
   lastMessagePreview String            @default("")
@@ -1933,8 +2597,9 @@ model ChatConversation {
   archivedAt         DateTime?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
-  participants       ChatParticipant[]
+  company            Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
   messages           ChatMessage[]
+  participants       ChatParticipant[]
 
   @@index([companyId, type])
   @@index([companyId, participantKey])
@@ -1944,11 +2609,11 @@ model ChatConversation {
 model ChatParticipant {
   id             String           @id @default(cuid())
   conversationId String
-  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   userId         String
-  role           String           @default("member") // "owner" | "member"
+  role           String           @default("member")
   lastReadAt     DateTime?
   joinedAt       DateTime         @default(now())
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@unique([conversationId, userId])
   @@index([userId])
@@ -1957,10 +2622,9 @@ model ChatParticipant {
 model ChatMessage {
   id               String           @id @default(cuid())
   conversationId   String
-  conversation     ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   senderId         String
   body             String           @default("")
-  messageType      String           @default("text") // "text" | "file" | "image" | "audio"
+  messageType      String           @default("text")
   attachments      Json?
   mentionedUserIds String[]         @default([])
   mentionsEveryone Boolean          @default(false)
@@ -1970,6 +2634,7 @@ model ChatMessage {
   editedAt         DateTime?
   deletedAt        DateTime?
   createdAt        DateTime         @default(now())
+  conversation     ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId, createdAt])
   @@index([parentMessageId])
@@ -1978,76 +2643,50 @@ model ChatMessage {
 model UserPresence {
   userId     String   @id
   companyId  String
-  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  status     String   @default("offline") // "online" | "away" | "busy" | "offline"
+  status     String   @default("offline")
   lastSeenAt DateTime @default(now())
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, status])
 }
-
-model Meeting {
-  id                    String   @id @default(cuid())
-  companyId             String
-  company               Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  title                 String
-  team                  String   @default("")
-  agenda                String   @default("")
-  startAt               DateTime
-  durationMinutes       Int      @default(30)
-  location              String   @default("")
-  organizerId           String?
-  attendeeIds           String[] @default([])
-  reminderMinutesBefore Int      @default(15)
-  remindedUserIds       String[] @default([])
-  status                String   @default("scheduled") // "scheduled" | "cancelled"
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-
-  @@index([companyId, startAt])
-  @@index([companyId, status])
-}
-
-// ---------------------------------------------------------------------------
-// Real Estate Management Domain (rem_*)
-// ---------------------------------------------------------------------------
 
 model RemProperty {
-  id              String        @id @default(cuid())
-  companyId       String
-  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  code            String
-  nameEn          String
-  nameAr          String?
-  propertyType    String        @default("residential")
-  status          String        @default("active")
-  country         String?
-  city            String?
-  district        String?
-  street          String?
-  buildingAddress String?
-  postalCode      String?
-  lat             Float?
-  lng             Float?
-  acquisitionDate DateTime?
-  acquisitionPrice Decimal?     @db.Decimal(14, 2)
-  valuation       Decimal?      @db.Decimal(14, 2)
-  valuationDate   DateTime?
-  currency        String        @default("SAR")
-  totalArea       Float?
-  commonArea      Float?
-  areaUnit        String        @default("m2")
-  managerId       String?
-  notes           String?
-  documents       Json          @default("[]")
-  archived        Boolean       @default(false)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
-  buildings       RemBuilding[]
-  units           RemUnit[]
-  ownerships      RemOwnership[]
-  leases          RemLease[]
-  expenses        RemExpense[]
-  inspections     RemInspection[]
+  id               String          @id @default(cuid())
+  companyId        String
+  code             String
+  nameEn           String
+  nameAr           String?
+  propertyType     String          @default("residential")
+  status           String          @default("active")
+  country          String?
+  city             String?
+  district         String?
+  street           String?
+  buildingAddress  String?
+  postalCode       String?
+  lat              Float?
+  lng              Float?
+  acquisitionDate  DateTime?
+  acquisitionPrice Decimal?        @db.Decimal(14, 2)
+  valuation        Decimal?        @db.Decimal(14, 2)
+  valuationDate    DateTime?
+  currency         String          @default("SAR")
+  totalArea        Float?
+  commonArea       Float?
+  areaUnit         String          @default("m2")
+  managerId        String?
+  notes            String?
+  documents        Json            @default("[]")
+  archived         Boolean         @default(false)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  buildings        RemBuilding[]
+  expenses         RemExpense[]
+  inspections      RemInspection[]
+  leases           RemLease[]
+  ownerships       RemOwnership[]
+  company          Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  units            RemUnit[]
 
   @@unique([companyId, code])
   @@index([companyId, status, archived])
@@ -2056,9 +2695,7 @@ model RemProperty {
 model RemBuilding {
   id               String      @id @default(cuid())
   companyId        String
-  company          Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   propertyId       String
-  property         RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   code             String
   nameEn           String
   nameAr           String?
@@ -2069,6 +2706,8 @@ model RemBuilding {
   archived         Boolean     @default(false)
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
+  company          Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property         RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   units            RemUnit[]
 
   @@unique([companyId, code])
@@ -2076,64 +2715,64 @@ model RemBuilding {
 }
 
 model RemUnit {
-  id                  String      @id @default(cuid())
+  id                  String          @id @default(cuid())
   companyId           String
-  company             Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   propertyId          String
-  property            RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   buildingId          String?
-  building            RemBuilding? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
   floorId             String?
   code                String
   name                String
   nameAr              String?
-  unitType            String      @default("apartment")
+  unitType            String          @default("apartment")
   usageClassification String?
   area                Float?
-  areaUnit            String      @default("m2")
+  areaUnit            String          @default("m2")
   bedrooms            Int?
   bathrooms           Int?
   roomsCount          Int?
   parkingSpaces       Int?
   layoutNote          String?
   finishingCondition  String?
-  furnished           Boolean     @default(false)
-  amenities           String[]    @default([])
-  operationalStatus   String      @default("active")
-  maintenanceHold     Boolean     @default(false)
-  occupancyStatus     String      @default("vacant")
-  askingRent          Decimal?    @db.Decimal(14, 2)
-  suggestedSalePrice  Decimal?    @db.Decimal(14, 2)
-  currency            String      @default("SAR")
+  furnished           Boolean         @default(false)
+  amenities           String[]        @default([])
+  operationalStatus   String          @default("active")
+  maintenanceHold     Boolean         @default(false)
+  occupancyStatus     String          @default("vacant")
+  askingRent          Decimal?        @db.Decimal(14, 2)
+  suggestedSalePrice  Decimal?        @db.Decimal(14, 2)
+  currency            String          @default("SAR")
   availabilityDate    DateTime?
   availabilityNote    String?
-  meters              Json        @default("[]")
-  archived            Boolean     @default(false)
-  createdAt           DateTime    @default(now())
-  updatedAt           DateTime    @updatedAt
-  leases              RemLease[]
+  meters              Json            @default("[]")
+  archived            Boolean         @default(false)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
   inspections         RemInspection[]
+  leases              RemLease[]
+  building            RemBuilding?    @relation(fields: [buildingId], references: [id])
+  company             Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property            RemProperty     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, propertyId, code])
   @@index([companyId, occupancyStatus])
 }
 
 model RemOwnership {
-  id              String      @id @default(cuid())
-  companyId       String
-  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  propertyId      String
-  property        RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  ownerName       String
-  ownerType       String      @default("individual")
-  sharePercent    Float       @default(100)
-  nationalIdOrCr  String?
-  phone           String?
-  email           String?
-  bankAccount     String?
-  notes           String?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  id             String      @id @default(cuid())
+  companyId      String
+  propertyId     String
+  ownerName      String
+  ownerType      String      @default("individual")
+  sharePercent   Float       @default(100)
+  nationalIdOrCr String?
+  phone          String?
+  email          String?
+  bankAccount    String?
+  notes          String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property       RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, propertyId])
 }
@@ -2141,49 +2780,49 @@ model RemOwnership {
 model RemLease {
   id               String           @id @default(cuid())
   companyId        String
-  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   propertyId       String
-  property         RemProperty      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   unitId           String
-  unit             RemUnit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
   code             String
   tenantName       String
   tenantCustomerId String?
   tenantPhone      String?
   tenantEmail      String?
-  status           String           @default("draft") // draft | active | expired | terminated
+  status           String           @default("draft")
   startDate        DateTime
   endDate          DateTime
   annualRent       Decimal          @db.Decimal(14, 2)
   currency         String           @default("SAR")
-  paymentFrequency String           @default("monthly") // monthly | quarterly | semi_annual | annual
+  paymentFrequency String           @default("monthly")
   depositAmount    Decimal          @default(0) @db.Decimal(14, 2)
   terms            String?
   activatedAt      DateTime?
   terminatedAt     DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
-  installments     RemInstallment[]
-  payments         RemPayment[]
   deposits         RemDeposit[]
+  installments     RemInstallment[]
+  company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property         RemProperty      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit             RemUnit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  payments         RemPayment[]
 
   @@unique([companyId, code])
   @@index([companyId, unitId, status])
 }
 
 model RemInstallment {
-  id          String    @id @default(cuid())
-  companyId   String
-  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  leaseId     String
-  lease       RemLease  @relation(fields: [leaseId], references: [id], onDelete: Cascade)
-  sequenceNo  Int
-  dueDate     DateTime
-  amount      Decimal   @db.Decimal(14, 2)
-  paidAmount  Decimal   @default(0) @db.Decimal(14, 2)
-  status      String    @default("pending") // pending | partial | paid | overdue | void
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id         String   @id @default(cuid())
+  companyId  String
+  leaseId    String
+  sequenceNo Int
+  dueDate    DateTime
+  amount     Decimal  @db.Decimal(14, 2)
+  paidAmount Decimal  @default(0) @db.Decimal(14, 2)
+  status     String   @default("pending")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lease      RemLease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
 
   @@unique([leaseId, sequenceNo])
   @@index([companyId, leaseId, status])
@@ -2192,19 +2831,19 @@ model RemInstallment {
 model RemPayment {
   id             String   @id @default(cuid())
   companyId      String
-  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   leaseId        String
-  lease          RemLease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
   code           String
   amount         Decimal  @db.Decimal(14, 2)
   method         String   @default("bank_transfer")
   reference      String?
   paidAt         DateTime @default(now())
   allocations    Json     @default("[]")
-  status         String   @default("posted") // posted | void
+  status         String   @default("posted")
   idempotencyKey String?
   recordedById   String?
   createdAt      DateTime @default(now())
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lease          RemLease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, code])
   @@unique([companyId, idempotencyKey])
@@ -2212,18 +2851,18 @@ model RemPayment {
 }
 
 model RemDeposit {
-  id          String   @id @default(cuid())
-  companyId   String
-  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  leaseId     String
-  lease       RemLease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
-  amount      Decimal  @db.Decimal(14, 2)
-  heldAmount  Decimal  @db.Decimal(14, 2)
-  deductions  Json     @default("[]")
-  status      String   @default("held") // held | partially_refunded | refunded | forfeited
-  refundedAt  DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id         String    @id @default(cuid())
+  companyId  String
+  leaseId    String
+  amount     Decimal   @db.Decimal(14, 2)
+  heldAmount Decimal   @db.Decimal(14, 2)
+  deductions Json      @default("[]")
+  status     String    @default("held")
+  refundedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lease      RemLease  @relation(fields: [leaseId], references: [id], onDelete: Cascade)
 
   @@index([companyId, leaseId])
 }
@@ -2231,19 +2870,19 @@ model RemDeposit {
 model RemExpense {
   id          String      @id @default(cuid())
   companyId   String
-  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   propertyId  String
-  property    RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   unitId      String?
   category    String      @default("maintenance")
   description String
   amount      Decimal     @db.Decimal(14, 2)
   currency    String      @default("SAR")
   expenseDate DateTime    @default(now())
-  status      String      @default("pending") // pending | approved | paid
+  status      String      @default("pending")
   approvedBy  String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property    RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, propertyId, status])
 }
@@ -2251,13 +2890,10 @@ model RemExpense {
 model RemInspection {
   id             String      @id @default(cuid())
   companyId      String
-  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   propertyId     String
-  property       RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   unitId         String
-  unit           RemUnit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
   leaseId        String?
-  inspectionType String      @default("move_in") // move_in | move_out | routine
+  inspectionType String      @default("move_in")
   inspectedAt    DateTime    @default(now())
   inspectorId    String?
   checklist      Json        @default("[]")
@@ -2266,27 +2902,26 @@ model RemInspection {
   notes          String?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
+  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property       RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit           RemUnit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
 
   @@index([companyId, unitId])
 }
 
-// ---------------------------------------------------------------------------
-// Facilities Management Domain (fm_*)
-// ---------------------------------------------------------------------------
-
 model FmFacility {
   id          String         @id @default(cuid())
   companyId   String
-  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name        String
-  kind        String         @default("building") // building | floor | room | site
+  kind        String         @default("building")
   location    String?
   area        Float?
-  status      String         @default("operational") // operational | under_maintenance | closed
+  status      String         @default("operational")
   notes       String?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   assets      FmAsset[]
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   pmSchedules FmPmSchedule[]
   workOrders  FmWorkOrder[]
 
@@ -2296,21 +2931,21 @@ model FmFacility {
 model FmAsset {
   id           String         @id @default(cuid())
   companyId    String
-  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   tag          String
   name         String
   category     String         @default("other")
   facilityId   String?
-  facility     FmFacility?    @relation(fields: [facilityId], references: [id], onDelete: SetNull)
   location     String?
-  condition    String         @default("good") // good | fair | poor | out_of_service
-  lifecycle    String         @default("active") // active | retired
+  condition    String         @default("good")
+  lifecycle    String         @default("active")
   purchaseDate DateTime?
   purchaseCost Decimal?       @db.Decimal(14, 2)
   currency     String         @default("SAR")
   notes        String?
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
+  company      Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  facility     FmFacility?    @relation(fields: [facilityId], references: [id])
   pmSchedules  FmPmSchedule[]
   workOrders   FmWorkOrder[]
 
@@ -2321,7 +2956,6 @@ model FmAsset {
 model FmVendor {
   id         String        @id @default(cuid())
   companyId  String
-  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   name       String
   specialty  String?
   phone      String?
@@ -2330,6 +2964,7 @@ model FmVendor {
   active     Boolean       @default(true)
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
+  company    Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   workOrders FmWorkOrder[]
 
   @@index([companyId, active])
@@ -2338,12 +2973,9 @@ model FmVendor {
 model FmPmSchedule {
   id           String        @id @default(cuid())
   companyId    String
-  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   title        String
   assetId      String?
-  asset        FmAsset?      @relation(fields: [assetId], references: [id], onDelete: SetNull)
   facilityId   String?
-  facility     FmFacility?   @relation(fields: [facilityId], references: [id], onDelete: SetNull)
   intervalDays Int           @default(30)
   lastDoneDate DateTime?
   nextDueDate  DateTime
@@ -2351,6 +2983,9 @@ model FmPmSchedule {
   active       Boolean       @default(true)
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
+  asset        FmAsset?      @relation(fields: [assetId], references: [id])
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  facility     FmFacility?   @relation(fields: [facilityId], references: [id])
   workOrders   FmWorkOrder[]
 
   @@index([companyId, nextDueDate, active])
@@ -2359,21 +2994,16 @@ model FmPmSchedule {
 model FmWorkOrder {
   id             String        @id @default(cuid())
   companyId      String
-  company        Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   code           String
   title          String
   description    String?
   facilityId     String?
-  facility       FmFacility?   @relation(fields: [facilityId], references: [id], onDelete: SetNull)
   assetId        String?
-  asset          FmAsset?      @relation(fields: [assetId], references: [id], onDelete: SetNull)
   vendorId       String?
-  vendor         FmVendor?     @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   assigneeId     String?
   scheduleId     String?
-  schedule       FmPmSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
-  priority       String        @default("medium") // low | medium | high | urgent
-  status         String        @default("requested") // requested | assigned | in_progress | on_hold | completed | cancelled
+  priority       String        @default("medium")
+  status         String        @default("requested")
   dueDate        DateTime?
   requestedBy    String
   partsCost      Decimal       @default(0) @db.Decimal(14, 2)
@@ -2384,19 +3014,19 @@ model FmWorkOrder {
   statusHistory  Json          @default("[]")
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
+  asset          FmAsset?      @relation(fields: [assetId], references: [id])
+  company        Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  facility       FmFacility?   @relation(fields: [facilityId], references: [id])
+  schedule       FmPmSchedule? @relation(fields: [scheduleId], references: [id])
+  vendor         FmVendor?     @relation(fields: [vendorId], references: [id])
 
   @@unique([companyId, code])
   @@index([companyId, status, priority])
 }
 
-// ---------------------------------------------------------------------------
-// Marketing Agency Domain (mkt_*)
-// ---------------------------------------------------------------------------
-
 model MktCampaign {
   id              String           @id @default(cuid())
   companyId       String
-  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   code            String
   name            String
   objective       String?
@@ -2406,7 +3036,7 @@ model MktCampaign {
   ownerUserId     String?
   startDate       DateTime?
   endDate         DateTime?
-  status          String           @default("draft") // draft | approved | active | paused | completed | cancelled
+  status          String           @default("draft")
   budgetAmount    Decimal          @default(0) @db.Decimal(14, 2)
   currency        String           @default("SAR")
   budgetRevisions Json             @default("[]")
@@ -2414,8 +3044,9 @@ model MktCampaign {
   notes           String?
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
-  expenses        MktExpense[]
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   deliverables    MktDeliverable[]
+  expenses        MktExpense[]
 
   @@unique([companyId, code])
   @@index([companyId, status])
@@ -2424,9 +3055,7 @@ model MktCampaign {
 model MktExpense {
   id          String      @id @default(cuid())
   companyId   String
-  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   campaignId  String
-  campaign    MktCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   category    String      @default("media_spend")
   description String
   amount      Decimal     @db.Decimal(14, 2)
@@ -2435,6 +3064,8 @@ model MktExpense {
   status      String      @default("recorded")
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
+  campaign    MktCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, campaignId])
 }
@@ -2442,50 +3073,41 @@ model MktExpense {
 model MktDeliverable {
   id         String      @id @default(cuid())
   companyId  String
-  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   campaignId String
-  campaign   MktCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   title      String
   channel    String      @default("social")
-  status     String      @default("pending") // pending | in_progress | submitted | approved | rejected
+  status     String      @default("pending")
   dueDate    DateTime?
   assigneeId String?
   url        String?
   notes      String?
   createdAt  DateTime    @default(now())
   updatedAt  DateTime    @updatedAt
+  campaign   MktCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  company    Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, campaignId, status])
 }
 
-// ---------------------------------------------------------------------------
-// Business Automation Domain
-// ---------------------------------------------------------------------------
-
 model AutomationEvent {
   id            String   @id @default(cuid())
   companyId     String
-  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   eventKey      String
   ruleId        String
   entityId      String
   firedAt       DateTime @default(now())
-  outcome       String   @default("notified") // notified | skipped_duplicate | skipped_no_recipients | error
+  outcome       String   @default("notified")
   notifiedCount Int      @default(0)
   errorMessage  String?
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, eventKey])
   @@index([companyId, ruleId, firedAt])
 }
 
-// ---------------------------------------------------------------------------
-// Custom Business Modules Engine
-// ---------------------------------------------------------------------------
-
 model CustomModuleDefinition {
   id         String   @id @default(cuid())
   companyId  String
-  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   key        String
   activity   String   @default("CUSTOM")
   nameEn     String
@@ -2497,6 +3119,7 @@ model CustomModuleDefinition {
   active     Boolean  @default(true)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, key])
   @@index([companyId, active])
@@ -2505,7 +3128,6 @@ model CustomModuleDefinition {
 model CustomModuleRecord {
   id        String   @id @default(cuid())
   companyId String
-  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   moduleKey String
   stage     String   @default("draft")
   data      Json     @default("{}")
@@ -2513,6 +3135,251 @@ model CustomModuleRecord {
   archived  Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, moduleKey, archived])
+}
+
+enum RoleSlug {
+  PLATFORM_ADMIN
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  GLOBAL_HR_MANAGER
+  EMPLOYEE
+  VIEWER
+}
+
+enum InvitableRole {
+  EMPLOYEE
+  VIEWER
+  MANAGER
+  GLOBAL_HR_MANAGER
+}
+
+enum AttendanceCheckMode {
+  GEOFENCE
+  FLEXIBLE
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+}
+
+enum CompanyStatus {
+  PROVISIONING
+  PENDING_SETUP
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  GRACE_PERIOD
+  SUSPENDED
+  CANCELLED
+  EXPIRED
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum PlatformOverrideType {
+  GRANT
+  DENY
+}
+
+enum TrialClaimStatus {
+  ACTIVE
+  EXPIRED
+  CONVERTED
+  DISQUALIFIED
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ONBOARDING
+  SUSPENDED
+  TERMINATED
+}
+
+enum WorkMode {
+  OFFICE
+  REMOTE
+  HYBRID
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  EMERGENCY
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ScheduleMode {
+  OFFICE
+  ONLINE
+  CUSTOM
+}
+
+enum ThresholdMode {
+  CUMULATIVE
+  STEPPED
+  RESET_AFTER_ACTION
+}
+
+enum ThresholdActionKind {
+  WARNING
+  REVIEW
+  PROPOSE_DEDUCTION
+}
+
+enum DayWageBasis {
+  CALENDAR_30
+  WORKING_DAYS
+  SALARY_FRACTION
+}
+
+enum DeductionCaseStatus {
+  PENDING_REVIEW
+  PROPOSED
+  APPROVED
+  REJECTED
+  POSTED
+  REVERSED
+}
+
+enum DailyReportStatus {
+  SUBMITTED
+  SKIPPED
+  REVIEWED
+}
+
+enum CustomerType {
+  INDIVIDUAL
+  COMPANY
+  ESTABLISHMENT
+  GOVERNMENT
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL
+  NEGOTIATION
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum DealStage {
+  PROSPECTING
+  QUALIFICATION
+  NEEDS_ANALYSIS
+  VALUE_PROPOSAL
+  NEGOTIATION
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum CrmActivityType {
+  CALL
+  EMAIL
+  MEETING
+  NOTE
+  OTHER
+}
+
+enum CrmNotificationType {
+  ASSIGNMENT
+  DEAL_STAGE
+  LEAD_ASSIGNED
+  REMINDER
+  GENERAL
+}
+
+enum CallDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum CallOutcome {
+  CONNECTED
+  VOICEMAIL
+  NO_ANSWER
+  BUSY
+  FAILED
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum AutomationTriggerType {
+  LEAD_CREATED
+  LEAD_STATUS_CHANGED
+  DEAL_STAGE_CHANGED
+  DEAL_AMOUNT_CHANGED
+  ACTIVITY_CREATED
+  TASK_DUE
+  REMINDER_DUE
+}
+
+enum AutomationActionType {
+  CREATE_TASK
+  SEND_NOTIFICATION
+  ASSIGN_LEAD
+  UPDATE_FIELD
+  CREATE_DEAL
+  SEND_EMAIL
+}
+
+enum ReportType {
+  PIPELINE
+  CONVERSION
+  ACTIVITY
+  REVENUE
+  EMPLOYEE_PERFORMANCE
+  LEAD_SOURCE
+}
+
+enum MetricPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum InvoiceStatus {
+  DRAFT
+  PENDING
+  SENT
+  PAID
+  OVERDUE
+  CANCELLED
 }
