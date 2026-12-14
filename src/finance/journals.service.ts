@@ -20,23 +20,25 @@ export interface UpdateJournalDto {
   isActive?: boolean;
 }
 
+export interface JournalLineInput {
+  accountId: string;
+  description?: string;
+  debit: number;
+  credit: number;
+  partnerId?: string;
+  taxId?: string;
+  taxAmount?: number;
+  analyticAccountId?: string;
+  costCenterId?: string;
+  maturityDate?: Date | string;
+}
+
 export interface CreateJournalEntryDto {
   journalId: string;
   date: Date | string;
   reference?: string;
   notes?: string;
-  lines: Array<{
-    accountId: string;
-    description?: string;
-    debit: number;
-    credit: number;
-    partnerId?: string;
-    taxId?: string;
-    taxAmount?: number;
-    analyticAccountId?: string;
-    costCenterId?: string;
-    maturityDate?: Date | string;
-  }>;
+  lines: JournalLineInput[];
   currency?: string;
   sourceType?: string;
   sourceId?: string;
@@ -49,18 +51,7 @@ export interface UpdateJournalEntryDto {
   date?: Date | string;
   reference?: string;
   notes?: string;
-  lines?: Array<{
-    accountId: string;
-    description?: string;
-    debit: number;
-    credit: number;
-    partnerId?: string;
-    taxId?: string;
-    taxAmount?: number;
-    analyticAccountId?: string;
-    costCenterId?: string;
-    maturityDate?: Date | string;
-  }>;
+  lines?: JournalLineInput[];
   currency?: string;
   sourceType?: string;
   sourceId?: string;
@@ -73,6 +64,41 @@ export class JournalsService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
   ) {}
+
+  private validateLines(lines: JournalLineInput[]) {
+    if (!lines || lines.length < 2) {
+      throw new BadRequestException("Journal entry must have at least 2 lines");
+    }
+
+    let totalDebit = 0;
+    let totalCredit = 0;
+
+    for (const line of lines) {
+      const debit = Math.trunc(line.debit ?? 0);
+      const credit = Math.trunc(line.credit ?? 0);
+
+      if (debit < 0 || credit < 0) {
+        throw new BadRequestException("Debit and credit amounts must be non-negative");
+      }
+      if (debit > 0 && credit > 0) {
+        throw new BadRequestException("A line cannot have both debit and credit");
+      }
+      if (debit === 0 && credit === 0) {
+        throw new BadRequestException("A line must have either debit or credit");
+      }
+
+      totalDebit += debit;
+      totalCredit += credit;
+    }
+
+    if (totalDebit !== totalCredit) {
+      throw new BadRequestException(
+        `Journal entry is not balanced: total debit (${totalDebit}) !== total credit (${totalCredit})`
+      );
+    }
+
+    return { totalDebit, totalCredit };
+  }
 
   async list(companyId: string, includeInactive = false) {
     return this.prisma.journal.findMany({
@@ -175,7 +201,7 @@ export class JournalEntriesService {
     private readonly auditService: AuditService,
   ) {}
 
-  private validateLines(lines: Array<{ debit: number; credit: number }>) {
+  private validateLines(lines: JournalLineInput[]) {
     if (!lines || lines.length < 2) {
       throw new BadRequestException("Journal entry must have at least 2 lines");
     }
@@ -212,7 +238,7 @@ export class JournalEntriesService {
 
   async list(companyId: string, filters: {
     journalId?: string;
-    status?: JournalEntryStatus;
+    status?: "DRAFT" | "POSTED" | "CANCELLED";
     fromDate?: Date;
     toDate?: Date;
     sourceType?: string;
@@ -220,7 +246,7 @@ export class JournalEntriesService {
     limit?: number;
     offset?: number;
   }) {
-    const where: Prisma.JournalEntryWhereInput = { companyId, deletedAt: null };
+    const where: any = { companyId, deletedAt: null };
     if (filters.journalId) where.journalId = filters.journalId;
     if (filters.status) where.status = filters.status;
     if (filters.fromDate || filters.toDate) {
@@ -309,6 +335,7 @@ export class JournalEntriesService {
           reversalOfId: dto.reversalOfId ?? null,
           items: {
             create: dto.lines.map((line, index) => ({
+              companyId,
               accountId: line.accountId,
               description: line.description ?? null,
               debit: line.debit,
@@ -352,10 +379,6 @@ export class JournalEntriesService {
       this.validateLines(dto.lines);
     }
 
-    const beforeItems = entry.items;
-    const beforeTotalDebit = entry.totalDebit;
-    const beforeTotalCredit = entry.totalCredit;
-
     const entryData: Prisma.JournalEntryUpdateInput = {
       ...(dto.date !== undefined && { date: new Date(dto.date) }),
       ...(dto.reference !== undefined && { reference: dto.reference }),
@@ -372,8 +395,9 @@ export class JournalEntriesService {
         const { totalDebit, totalCredit } = this.validateLines(dto.lines);
         entryData.totalDebit = totalDebit;
         entryData.totalCredit = totalCredit;
-        (entryData as any).items = {
+        entryData.items = {
           create: dto.lines.map((line, index) => ({
+            companyId,
             accountId: line.accountId,
             description: line.description ?? null,
             debit: line.debit,
@@ -517,6 +541,7 @@ export class JournalEntriesService {
           postedById: actorId,
           items: {
             create: original.items.map((item) => ({
+              companyId,
               accountId: item.accountId,
               description: `Reversal: ${item.description ?? ""}`,
               debit: item.credit,

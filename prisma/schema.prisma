@@ -1550,17 +1550,23 @@ model JournalEntry {
 }
 
 model JournalItem {
-  id            String   @id @default(cuid())
-  companyId     String
-  entryId       String
-  entry         JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  accountId     String
-  account       Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
-  description   String
-  debit         Int        @default(0)
-  credit        Int        @default(0)
-  partnerId     String?    // Customer/Vendor ID
-  createdAt     DateTime   @default(now())
+  id                String   @id @default(cuid())
+  companyId         String
+  entryId           String
+  entry             JournalEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  accountId         String
+  account           Account    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  description       String
+  debit             Int        @default(0)
+  credit            Int        @default(0)
+  partnerId         String?    // Customer/Vendor ID
+  taxId             String?
+  taxAmount         Int?
+  analyticAccountId String?
+  costCenterId      String?
+  maturityDate      DateTime?
+  lineNumber        Int        @default(0)
+  createdAt         DateTime   @default(now())
 
   @@index([companyId, entryId])
   @@index([accountId, entryId])

@@ -208,14 +208,14 @@ export class BillingSettingsService {
     const updated = await this.prisma.billingSettings.update({
       where: { companyId },
       data: {
-        ...(dto.companyProfile !== undefined && { companyProfile: dto.companyProfile }),
-        ...(dto.currencies !== undefined && { currencies: dto.currencies }),
-        ...(dto.taxes !== undefined && { taxes: dto.taxes }),
-        ...(dto.paymentMethods !== undefined && { paymentMethods: dto.paymentMethods }),
-        ...(dto.invoiceSequence !== undefined && { invoiceSequence: dto.invoiceSequence }),
-        ...(dto.quotationSequence !== undefined && { quotationSequence: dto.quotationSequence }),
-        ...(dto.estimateSequence !== undefined && { estimateSequence: dto.estimateSequence }),
-        ...(dto.proposalSequence !== undefined && { proposalSequence: dto.proposalSequence }),
+        ...(dto.companyProfile !== undefined && { companyProfile: dto.companyProfile as any }),
+        ...(dto.currencies !== undefined && { currencies: dto.currencies as any }),
+        ...(dto.taxes !== undefined && { taxes: dto.taxes as any }),
+        ...(dto.paymentMethods !== undefined && { paymentMethods: dto.paymentMethods as any }),
+        ...(dto.invoiceSequence !== undefined && { invoiceSequence: dto.invoiceSequence as any }),
+        ...(dto.quotationSequence !== undefined && { quotationSequence: dto.quotationSequence as any }),
+        ...(dto.estimateSequence !== undefined && { estimateSequence: dto.estimateSequence as any }),
+        ...(dto.proposalSequence !== undefined && { proposalSequence: dto.proposalSequence as any }),
       },
     });
 

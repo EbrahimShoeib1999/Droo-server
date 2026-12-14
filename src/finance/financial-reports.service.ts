@@ -206,7 +206,7 @@ export class FinancialReportsService {
         credit: entry.credit,
         balanceChange: entry.balanceChange,
         runningBalance,
-        description: entry.description,
+        description: entry.description ?? "",
       };
     });
 

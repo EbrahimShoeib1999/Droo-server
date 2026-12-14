@@ -80,23 +80,7 @@ export class DocumentAccountingService {
     };
   }
 
-  async postInvoice(
-    companyId: string,
-    actorId: string,
-    invoiceId: string,
-    customMapping?: Partial<InvoiceAccountingMapping>,
-  ) {
-    const invoice = await this.prisma.invoice.findFirst({
-      where: { id: invoiceId, companyId },
-      include: { items: true, customer: true },
-    });
-    if (!invoice) throw new NotFoundException("Invoice not found");
-    if (invoice.status === "CANCELLED") throw new BadRequestException("Cannot post cancelled invoice");
-    if (invoice.journalEntryId) throw new BadRequestException("Invoice already posted");
-
-    const defaultAccounts = await this.getDefaultAccounts(companyId);
-    const mapping = { ...defaultAccounts, ...customMapping };
-
+  private buildInvoiceLines(invoice: any, mapping: any): any[] {
     const lines = [];
 
     // Revenue lines
@@ -153,60 +137,23 @@ export class DocumentAccountingService {
             description: `COGS for ${item.description}`,
             debit: item.unitPrice * item.quantity,
             credit: 0,
+            costCenterId: product.costCenterId,
           });
           lines.push({
             accountId: mapping.inventoryAccountId!,
             description: `Inventory reduction for ${item.description}`,
             debit: 0,
             credit: item.unitPrice * item.quantity,
+            costCenterId: product.costCenterId,
           });
         }
       }
     }
 
-    // Create journal entry
-    const journal = await this.prisma.journal.findFirst({
-      where: { companyId: companyId, code: "SAL" },
-    });
-    if (!journal) throw new BadRequestException("Sales journal not configured");
-
-    const entry = await this.accountingEngine.createDraft(companyId, defaultAccounts.salesRevenue!, {
-      journalId: journal.id,
-      date: invoice.issueDate,
-      reference: invoice.invoiceNumber,
-      notes: `Auto-posted from invoice ${invoice.invoiceNumber}`,
-      lines,
-      sourceType: "invoice",
-      sourceId: invoice.id,
-    });
-
-    await this.accountingEngine.post(companyId, entry.id, entry.id);
-
-    await this.prisma.invoice.update({
-      where: { id: invoiceId },
-      data: { journalEntryId: entry.id, status: "POSTED", postedAt: new Date() },
-    });
-
-    return entry;
+    return lines;
   }
 
-  async postBill(
-    companyId: string,
-    actorId: string,
-    billId: string,
-    customMapping?: Partial<BillAccountingMapping>,
-  ) {
-    const bill = await this.prisma.bill.findFirst({
-      where: { id: billId, companyId },
-      include: { items: true },
-    });
-    if (!bill) throw new NotFoundException("Bill not found");
-    if (bill.status === "CANCELLED") throw new BadRequestException("Cannot post cancelled bill");
-    if (bill.journalEntryId) throw new BadRequestException("Bill already posted");
-
-    const defaultAccounts = await this.getDefaultAccounts(companyId);
-    const mapping = { ...defaultAccounts, ...customMapping };
-
+  private buildBillLines(bill: any, mapping: any): any[] {
     const lines = [];
 
     // Expense lines
@@ -216,7 +163,7 @@ export class DocumentAccountingService {
         description: item.description,
         debit: item.total,
         credit: 0,
-        costCenterId: item.costCenterId,
+        costCenterId: item.costCenterId ?? undefined,
       });
     }
 
@@ -248,46 +195,10 @@ export class DocumentAccountingService {
       credit: bill.grandTotal,
     });
 
-    const journal = await this.prisma.journal.findFirst({
-      where: { companyId: companyId, code: "PUR" },
-    });
-    if (!journal) throw new BadRequestException("Purchase journal not configured");
-
-    const entry = await this.accountingEngine.createDraft(companyId, defaultAccounts.expenseAccountId!, {
-      journalId: journal.id,
-      date: bill.issueDate,
-      reference: bill.billNumber,
-      notes: `Auto-posted from bill ${bill.billNumber}`,
-      lines,
-      sourceType: "bill",
-      sourceId: bill.id,
-    });
-
-    await this.accountingEngine.post(companyId, entry.id, entry.id);
-
-    await this.prisma.bill.update({
-      where: { id: billId },
-      data: { journalEntryId: entry.id, status: "POSTED", postedAt: new Date() },
-    });
-
-    return entry;
+    return lines;
   }
 
-  async postPayment(
-    companyId: string,
-    actorId: string,
-    paymentId: string,
-    customMapping?: Partial<PaymentAccountingMapping>,
-  ) {
-    const payment = await this.prisma.payment.findFirst({
-      where: { id: paymentId, companyId },
-    });
-    if (!payment) throw new NotFoundException("Payment not found");
-    if (payment.journalEntryId) throw new BadRequestException("Payment already posted");
-
-    const defaultAccounts = await this.getDefaultAccounts(companyId);
-    const mapping = { ...defaultAccounts, ...customMapping };
-
+  private async buildPaymentLines(payment: any, mapping: any): Promise<any[]> {
     const lines = [];
 
     if (payment.type === "RECEIPT") {
@@ -353,12 +264,136 @@ export class DocumentAccountingService {
       }
     }
 
+    return lines;
+  }
+
+  private buildVoucherLines(voucher: any): any[] {
+    const lines = [];
+
+    for (const item of voucher.items) {
+      lines.push({
+        accountId: item.accountId,
+        description: item.description,
+        debit: item.debit,
+        credit: item.credit,
+        partnerId: item.partyId,
+      });
+    }
+
+    return lines;
+  }
+
+  async postInvoice(
+    companyId: string,
+    actorId: string,
+    invoiceId: string,
+    customMapping?: Partial<InvoiceAccountingMapping>,
+  ) {
+    const invoice = await this.prisma.invoice.findFirst({
+      where: { id: invoiceId, companyId },
+      include: { items: true, customer: true },
+    });
+    if (!invoice) throw new NotFoundException("Invoice not found");
+    if (invoice.status === "CANCELLED") throw new BadRequestException("Cannot post cancelled invoice");
+    if (invoice.journalEntryId) throw new BadRequestException("Invoice already posted");
+
+    const defaultAccounts = await this.getDefaultAccounts(companyId);
+    const mapping = { ...defaultAccounts, ...customMapping };
+
+    const lines = this.buildInvoiceLines(invoice, mapping);
+
     const journal = await this.prisma.journal.findFirst({
-      where: { companyId: companyId, code: "BNK" },
+      where: { companyId, code: "SAL" },
+    });
+    if (!journal) throw new BadRequestException("Sales journal not configured");
+
+    const entry = await this.accountingEngine.createDraft(companyId, actorId, {
+      journalId: journal.id,
+      date: invoice.issueDate,
+      reference: invoice.invoiceNumber,
+      notes: `Auto-posted from invoice ${invoice.invoiceNumber}`,
+      lines,
+      sourceType: "invoice",
+      sourceId: invoice.id,
+    });
+
+    await this.accountingEngine.post(companyId, entry.id, entry.id);
+
+    await this.prisma.invoice.update({
+      where: { id: invoiceId },
+      data: { journalEntryId: entry.id, status: "POSTED", postedAt: new Date() },
+    });
+
+    return entry;
+  }
+
+  async postBill(
+    companyId: string,
+    actorId: string,
+    billId: string,
+    customMapping?: Partial<BillAccountingMapping>,
+  ) {
+    const bill = await this.prisma.bill.findFirst({
+      where: { id: billId, companyId },
+      include: { items: true },
+    });
+    if (!bill) throw new NotFoundException("Bill not found");
+    if (bill.status === "CANCELLED") throw new BadRequestException("Cannot post cancelled bill");
+    if (bill.journalEntryId) throw new BadRequestException("Bill already posted");
+
+    const defaultAccounts = await this.getDefaultAccounts(companyId);
+    const mapping = { ...defaultAccounts, ...customMapping };
+
+    const lines = this.buildBillLines(bill, mapping);
+
+    const journal = await this.prisma.journal.findFirst({
+      where: { companyId, code: "PUR" },
+    });
+    if (!journal) throw new BadRequestException("Purchase journal not configured");
+
+    const entry = await this.accountingEngine.createDraft(companyId, actorId, {
+      journalId: journal.id,
+      date: bill.issueDate,
+      reference: bill.billNumber,
+      notes: `Auto-posted from bill ${bill.billNumber}`,
+      lines,
+      sourceType: "bill",
+      sourceId: bill.id,
+    });
+
+    await this.accountingEngine.post(companyId, entry.id, entry.id);
+
+    await this.prisma.bill.update({
+      where: { id: billId },
+      data: { journalEntryId: entry.id, status: "POSTED", postedAt: new Date() },
+    });
+
+    return entry;
+  }
+
+  async postPayment(
+    companyId: string,
+    actorId: string,
+    paymentId: string,
+    customMapping?: Partial<PaymentAccountingMapping>,
+  ) {
+    const payment = await this.prisma.payment.findFirst({
+      where: { id: paymentId, companyId },
+    });
+    if (!payment) throw new NotFoundException("Payment not found");
+    if (payment.journalEntryId) throw new BadRequestException("Payment already posted");
+
+    const defaultAccounts = await this.getDefaultAccounts(companyId);
+    const mapping = { ...defaultAccounts, ...customMapping };
+
+    const lines = await this.buildPaymentLines(payment, mapping);
+
+    const journal = await this.prisma.journal.findFirst({
+      where: { companyId, code: "BNK" },
     });
     if (!journal) throw new BadRequestException("Bank journal not configured");
 
-    const entry = await this.accountingEngine.createDraft(companyId, defaultAccounts.bankAccount!, {
+    const entry = await this.accountingEngine.createDraft(companyId, actorId, {
       journalId: journal.id,
       date: payment.paidAt,
       reference: payment.paymentNumber,
@@ -392,25 +427,15 @@ export class DocumentAccountingService {
     if (voucher.status !== "POSTED") throw new BadRequestException("Only posted vouchers can create journal entries");
     if (voucher.journalEntryId) throw new BadRequestException("Voucher already posted to journal");
 
-    const lines = [];
-
-    for (const item of voucher.items) {
-      lines.push({
-        accountId: item.accountId,
-        description: item.description,
-        debit: item.debit,
-        credit: item.credit,
-        partnerId: item.partyId,
-      });
-    }
+    const lines = this.buildVoucherLines(voucher);
 
     const journalCode = voucher.type === "RECEIPT" ? "BNK" : voucher.type === "PAYMENT" ? "BNK" : "GEN";
     const journal = await this.prisma.journal.findFirst({
-      where: { companyId: companyId, code: journalCode },
+      where: { companyId, code: journalCode },
     });
     if (!journal) throw new BadRequestException(`${journalCode} journal not configured`);
 
-    const entry = await this.accountingEngine.createDraft(companyId, lines[0]?.accountId!, {
+    const entry = await this.accountingEngine.createDraft(companyId, actorId, {
       journalId: journal.id,
       date: voucher.date,
       reference: voucher.voucherNumber,

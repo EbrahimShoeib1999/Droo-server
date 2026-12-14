@@ -6,7 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
-import { Prisma, AccountType, JournalEntryStatus, JournalLine } from "@prisma/client";
+import { Prisma, AccountType, JournalEntryStatus } from "@prisma/client";
 
 export interface JournalLineInput {
   accountId: string;
@@ -204,7 +204,7 @@ export class AccountingEngineService {
           date,
           reference: input.reference ?? null,
           notes: input.notes ?? null,
-          status: JournalEntryStatus.DRAFT,
+          status: "DRAFT",
           createdById: actorId,
           totalDebit,
           totalCredit,
@@ -275,7 +275,7 @@ export class AccountingEngineService {
         throw new NotFoundException("Journal entry not found");
       }
 
-      if (existing.status === JournalEntryStatus.POSTED) {
+      if (existing.status === "POSTED") {
         if (input.idempotencyKey) {
           const existingKey = await tx.idempotencyKey.findUnique({
             where: { key: input.idempotencyKey },
@@ -287,7 +287,7 @@ export class AccountingEngineService {
         throw new BadRequestException("Journal entry already posted");
       }
 
-      if (existing.status === JournalEntryStatus.CANCELLED) {
+      if (existing.status === "CANCELLED") {
         throw new BadRequestException("Cannot post a cancelled journal entry");
       }
 
@@ -295,7 +295,7 @@ export class AccountingEngineService {
         const original = await tx.journalEntry.findUnique({
           where: { id: existing.reversalOfId },
         });
-        if (!original || original.status !== JournalEntryStatus.POSTED) {
+        if (!original || original.status !== "POSTED") {
           throw new BadRequestException("Cannot post reversal of non-posted entry");
         }
       }
@@ -317,7 +317,7 @@ export class AccountingEngineService {
       const posted = await tx.journalEntry.update({
         where: { id: entryId },
         data: {
-          status: JournalEntryStatus.POSTED,
+          status: "POSTED",
           postedAt: new Date(),
           postedById: actorId,
         },
@@ -393,7 +393,7 @@ export class AccountingEngineService {
   ) {
     return this.prisma.$transaction(async (tx) => {
       const original = await tx.journalEntry.findFirst({
-        where: { id: entryId, companyId, status: JournalEntryStatus.POSTED },
+        where: { id: entryId, companyId, status: "POSTED" },
         include: { items: { include: { account: true } } },
       });
 
@@ -402,7 +402,7 @@ export class AccountingEngineService {
       }
 
       const existingReversal = await tx.journalEntry.findFirst({
-        where: { reversalOfId: entryId, status: { not: JournalEntryStatus.CANCELLED } },
+        where: { reversalOfId: entryId, status: { not: "CANCELLED" } },
       });
 
       if (existingReversal) {
@@ -419,7 +419,7 @@ export class AccountingEngineService {
           date: reversalDateToUse,
           reference: `REV-${original.journalNumber}`,
           notes: `Reversal of ${original.journalNumber}: ${reason}`,
-          status: JournalEntryStatus.POSTED,
+          status: "POSTED",
           createdById: actorId,
           totalDebit: original.totalCredit,
           totalCredit: original.totalDebit,
@@ -432,7 +432,7 @@ export class AccountingEngineService {
           items: {
             create: original.items.map((item) => ({
               accountId: item.accountId,
-              description: `Reversal: ${item.description ?? original.notes ?? ""}`,
+              description: `Reversal: ${item.description ?? ""}`,
               debit: item.credit,
               credit: item.debit,
               partnerId: item.partnerId,
@@ -497,11 +497,7 @@ export class AccountingEngineService {
     includeZeroBalance = false,
   ) {
     const accounts = await this.prisma.account.findMany({
-      where: {
-        companyId,
-        isActive: true,
-        deletedAt: null,
-      },
+      where: { companyId, isActive: true, deletedAt: null },
       orderBy: { code: "asc" },
     });
 
@@ -595,7 +591,7 @@ export class AccountingEngineService {
           credit: entry.credit,
           balanceChange: entry.balanceChange,
           runningBalance,
-          description: entry.description,
+          description: entry.description ?? "",
         };
       }),
       closingBalance: runningBalance,
