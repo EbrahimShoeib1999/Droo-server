@@ -1,0 +1,101 @@
+import {
+  Controller,
+  Get,
+  Query,
+  UseGuards,
+} from "@nestjs/common";
+import { IsOptional, IsString, IsDateString } from "class-validator";
+import { FinancialReportsService } from "./financial-reports.service.js";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+
+export class FinancialReportsQuery {
+  @IsOptional()
+  @IsDateString()
+  asOfDate?: string;
+
+  @IsOptional()
+  @IsDateString()
+  fromDate?: string;
+
+  @IsOptional()
+  @IsDateString()
+  toDate?: string;
+
+  @IsOptional()
+  @IsString()
+  accountId?: string;
+
+  @IsOptional()
+  @IsString()
+  includeZeroBalance?: string;
+}
+
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("finance")
+@Controller("finance/reports")
+export class FinancialReportsController {
+  constructor(private readonly reportsService: FinancialReportsService) {}
+
+  @Get("trial-balance")
+  @RequirePermission("finance.reports.view")
+  async getTrialBalance(
+    @CurrentUser() user: any,
+    @Query() query: FinancialReportsQuery,
+  ) {
+    return this.reportsService.getTrialBalance(
+      user.companyId,
+      query.asOfDate ? new Date(query.asOfDate) : new Date(),
+      query.includeZeroBalance === "true",
+    );
+  }
+
+  @Get("general-ledger")
+  @RequirePermission("finance.reports.view")
+  async getGeneralLedger(
+    @CurrentUser() user: any,
+    @Query() query: FinancialReportsQuery,
+  ) {
+    if (!query.accountId || !query.fromDate || !query.toDate) {
+      throw new Error("accountId, fromDate, and toDate are required");
+    }
+    return this.reportsService.getGeneralLedger(
+      user.companyId,
+      query.accountId,
+      new Date(query.fromDate),
+      new Date(query.toDate),
+    );
+  }
+
+  @Get("profit-loss")
+  @RequirePermission("finance.reports.view")
+  async getProfitLoss(
+    @CurrentUser() user: any,
+    @Query() query: FinancialReportsQuery,
+  ) {
+    if (!query.fromDate || !query.toDate) {
+      throw new Error("fromDate and toDate are required");
+    }
+    return this.reportsService.getProfitLoss(
+      user.companyId,
+      new Date(query.fromDate),
+      new Date(query.toDate),
+    );
+  }
+
+  @Get("balance-sheet")
+  @RequirePermission("finance.reports.view")
+  async getBalanceSheet(
+    @CurrentUser() user: any,
+    @Query() query: FinancialReportsQuery,
+  ) {
+    return this.reportsService.getBalanceSheet(
+      user.companyId,
+      query.asOfDate ? new Date(query.asOfDate) : new Date(),
+    );
+  }
+}

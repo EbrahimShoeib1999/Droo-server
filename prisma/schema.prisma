@@ -154,6 +154,7 @@ model Company {
     accounts                  Account[]
     journals                  Journal[]
     journalEntries            JournalEntry[]
+    generalLedger             GeneralLedger[]
     bills                     Bill[]
     payments                  Payment[]
     vouchers                  Voucher[]
@@ -1384,6 +1385,8 @@ model Invoice {
   currency           String           @default("SAR")
   notes              String?
   termsAndConditions String?
+  journalEntryId     String?
+  journalEntry       JournalEntry?    @relation(fields: [journalEntryId], references: [id])
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
   deletedAt          DateTime?
@@ -1398,6 +1401,7 @@ model Invoice {
   @@index([status])
   @@index([customerId])
   @@index([deletedAt])
+  @@index([journalEntryId])
 }
 
 model InvoiceItem {
@@ -1464,6 +1468,7 @@ model Account {
   journalItems        JournalItem[]
   bankAccounts        BankAccount[]
   voucherItems        VoucherItem[]
+  generalLedger       GeneralLedger[]
 
   @@unique([companyId, code])
   @@index([companyId, type])
@@ -1485,6 +1490,7 @@ model Journal {
   companyId   String
   code        String   // e.g., SAL, BNK, MISC
   name        String
+  description String?
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1506,6 +1512,7 @@ model JournalEntry {
   companyId     String
   journalId     String
   journal       Journal             @relation(fields: [journalId], references: [id], onDelete: Restrict)
+  journalNumber String              @unique
   date          DateTime
   reference     String
   memo          String
@@ -1514,6 +1521,12 @@ model JournalEntry {
   createdBy     User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
   totalDebit    Int
   totalCredit   Int
+  currency      String              @default("SAR")
+  sourceType    String?
+  sourceId      String?
+  reversalOfId  String?             @unique
+  reversalOf    JournalEntry?       @relation("JournalEntryReversal", fields: [reversalOfId], references: [id])
+  reversal      JournalEntry?       @relation("JournalEntryReversal")
   postedAt      DateTime?
   postedById    String?
   postedBy      User?               @relation("PostedJournalEntries", fields: [postedById], references: [id])
@@ -1522,11 +1535,18 @@ model JournalEntry {
   deletedAt     DateTime?
   company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
   items         JournalItem[]
+  invoices      Invoice[]
+  bills         Bill[]
+  payments      Payment[]
+  vouchers      Voucher[]
+  generalLedger GeneralLedger[]
 
   @@index([companyId, date])
   @@index([companyId, status])
   @@index([journalId, date])
   @@index([deletedAt])
+  @@index([sourceType, sourceId])
+  @@index([reversalOfId])
 }
 
 model JournalItem {
@@ -1559,6 +1579,39 @@ enum BillStatus {
   CANCELLED
 }
 
+// ============================================================================
+// Idempotency Keys & General Ledger
+// ============================================================================
+
+model IdempotencyKey {
+  id           String   @id @default(cuid())
+  key          String   @unique
+  resourceType String
+  resourceId   String
+  createdAt    DateTime @default(now())
+
+  @@index([resourceType, resourceId])
+}
+
+model GeneralLedger {
+  id            String   @id @default(cuid())
+  companyId     String
+  accountId     String
+  account       Account  @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  journalEntryId String?
+  journalEntry   JournalEntry? @relation(fields: [journalEntryId], references: [id])
+  debit         Int        @default(0)
+  credit        Int        @default(0)
+  balanceChange Int
+  description   String?
+  createdAt     DateTime   @default(now())
+  company       Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, accountId])
+  @@index([journalEntryId])
+  @@index([createdAt])
+}
+
 model Bill {
   id                    String      @id @default(cuid())
   companyId             String
@@ -1576,6 +1629,8 @@ model Bill {
   currency              String      @default("SAR")
   notes                 String?
   termsAndConditions    String?
+  journalEntryId        String?
+  journalEntry          JournalEntry? @relation(fields: [journalEntryId], references: [id])
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
   deletedAt             DateTime?
@@ -1587,6 +1642,7 @@ model Bill {
   @@index([companyId, status])
   @@index([vendorId])
   @@index([deletedAt])
+  @@index([journalEntryId])
 }
 
 model BillItem {
@@ -1653,12 +1709,15 @@ model Payment {
   bankAccountId     String?
   voucher           Voucher?      @relation(fields: [voucherId], references: [id])
   voucherId         String?
+  journalEntryId    String?
+  journalEntry      JournalEntry? @relation(fields: [journalEntryId], references: [id])
 
   @@unique([companyId, paymentNumber])
   @@index([companyId, type])
   @@index([invoiceId])
   @@index([billId])
   @@index([bankAccountId])
+  @@index([journalEntryId])
   @@index([deletedAt])
 }
 
@@ -1690,10 +1749,13 @@ model Voucher {
   company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   items           VoucherItem[]
   payments        Payment[]
+  journalEntryId  String?
+  journalEntry    JournalEntry? @relation(fields: [journalEntryId], references: [id])
 
   @@unique([companyId, voucherNumber])
   @@index([companyId, type, date])
   @@index([deletedAt])
+  @@index([journalEntryId])
 }
 
 model VoucherItem {

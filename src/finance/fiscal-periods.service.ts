@@ -1,0 +1,329 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
+import { Prisma } from "@prisma/client";
+
+export interface CreateFiscalPeriodDto {
+  name: string;
+  startDate: Date | string;
+  endDate: Date | string;
+}
+
+export interface UpdateFiscalPeriodDto {
+  name?: string;
+  isClosed?: boolean;
+}
+
+export interface CreateBillingSettingsDto {
+  companyProfile?: Record<string, unknown>;
+  currencies?: Record<string, unknown>;
+  taxes?: Record<string, unknown>;
+  paymentMethods?: Record<string, unknown>;
+  invoiceSequence?: Record<string, unknown>;
+  quotationSequence?: Record<string, unknown>;
+  estimateSequence?: Record<string, unknown>;
+  proposalSequence?: Record<string, unknown>;
+}
+
+export interface UpdateBillingSettingsDto {
+  companyProfile?: Record<string, unknown>;
+  currencies?: Record<string, unknown>;
+  taxes?: Record<string, unknown>;
+  paymentMethods?: Record<string, unknown>;
+  invoiceSequence?: Record<string, unknown>;
+  quotationSequence?: Record<string, unknown>;
+  estimateSequence?: Record<string, unknown>;
+  proposalSequence?: Record<string, unknown>;
+}
+
+export interface CreateDocumentSequenceDto {
+  type: string;
+  prefix: string;
+  nextNumber?: number;
+  padding?: number;
+}
+
+export interface UpdateDocumentSequenceDto {
+  prefix?: string;
+  nextNumber?: number;
+  padding?: number;
+}
+
+@Injectable()
+export class FiscalPeriodsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async list(companyId: string) {
+    return this.prisma.fiscalPeriod.findMany({
+      where: { companyId },
+      orderBy: { startDate: "desc" },
+    });
+  }
+
+  async get(companyId: string, id: string) {
+    const period = await this.prisma.fiscalPeriod.findFirst({
+      where: { id, companyId },
+    });
+    if (!period) throw new NotFoundException("Fiscal period not found");
+    return period;
+  }
+
+  async create(companyId: string, actorId: string, dto: CreateFiscalPeriodDto) {
+    const startDate = new Date(dto.startDate);
+    const endDate = new Date(dto.endDate);
+
+    if (startDate >= endDate) {
+      throw new BadRequestException("Start date must be before end date");
+    }
+
+    const overlapping = await this.prisma.fiscalPeriod.findFirst({
+      where: {
+        companyId,
+        OR: [
+          { startDate: { lte: endDate }, endDate: { gte: startDate } },
+        ],
+      },
+    });
+    if (overlapping) throw new BadRequestException("Fiscal periods cannot overlap");
+
+    const period = await this.prisma.fiscalPeriod.create({
+      data: {
+        companyId,
+        name: dto.name,
+        startDate,
+        endDate,
+        isClosed: false,
+      },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "FISCAL_PERIOD_CREATED",
+      resourceType: "FiscalPeriod",
+      resourceId: period.id,
+      after: { name: period.name, startDate: period.startDate.toISOString(), endDate: period.endDate.toISOString() },
+    });
+
+    return period;
+  }
+
+  async update(companyId: string, actorId: string, id: string, dto: UpdateFiscalPeriodDto) {
+    const period = await this.prisma.fiscalPeriod.findFirst({
+      where: { id, companyId },
+    });
+    if (!period) throw new NotFoundException("Fiscal period not found");
+
+    if (period.isClosed && dto.isClosed === false) {
+      throw new ForbiddenException("Cannot reopen a closed fiscal period");
+    }
+
+    if (dto.name !== undefined) {
+      const existing = await this.prisma.fiscalPeriod.findFirst({
+        where: { companyId, name: dto.name, id: { not: id } },
+      });
+      if (existing) throw new BadRequestException("Fiscal period name already exists");
+    }
+
+    const before = { ...period };
+    const updated = await this.prisma.fiscalPeriod.update({
+      where: { id },
+      data: {
+        ...(dto.name !== undefined && { name: dto.name }),
+        ...(dto.isClosed !== undefined && { isClosed: dto.isClosed, closedAt: dto.isClosed ? new Date() : null, closedById: dto.isClosed ? actorId : null }),
+      },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: dto.isClosed ? "FISCAL_PERIOD_CLOSED" : "FISCAL_PERIOD_UPDATED",
+      resourceType: "FiscalPeriod",
+      resourceId: id,
+      before: { isClosed: before.isClosed, name: before.name },
+      after: { isClosed: updated.isClosed, name: updated.name },
+    });
+
+    return updated;
+  }
+
+  async close(companyId: string, actorId: string, id: string) {
+    const period = await this.prisma.fiscalPeriod.findFirst({
+      where: { id, companyId },
+    });
+    if (!period) throw new NotFoundException("Fiscal period not found");
+    if (period.isClosed) throw new BadRequestException("Period already closed");
+
+    const updated = await this.prisma.fiscalPeriod.update({
+      where: { id },
+      data: { isClosed: true, closedAt: new Date(), closedById: actorId },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "FISCAL_PERIOD_CLOSED",
+      resourceType: "FiscalPeriod",
+      resourceId: id,
+      after: { isClosed: true, closedAt: updated.closedAt },
+    });
+
+    return updated;
+  }
+}
+
+@Injectable()
+export class BillingSettingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async get(companyId: string) {
+    let settings = await this.prisma.billingSettings.findUnique({
+      where: { companyId },
+    });
+    if (!settings) {
+      settings = await this.prisma.billingSettings.create({
+        data: {
+          companyId,
+          companyProfile: {},
+          currencies: { base: "SAR", enabled: ["SAR"] },
+          taxes: { defaultRate: 15 },
+          paymentMethods: { enabled: ["CASH", "BANK_TRANSFER"] },
+          invoiceSequence: { prefix: "INV-", nextNumber: 1, padding: 4 },
+          quotationSequence: { prefix: "QUO-", nextNumber: 1, padding: 4 },
+          estimateSequence: { prefix: "EST-", nextNumber: 1, padding: 4 },
+          proposalSequence: { prefix: "PRO-", nextNumber: 1, padding: 4 },
+        },
+      });
+    }
+    return settings;
+  }
+
+  async update(companyId: string, actorId: string, dto: UpdateBillingSettingsDto) {
+    const before = await this.get(companyId);
+    const updated = await this.prisma.billingSettings.update({
+      where: { companyId },
+      data: {
+        ...(dto.companyProfile !== undefined && { companyProfile: dto.companyProfile }),
+        ...(dto.currencies !== undefined && { currencies: dto.currencies }),
+        ...(dto.taxes !== undefined && { taxes: dto.taxes }),
+        ...(dto.paymentMethods !== undefined && { paymentMethods: dto.paymentMethods }),
+        ...(dto.invoiceSequence !== undefined && { invoiceSequence: dto.invoiceSequence }),
+        ...(dto.quotationSequence !== undefined && { quotationSequence: dto.quotationSequence }),
+        ...(dto.estimateSequence !== undefined && { estimateSequence: dto.estimateSequence }),
+        ...(dto.proposalSequence !== undefined && { proposalSequence: dto.proposalSequence }),
+      },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "BILLING_SETTINGS_UPDATED",
+      resourceType: "BillingSettings",
+      resourceId: companyId,
+      before: { currencies: before.currencies, taxes: before.taxes },
+      after: { currencies: updated.currencies, taxes: updated.taxes },
+    });
+
+    return updated;
+  }
+}
+
+@Injectable()
+export class DocumentSequencesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async list(companyId: string) {
+    return this.prisma.documentSequence.findMany({
+      where: { companyId },
+      orderBy: { type: "asc" },
+    });
+  }
+
+  async get(companyId: string, id: string) {
+    const seq = await this.prisma.documentSequence.findFirst({
+      where: { id, companyId },
+    });
+    if (!seq) throw new NotFoundException("Document sequence not found");
+    return seq;
+  }
+
+  async getByType(companyId: string, type: string) {
+    return this.prisma.documentSequence.findUnique({
+      where: { companyId_type: { companyId, type } },
+    });
+  }
+
+  async create(companyId: string, actorId: string, dto: CreateDocumentSequenceDto) {
+    const existing = await this.prisma.documentSequence.findUnique({
+      where: { companyId_type: { companyId, type: dto.type } },
+    });
+    if (existing) throw new BadRequestException("Sequence for this type already exists");
+
+    const seq = await this.prisma.documentSequence.create({
+      data: {
+        companyId,
+        type: dto.type,
+        prefix: dto.prefix,
+        nextNumber: dto.nextNumber ?? 1,
+        padding: dto.padding ?? 4,
+      },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "DOCUMENT_SEQUENCE_CREATED",
+      resourceType: "DocumentSequence",
+      resourceId: seq.id,
+      after: { type: seq.type, prefix: seq.prefix, nextNumber: seq.nextNumber },
+    });
+
+    return seq;
+  }
+
+  async update(companyId: string, actorId: string, id: string, dto: UpdateDocumentSequenceDto) {
+    const seq = await this.prisma.documentSequence.findFirst({
+      where: { id, companyId },
+    });
+    if (!seq) throw new NotFoundException("Document sequence not found");
+
+    const before = { ...seq };
+    const updated = await this.prisma.documentSequence.update({
+      where: { id },
+      data: {
+        ...(dto.prefix !== undefined && { prefix: dto.prefix }),
+        ...(dto.nextNumber !== undefined && { nextNumber: dto.nextNumber }),
+        ...(dto.padding !== undefined && { padding: dto.padding }),
+      },
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "DOCUMENT_SEQUENCE_UPDATED",
+      resourceType: "DocumentSequence",
+      resourceId: id,
+      before: { prefix: before.prefix, nextNumber: before.nextNumber },
+      after: { prefix: updated.prefix, nextNumber: updated.nextNumber },
+    });
+
+    return updated;
+  }
+
+  async getNextNumber(companyId: string, type: string): Promise<string> {
+    const seq = await this.getByType(companyId, type);
+    if (!seq) throw new NotFoundException(`Sequence for type ${type} not found`);
+
+    const number = seq.nextNumber;
+    const formatted = seq.prefix + number.toString().padStart(seq.padding, "0");
+
+    await this.prisma.documentSequence.update({
+      where: { id: seq.id },
+      data: { nextNumber: { increment: 1 } },
+    });
+
+    return formatted;
+  }
+}
