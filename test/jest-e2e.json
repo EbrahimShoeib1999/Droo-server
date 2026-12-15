@@ -4,13 +4,13 @@
   "roots": ["<rootDir>/test"],
   "testMatch": ["**/*.e2e-spec.ts"],
   "transform": {
-    "^.+\\.ts$": ["ts-jest", { "tsconfig": "tsconfig.json" }]
+    "^.+\\.ts$": ["ts-jest", { "tsconfig": "tsconfig.json", "diagnostics": false, "useESM": true }]
   },
   "transformIgnorePatterns": [
-    "node_modules/(?!(@nestjs|@prisma|bcryptjs|uuid|supertest|class-validator|class-transformer|reflect-metadata))"
+    "node_modules/(?!(@nestjs|@nestjs/|@prisma|bcryptjs|uuid|supertest|class-validator|class-transformer|reflect-metadata))"
   ],
   "moduleFileExtensions": ["ts", "js", "json"],
-  "clearMocks": true,
   "resolver": "<rootDir>/jest.resolver.cjs",
+  "clearMocks": true,
   "testTimeout": 60000
 }

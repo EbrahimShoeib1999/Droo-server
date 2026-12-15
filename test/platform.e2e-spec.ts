@@ -1,11 +1,11 @@
 import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
-import * as bcrypt from "bcryptjs";
+import bcrypt from "bcryptjs";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app-setup";
 import { PrismaService } from "../src/common/prisma.service";
-import { loadEnv } from "../src/config/env";
+const { loadEnv } = require("../src/config/env");
 
 /**
  * Platform Control Plane e2e — exercises the real auth chain, granular RBAC,
@@ -13,11 +13,12 @@ import { loadEnv } from "../src/config/env";
  * All records are uniquely named, test-only, and removed in afterAll.
  * Never runs against NODE_ENV=production.
  */
-const describeSafe = loadEnv().NODE_ENV === "production" ? describe.skip : describe;
+const isProduction = process.env.NODE_ENV === "production";
+const describeSafe = isProduction ? describe.skip : describe;
 
 describeSafe("Platform APIs (e2e) — auth, RBAC, persistence, audit, jobs", () => {
-  let app: INestApplication;
-  let prisma: PrismaService;
+  let app;
+  let prisma;
   const suffix = Date.now().toString(36);
 
   const superEmail = `platform-e2e-super-${suffix}@darrow.test`;
@@ -26,16 +27,16 @@ describeSafe("Platform APIs (e2e) — auth, RBAC, persistence, audit, jobs", () 
   const companyName = `Platform E2E ${suffix}`;
   const password = "PlatformE2E123!";
 
-  let superAdminId: string;
-  let superToken: string;
-  let auditorToken: string;
-  let tenantToken: string;
-  let tenantUserId: string;
-  let tenantCompanyId: string | null = null;
-  let planId: string | null = null;
+  let superAdminId;
+  let superToken;
+  let auditorToken;
+  let tenantToken;
+  let tenantUserId;
+  let tenantCompanyId = null;
+  let planId = null;
   const planCode = `e2e-plan-${suffix}`;
 
-  async function login(email: string): Promise<string> {
+  async function login(email) {
     const response = await request(app.getHttpServer())
       .post("/api/v1/auth/login")
       .send({ email, password });
@@ -154,7 +155,7 @@ describeSafe("Platform APIs (e2e) — auth, RBAC, persistence, audit, jobs", () 
       .set("Authorization", `Bearer ${superToken}`)
       .send({ code: planCode, name: "E2E Plan", priceMonthly: 100 })
       .expect(201);
-    const createdPlanId = created.body.data.id as string;
+    const createdPlanId = created.body.data.id;
     planId = createdPlanId;
 
     const persisted = await prisma.subscriptionPlan.findUnique({ where: { id: createdPlanId } });
@@ -201,7 +202,7 @@ describeSafe("Platform APIs (e2e) — auth, RBAC, persistence, audit, jobs", () 
       .get("/api/v1/platform/jobs")
       .set("Authorization", `Bearer ${superToken}`)
       .expect(200);
-    const keys = jobs.body.data.jobs.map((job: { key: string }) => job.key);
+    const keys = jobs.body.data.jobs.map((job) => job.key);
     expect(keys).toEqual(expect.arrayContaining(["trial_expiration", "stale_session_cleanup"]));
 
     const runs = await request(app.getHttpServer())
