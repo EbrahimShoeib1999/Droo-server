@@ -299,6 +299,7 @@ export class JournalEntriesService {
 
     for (const line of dto.lines) {
       const account = accounts.find((a) => a.id === line.accountId);
+      if (!account) throw new NotFoundException("One or more accounts not found or not accessible");
       if (!account.isActive) throw new BadRequestException(`Account ${account.code} is inactive`);
       if (!account.allowManualEntries) {
         throw new BadRequestException(`Account ${account.code} does not allow manual entries`);
@@ -321,9 +322,10 @@ export class JournalEntriesService {
         data: {
           companyId,
           journalId: dto.journalId,
+          journalNumber: `JE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
           date,
-          reference: dto.reference ?? null,
-          notes: dto.notes ?? null,
+          reference: dto.reference ?? "",
+          memo: dto.notes ?? "",
           status: "DRAFT",
           createdById: actorId,
           totalDebit,
@@ -331,13 +333,12 @@ export class JournalEntriesService {
           currency: dto.currency ?? "SAR",
           sourceType: dto.sourceType ?? "manual",
           sourceId: dto.sourceId ?? null,
-          partnerId: dto.partnerId ?? null,
           reversalOfId: dto.reversalOfId ?? null,
           items: {
             create: dto.lines.map((line, index) => ({
               companyId,
-              accountId: line.accountId,
-              description: line.description ?? null,
+              account: { connect: { id: line.accountId } },
+              description: line.description ?? "",
               debit: line.debit,
               credit: line.credit,
               partnerId: line.partnerId ?? null,
@@ -382,24 +383,23 @@ export class JournalEntriesService {
     const entryData: Prisma.JournalEntryUpdateInput = {
       ...(dto.date !== undefined && { date: new Date(dto.date) }),
       ...(dto.reference !== undefined && { reference: dto.reference }),
-      ...(dto.notes !== undefined && { notes: dto.notes }),
+      ...(dto.notes !== undefined && { memo: dto.notes }),
       ...(dto.currency !== undefined && { currency: dto.currency }),
       ...(dto.sourceType !== undefined && { sourceType: dto.sourceType }),
       ...(dto.sourceId !== undefined && { sourceId: dto.sourceId }),
-      ...(dto.partnerId !== undefined && { partnerId: dto.partnerId }),
     };
 
     const updated = await this.prisma.$transaction(async (tx) => {
       if (dto.lines) {
-        await tx.journalEntryItem.deleteMany({ where: { entryId: id } });
+        await tx.journalItem.deleteMany({ where: { entryId: id } });
         const { totalDebit, totalCredit } = this.validateLines(dto.lines);
         entryData.totalDebit = totalDebit;
         entryData.totalCredit = totalCredit;
         entryData.items = {
           create: dto.lines.map((line, index) => ({
             companyId,
-            accountId: line.accountId,
-            description: line.description ?? null,
+            account: { connect: { id: line.accountId } },
+            description: line.description ?? "",
             debit: line.debit,
             credit: line.credit,
             partnerId: line.partnerId ?? null,
@@ -441,7 +441,7 @@ export class JournalEntriesService {
     }
     if (entry.status === "CANCELLED") throw new BadRequestException("Cannot post a cancelled entry");
 
-    this.validateLines(entry.items.map((i) => ({ debit: i.debit, credit: i.credit })));
+    this.validateLines(entry.items.map((i) => ({ accountId: i.accountId, description: i.description ?? "", debit: i.debit, credit: i.credit })));
 
     const period = await this.prisma.fiscalPeriod.findFirst({
       where: {
@@ -527,8 +527,9 @@ export class JournalEntriesService {
           companyId,
           journalId: original.journalId,
           date: reversalDateToUse,
+          journalNumber: `JE-REV-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
           reference: `REV-${original.journalNumber}`,
-          notes: `Reversal of ${original.journalNumber}: ${reason}`,
+          memo: `Reversal of ${original.journalNumber}: ${reason}`,
           status: "POSTED",
           createdById: actorId,
           totalDebit: original.totalCredit,
@@ -542,7 +543,7 @@ export class JournalEntriesService {
           items: {
             create: original.items.map((item) => ({
               companyId,
-              accountId: item.accountId,
+              account: { connect: { id: item.accountId } },
               description: `Reversal: ${item.description ?? ""}`,
               debit: item.credit,
               credit: item.debit,

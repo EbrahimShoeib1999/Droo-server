@@ -27,6 +27,7 @@ import { CustomModulesModule } from "./custom-modules/custom-modules.module.js";
 import { SearchModule } from "./search/search.module.js";
 import { ReportsModule } from "./reports/reports.module.js";
 import { StorageModule } from "./storage/storage.module.js";
+import { PayrollModule } from "./payroll/payroll.module.js";
 
 @Module({
   imports: [
@@ -58,6 +59,7 @@ import { StorageModule } from "./storage/storage.module.js";
     SearchModule,
     ReportsModule,
     StorageModule,
+    PayrollModule,
   ],
 })
 export class AppModule {}

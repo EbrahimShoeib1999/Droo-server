@@ -169,6 +169,10 @@ model Company {
     fixedAssetDepreciations   FixedAssetDepreciation[]
     zakatRecords              ZakatRecord[]
     fiscalPeriods             FiscalPeriod[]
+    payrollPeriods            PayrollPeriod[]
+    payrollSalaryComponents   PayrollSalaryComponent[]
+    payrollRuns               PayrollRun[]
+    payrollPayslips           PayrollPayslip[]
     billingSettings           BillingSettings?
     documentSequences         DocumentSequence[]
     milestones                Milestone[]
@@ -356,6 +360,7 @@ model Employee {
   directReports         Employee[]             @relation("EmployeeManager")
   user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   leaveBalances         EmployeeLeaveBalance[]
+  payslips              PayrollPayslip[]
   workLocations         EmployeeWorkLocation[]
   leaveRequests         LeaveRequest[]
   scheduleAssignments   ScheduleAssignment[]
@@ -1582,6 +1587,7 @@ enum BillStatus {
   DRAFT
   PENDING
   SENT
+  POSTED
   PAID
   OVERDUE
   CANCELLED
@@ -2103,6 +2109,118 @@ model FiscalPeriod {
   @@unique([companyId, name])
   @@index([companyId, startDate, endDate])
   @@index([isClosed])
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  POSTED
+  CANCELLED
+}
+
+enum PayrollComponentKind {
+  EARNING
+  DEDUCTION
+}
+
+enum PayrollComponentType {
+  FIXED
+  PERCENT_OF_BASIC
+}
+
+model PayrollPeriod {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  startDate DateTime
+  endDate   DateTime
+  isClosed  Boolean  @default(false)
+  closedAt  DateTime?
+  createdById String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  runs      PayrollRun[]
+
+  @@unique([companyId, name])
+  @@index([companyId, startDate, endDate])
+}
+
+model PayrollSalaryComponent {
+  id                 String               @id @default(cuid())
+  companyId          String
+  code               String
+  name               String
+  kind               PayrollComponentKind
+  type               PayrollComponentType @default(FIXED)
+  amountMinor        Int?
+  percentBasisPoints Int?
+  isActive           Boolean              @default(true)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  company            Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+model PayrollRun {
+  id             String           @id @default(cuid())
+  companyId      String
+  periodId       String
+  code           String
+  status         PayrollRunStatus @default(DRAFT)
+  currency       String           @default("SAR")
+  grossTotal     Int              @default(0)
+  deductionsTotal Int             @default(0)
+  netTotal       Int              @default(0)
+  employeeCount  Int              @default(0)
+  journalEntryId String?          @unique
+  generatedById  String?
+  approvedById   String?
+  approvedAt     DateTime?
+  postedById     String?
+  postedAt       DateTime?
+  notes          String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  period         PayrollPeriod    @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  payslips       PayrollPayslip[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+  @@index([periodId])
+  @@index([deletedAt])
+}
+
+model PayrollPayslip {
+  id                String   @id @default(cuid())
+  companyId         String
+  runId             String
+  employeeId        String
+  userId            String?
+  employeeNumber    String
+  basicSalary       Int      @default(0)
+  overtimeAmount    Int      @default(0)
+  allowancesTotal   Int      @default(0)
+  grossTotal        Int      @default(0)
+  deductionsTotal   Int      @default(0)
+  netTotal          Int      @default(0)
+  currency          String   @default("SAR")
+  lines             Json     @default("[]")
+  deductionCaseIds  String[] @default([])
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  run               PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee          Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, employeeId])
+  @@index([companyId, employeeId])
+  @@index([runId])
 }
 
 model BillingSettings {
@@ -3450,6 +3568,7 @@ enum InvoiceStatus {
   DRAFT
   PENDING
   SENT
+  POSTED
   PAID
   OVERDUE
   CANCELLED

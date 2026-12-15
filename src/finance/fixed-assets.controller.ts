@@ -87,6 +87,10 @@ export class UpdateFixedAssetBody {
   category?: string;
 
   @IsOptional()
+  @IsDateString()
+  purchaseDate?: string;
+
+  @IsOptional()
   @IsNumber()
   @Min(0)
   purchaseCost?: number;

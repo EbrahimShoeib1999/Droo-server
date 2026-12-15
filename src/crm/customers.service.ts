@@ -111,7 +111,7 @@ export class CustomersService {
       const user = await this.prisma.user.findFirst({
         where: {
           id: rawAssigned.trim(),
-          memberships: { some: { companyId: data.companyId, status: "ACTIVE" } },
+          memberships: { is: { companyId: data.companyId, status: "ACTIVE" } },
         },
       });
       if (user) {
@@ -258,7 +258,7 @@ export class CustomersService {
         const user = await this.prisma.user.findFirst({
           where: {
             id: rawAssigned.trim(),
-            memberships: { some: { companyId, status: "ACTIVE" } },
+            memberships: { is: { companyId, status: "ACTIVE" } },
           },
         });
         assignedToId = user ? user.id : null;

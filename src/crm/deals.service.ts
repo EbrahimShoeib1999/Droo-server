@@ -101,7 +101,7 @@ export class DealsService {
           id: trimmed,
           deletedAt: null,
           memberships: {
-            some: {
+            is: {
               companyId,
               status: "ACTIVE",
             },
@@ -231,7 +231,7 @@ export class DealsService {
             id: trimmed,
             deletedAt: null,
             memberships: {
-              some: {
+              is: {
                 companyId,
                 status: "ACTIVE",
               },

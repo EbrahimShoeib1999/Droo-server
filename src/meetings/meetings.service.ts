@@ -35,7 +35,7 @@ export class MeetingsService {
       ...(opts.status ? { status: opts.status } : {}),
       ...(opts.from || opts.to
         ? {
-            startAt: {
+            startTime: {
               ...(opts.from ? { gte: new Date(opts.from) } : {}),
               ...(opts.to ? { lte: new Date(opts.to) } : {}),
             },
@@ -46,7 +46,7 @@ export class MeetingsService {
     const [items, total] = await Promise.all([
       this.prisma.meeting.findMany({
         where,
-        orderBy: { startAt: "asc" },
+        orderBy: { startTime: "asc" },
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -79,18 +79,20 @@ export class MeetingsService {
   ) {
     this.assertCompany(companyId);
     const attendeeIds = Array.from(new Set([actorId, ...(dto.attendeeIds ?? [])]));
+    const durationMinutes = dto.durationMinutes ?? 30;
+    const startTime = new Date(dto.startAt);
     const created = await this.prisma.meeting.create({
       data: {
         companyId,
         title: dto.title,
-        team: dto.team ?? "",
-        agenda: dto.agenda ?? "",
-        startAt: new Date(dto.startAt),
-        durationMinutes: dto.durationMinutes ?? 30,
+        description: dto.agenda ?? "",
+        startTime,
+        endTime: new Date(startTime.getTime() + durationMinutes * 60000),
+        durationMinutes,
         location: dto.location ?? "",
         organizerId: actorId,
-        attendeeIds,
-        reminderMinutesBefore: dto.reminderMinutesBefore ?? 15,
+        entityType: "general",
+        attendees: attendeeIds,
         status: "scheduled",
       },
     });
@@ -101,7 +103,7 @@ export class MeetingsService {
       action: "MEETING_CREATED",
       resourceType: "Meeting",
       resourceId: created.id,
-      after: { title: created.title, startAt: created.startAt.toISOString() },
+      after: { title: created.title, startAt: created.startTime.toISOString() },
     });
 
     await Promise.all(
@@ -112,7 +114,7 @@ export class MeetingsService {
             companyId,
             userId: uid,
             title: `Meeting scheduled: ${created.title}`,
-            message: `${created.startAt.toISOString()} (${created.durationMinutes} min)`,
+            message: `${created.startTime.toISOString()} (${created.durationMinutes} min)`,
             type: "reminder",
             link: `/meetings/${created.id}`,
           }),
@@ -148,19 +150,20 @@ export class MeetingsService {
       throw new ForbiddenException("Only the organizer or an admin can update this meeting");
     }
 
+    const nextStart = dto.startAt !== undefined ? new Date(dto.startAt) : existing.startTime;
+    const nextDuration = dto.durationMinutes ?? existing.durationMinutes;
     const updated = await this.prisma.meeting.update({
       where: { id: existing.id },
       data: {
         ...(dto.title !== undefined && { title: dto.title }),
-        ...(dto.team !== undefined && { team: dto.team }),
-        ...(dto.agenda !== undefined && { agenda: dto.agenda }),
-        ...(dto.startAt !== undefined && { startAt: new Date(dto.startAt) }),
+        ...(dto.agenda !== undefined && { description: dto.agenda }),
+        ...((dto.startAt !== undefined || dto.durationMinutes !== undefined) && {
+          startTime: nextStart,
+          endTime: new Date(nextStart.getTime() + nextDuration * 60000),
+        }),
         ...(dto.durationMinutes !== undefined && { durationMinutes: dto.durationMinutes }),
         ...(dto.location !== undefined && { location: dto.location }),
-        ...(dto.attendeeIds !== undefined && { attendeeIds: dto.attendeeIds }),
-        ...(dto.reminderMinutesBefore !== undefined && {
-          reminderMinutesBefore: dto.reminderMinutesBefore,
-        }),
+        ...(dto.attendeeIds !== undefined && { attendees: dto.attendeeIds }),
         ...(dto.status !== undefined && { status: dto.status }),
       },
     });

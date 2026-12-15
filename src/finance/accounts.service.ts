@@ -111,8 +111,9 @@ export class AccountsService {
 
   async getTree(companyId: string) {
     const accounts = await this.list(companyId, true);
-    const accountMap = new Map(accounts.map((a) => [a.id, { ...a, children: [] }]));
-    const roots = [];
+    type AccountNode = (typeof accounts)[number] & { children: AccountNode[] };
+    const accountMap = new Map<string, AccountNode>(accounts.map((a) => [a.id, { ...a, children: [] }]));
+    const roots: AccountNode[] = [];
 
     for (const account of accounts) {
       const node = accountMap.get(account.id)!;
@@ -157,7 +158,6 @@ export class AccountsService {
         companyId,
         code: dto.code,
         name: dto.name,
-        nameAr: dto.nameAr ?? null,
         type: dto.type,
         subType: dto.subType ?? "",
         parentId: dto.parentId ?? null,
@@ -232,7 +232,7 @@ export class AccountsService {
     let currentId: string | null = newParentId;
     while (currentId) {
       if (currentId === accountId) return true;
-      const parent = await this.prisma.account.findUnique({
+      const parent: { parentId: string | null } | null = await this.prisma.account.findUnique({
         where: { id: currentId },
         select: { parentId: true },
       });
@@ -286,7 +286,6 @@ export class AccountsService {
           companyId,
           code: acc.code,
           name: acc.name,
-          nameAr: acc.nameAr ?? "",
           type: acc.type,
           subType: acc.subType ?? "",
           parentId,

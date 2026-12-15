@@ -297,4 +297,47 @@ describe("PermissionsGuard — Hardened Tenant Resolution & RBAC", () => {
 
     await expect(guard.canActivate(ctx)).rejects.toThrow("Account is deactivated");
   });
+
+  it("enforces portalAccess: denies a portals.* atom excluded by the membership portal list", async () => {
+    const prisma = makePrisma(
+      makeMembership("manager", { portalAccess: ["portals.crm"] }),
+      ["portals.crm", "portals.billing", "crm.view"],
+    );
+    const guard = new PermissionsGuard(new Reflector(), prisma);
+    const { ctx } = makeContext(
+      { userId: "user-1", isPlatformAdmin: false },
+      { atoms: ["portals.billing"] },
+    );
+
+    await expect(guard.canActivate(ctx)).rejects.toThrow("Missing permissions: portals.billing");
+  });
+
+  it("enforces portalAccess: allows a listed portal atom and strips excluded portals.* atoms", async () => {
+    const prisma = makePrisma(
+      makeMembership("manager", { portalAccess: ["portals.crm"] }),
+      ["portals.crm", "portals.billing", "crm.view"],
+    );
+    const guard = new PermissionsGuard(new Reflector(), prisma);
+    const user: Record<string, unknown> = { userId: "user-1", isPlatformAdmin: false };
+    const { ctx } = makeContext(user, { atoms: ["portals.crm"] });
+
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+    expect(user.permissions).toContain("portals.crm");
+    expect(user.permissions).toContain("crm.view");
+    expect(user.permissions).not.toContain("portals.billing");
+  });
+
+  it("treats null portalAccess as legacy unrestricted (no portal restriction)", async () => {
+    const prisma = makePrisma(
+      makeMembership("manager", { portalAccess: null }),
+      ["portals.billing"],
+    );
+    const guard = new PermissionsGuard(new Reflector(), prisma);
+    const { ctx } = makeContext(
+      { userId: "user-1", isPlatformAdmin: false },
+      { atoms: ["portals.billing"] },
+    );
+
+    await expect(guard.canActivate(ctx)).resolves.toBe(true);
+  });
 });

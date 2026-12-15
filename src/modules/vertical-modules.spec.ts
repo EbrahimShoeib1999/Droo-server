@@ -78,8 +78,13 @@ describe("Vertical & automation domain invariants", () => {
 
   it("AutomationService.fireIdempotent skips duplicate event within same period", async () => {
     const prisma: any = {
+      companyMembership: {
+        findMany: jest.fn().mockResolvedValue([{ userId: "u1" }]),
+      },
       automationEvent: {
+        create: jest.fn().mockRejectedValue({ code: "P2002" }),
         findUnique: jest.fn().mockResolvedValue({ id: "ev-1", outcome: "notified" }),
+        update: jest.fn(),
       },
     };
     const notifications: any = { create: jest.fn() };

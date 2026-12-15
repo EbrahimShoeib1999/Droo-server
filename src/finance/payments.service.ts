@@ -131,7 +131,8 @@ export class PaymentsService {
         data: {
           companyId: data.companyId,
           type: "RECEIPT",
-          paymentMethod: data.paymentMethod as any,
+          paymentNumber: `PAY-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
+          method: data.paymentMethod,
           amount,
           currency: data.currency ?? "SAR",
           reference: data.reference ?? null,
@@ -204,7 +205,8 @@ export class PaymentsService {
         data: {
           companyId: data.companyId,
           type: "PAYMENT",
-          paymentMethod: data.paymentMethod as any,
+          paymentNumber: `PAY-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
+          method: data.paymentMethod,
           amount,
           currency: data.currency ?? "SAR",
           reference: data.reference ?? null,
@@ -249,7 +251,8 @@ export class PaymentsService {
         data: {
           companyId: data.companyId,
           type: data.type,
-          paymentMethod: data.paymentMethod as any,
+          paymentNumber: `PAY-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
+          method: data.paymentMethod,
           amount: Math.trunc(data.amount),
           currency: data.currency ?? "SAR",
           reference: data.reference ?? null,

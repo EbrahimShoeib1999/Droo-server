@@ -116,7 +116,7 @@ export class BankReconciliationController {
   @ResponseMessage("Bank reconciliation created")
   async create(@Body() body: CreateBankReconciliationBody, @CurrentUser() user: any) {
     return this.reconciliationService.create(
-      { ...body, companyId: user.companyId },
+      { ...body, companyId: user.companyId, statementDate: new Date(body.statementDate) },
       user.companyId,
       user.id ?? user.userId,
     );

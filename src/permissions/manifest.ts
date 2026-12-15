@@ -121,6 +121,10 @@ export const PERMISSION_ATOMS = [
   "finance.fiscal_periods.manage",
   "finance.sequences.view",
   "finance.sequences.manage",
+  "payroll.view",
+  "payroll.manage",
+  "payroll.approve",
+  "payroll.post",
 ] as const;
 
 export type PermissionAtom = (typeof PERMISSION_ATOMS)[number];
@@ -248,6 +252,10 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.fiscal_periods.manage",
     "finance.sequences.view",
     "finance.sequences.manage",
+    "payroll.view",
+    "payroll.manage",
+    "payroll.approve",
+    "payroll.post",
   ],
   super_admin: [
     "portals.tasks",
@@ -351,6 +359,10 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.fiscal_periods.manage",
     "finance.sequences.view",
     "finance.sequences.manage",
+    "payroll.view",
+    "payroll.manage",
+    "payroll.approve",
+    "payroll.post",
   ],
   admin: [
     "portals.tasks",
@@ -453,6 +465,10 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.fiscal_periods.manage",
     "finance.sequences.view",
     "finance.sequences.manage",
+    "payroll.view",
+    "payroll.manage",
+    "payroll.approve",
+    "payroll.post",
   ],
   manager: [
     "portals.tasks",
@@ -530,6 +546,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.bank.view",
     "finance.assets.view",
     "finance.zakat.view",
+    "payroll.view",
   ],
   global_hr_manager: [
     "portals.people",
@@ -549,6 +566,8 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "people.evaluate_lateness",
     "people.manage_lateness_policies",
     "people.decide_deductions",
+    "payroll.view",
+    "payroll.manage",
   ],
   employee: [
     "portals.tasks",
@@ -598,12 +617,12 @@ export const INVITABLE_ROLES: readonly RoleKey[] = [
   "global_hr_manager",
 ];
 
-export const EXPECTED_ATOM_COUNT = 101;
-export const EXPECTED_GRANT_COUNT = 428;
+export const EXPECTED_ATOM_COUNT = 105;
+export const EXPECTED_GRANT_COUNT = 443;
 
 /** sha256 over the canonical serialization (atoms + per-role grants in ROLE_ORDER),
  * recorded at port time — recompute via manifestChecksum() to detect drift. */
-export const MANIFEST_CHECKSUM = "bf79216beeea4aacce5d8ac062a3c81d9094c9dcc0b866a0fcf2bac560d41a75";
+export const MANIFEST_CHECKSUM = "7ebb19e14b3ca74f375e61fdc1241dde82ef8bf9924503da3acfb52cdc71c2b3";
 
 export function manifestChecksum(): string {
   const canonical = JSON.stringify([
