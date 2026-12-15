@@ -1,0 +1,294 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
+import { Prisma, DepreciationMethod } from "@prisma/client";
+
+export class CreateFixedAssetDto {
+  companyId!: string;
+  assetNumber!: string;
+  name!: string;
+  description?: string;
+  category?: string;
+  purchaseDate!: Date;
+  purchaseCost!: number;
+  salvageValue?: number;
+  usefulLifeMonths!: number;
+  depreciationMethod?: DepreciationMethod;
+  status?: string;
+  location?: string;
+  assignedToId?: string;
+}
+
+export class UpdateFixedAssetDto {
+  name?: string;
+  description?: string;
+  category?: string;
+  purchaseCost?: number;
+  salvageValue?: number;
+  usefulLifeMonths?: number;
+  depreciationMethod?: DepreciationMethod;
+  status?: string;
+  location?: string;
+  assignedToId?: string;
+}
+
+export class CreateDepreciationEntryDto {
+  companyId!: string;
+  assetId!: string;
+  periodStart!: Date;
+  periodEnd!: Date;
+  depreciation!: number;
+  accumulated!: number;
+  bookValue!: number;
+}
+
+@Injectable()
+export class FixedAssetsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async list(companyId: string, filters: {
+    status?: string;
+    category?: string;
+    limit?: number;
+    offset?: number;
+  } = {}) {
+    const where: any = { companyId, deletedAt: null };
+    if (filters.status) where.status = filters.status;
+    if (filters.category) where.category = filters.category;
+
+    const limit = filters.limit ?? 50;
+    const offset = filters.offset ?? 0;
+    const [records, total] = await Promise.all([
+      this.prisma.fixedAsset.findMany({
+        where,
+        include: { assignedTo: true, depreciationEntries: { orderBy: { periodStart: "desc" }, take: 1 } },
+        orderBy: { assetNumber: "asc" },
+        skip: offset,
+        take: limit,
+      }),
+      this.prisma.fixedAsset.count({ where }),
+    ]);
+    return { records, total, limit, offset };
+  }
+
+  async findOne(id: string, companyId: string) {
+    const asset = await this.prisma.fixedAsset.findFirst({
+      where: { id, companyId },
+      include: { assignedTo: true, depreciationEntries: { orderBy: { periodStart: "desc" } } },
+    });
+    if (!asset || asset.deletedAt) {
+      throw new NotFoundException("Fixed asset not found");
+    }
+    return asset;
+  }
+
+  async create(data: CreateFixedAssetDto, requestingUserCompanyId: string, actorId?: string) {
+    if (data.companyId !== requestingUserCompanyId) {
+      throw new ForbiddenException("Cannot create an asset in a company you are not a member of");
+    }
+
+    const company = await this.prisma.company.findUnique({
+      where: { id: data.companyId, deletedAt: null },
+    });
+    if (!company) {
+      throw new NotFoundException("Company not found");
+    }
+
+    const existing = await this.prisma.fixedAsset.findUnique({
+      where: { companyId_assetNumber: { companyId: data.companyId, assetNumber: data.assetNumber } },
+    });
+    if (existing) {
+      throw new BadRequestException("Asset number already exists");
+    }
+
+    if (data.assignedToId) {
+      const assigned = await this.prisma.user.findUnique({
+        where: { id: data.assignedToId },
+      });
+      if (!assigned) {
+        throw new NotFoundException("Assigned user not found");
+      }
+    }
+
+    const depreciableAmount = data.purchaseCost - (data.salvageValue ?? 0);
+    const monthlyDepreciation = data.depreciationMethod === "STRAIGHT_LINE"
+      ? Math.round(depreciableAmount / data.usefulLifeMonths)
+      : 0;
+
+    const asset = await this.prisma.fixedAsset.create({
+      data: {
+        companyId: data.companyId,
+        assetNumber: data.assetNumber,
+        name: data.name,
+        description: data.description ?? null,
+        category: data.category ?? null,
+        purchaseDate: data.purchaseDate,
+        purchaseCost: data.purchaseCost,
+        salvageValue: data.salvageValue ?? 0,
+        usefulLifeMonths: data.usefulLifeMonths,
+        depreciationMethod: data.depreciationMethod ?? "STRAIGHT_LINE",
+        accumulatedDepreciation: 0,
+        currentValue: data.purchaseCost,
+        status: data.status ?? "ACTIVE",
+        location: data.location ?? null,
+        assignedToId: data.assignedToId ?? null,
+      },
+    });
+
+    await this.audit.record(data.companyId, "system", {
+      action: "FIXED_ASSET_CREATED",
+      resourceType: "FixedAsset",
+      resourceId: asset.id,
+      after: { assetNumber: asset.assetNumber, name: asset.name, purchaseCost: asset.purchaseCost },
+    });
+
+    return asset;
+  }
+
+  async update(id: string, data: UpdateFixedAssetDto, companyId: string, actorId?: string) {
+    const asset = await this.prisma.fixedAsset.findFirst({
+      where: { id, companyId },
+    });
+    if (!asset || asset.deletedAt) {
+      throw new NotFoundException("Fixed asset not found");
+    }
+
+    if (data.assignedToId) {
+      const assigned = await this.prisma.user.findUnique({
+        where: { id: data.assignedToId },
+      });
+      if (!assigned) {
+        throw new NotFoundException("Assigned user not found");
+      }
+    }
+
+    const before = { ...asset };
+    const updated = await this.prisma.fixedAsset.update({
+      where: { id },
+      data: {
+        ...(data.name !== undefined && { name: data.name }),
+        ...(data.description !== undefined && { description: data.description }),
+        ...(data.category !== undefined && { category: data.category }),
+        ...(data.purchaseCost !== undefined && { purchaseCost: data.purchaseCost }),
+        ...(data.salvageValue !== undefined && { salvageValue: data.salvageValue }),
+        ...(data.usefulLifeMonths !== undefined && { usefulLifeMonths: data.usefulLifeMonths }),
+        ...(data.depreciationMethod !== undefined && { depreciationMethod: data.depreciationMethod }),
+        ...(data.status !== undefined && { status: data.status }),
+        ...(data.location !== undefined && { location: data.location }),
+        ...(data.assignedToId !== undefined && { assignedToId: data.assignedToId }),
+      },
+    });
+
+    await this.audit.record(companyId, actorId ?? "system", {
+      action: "FIXED_ASSET_UPDATED",
+      resourceType: "FixedAsset",
+      resourceId: id,
+      before: { name: before.name, status: before.status, currentValue: before.currentValue },
+      after: { name: updated.name, status: updated.status, currentValue: updated.currentValue },
+    });
+
+    return updated;
+  }
+
+  async remove(id: string, companyId: string, actorId?: string) {
+    const asset = await this.prisma.fixedAsset.findFirst({
+      where: { id, companyId },
+    });
+    if (!asset || asset.deletedAt) {
+      throw new NotFoundException("Fixed asset not found");
+    }
+
+    if (asset.accumulatedDepreciation > 0) {
+      throw new BadRequestException("Cannot delete asset with depreciation history");
+    }
+
+    await this.prisma.fixedAsset.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+
+    await this.audit.record(companyId, "system", {
+      action: "FIXED_ASSET_DELETED",
+      resourceType: "FixedAsset",
+      resourceId: id,
+      before: { assetNumber: asset.assetNumber, name: asset.name },
+    });
+
+    return { removed: true };
+  }
+
+  async runDepreciation(companyId: string, periodStart: Date, periodEnd: Date, actorId?: string) {
+    const assets = await this.prisma.fixedAsset.findMany({
+      where: {
+        companyId,
+        status: "ACTIVE",
+        deletedAt: null,
+        purchaseDate: { lte: periodEnd },
+      },
+    });
+
+    const results = [];
+    for (const asset of assets) {
+      if (asset.purchaseDate > periodEnd) continue;
+
+      let depreciation = 0;
+      const depreciableAmount = asset.purchaseCost - asset.salvageValue;
+
+      if (asset.depreciationMethod === "STRAIGHT_LINE") {
+        depreciation = Math.round(depreciableAmount / asset.usefulLifeMonths);
+      }
+
+      if (depreciation <= 0) continue;
+
+      const newAccumulated = asset.accumulatedDepreciation + depreciation;
+      if (newAccumulated > depreciableAmount) {
+        depreciation = depreciableAmount - asset.accumulatedDepreciation;
+        if (depreciation <= 0) continue;
+      }
+
+      const entry = await this.prisma.$transaction(async (tx) => {
+        const entry = await tx.fixedAssetDepreciation.create({
+          data: {
+            companyId,
+            assetId: asset.id,
+            periodStart,
+            periodEnd,
+            depreciation,
+            accumulated: newAccumulated,
+            bookValue: asset.purchaseCost - newAccumulated,
+          },
+        });
+
+        await tx.fixedAsset.update({
+          where: { id: asset.id },
+          data: {
+            accumulatedDepreciation: newAccumulated,
+            currentValue: asset.purchaseCost - newAccumulated,
+            status: newAccumulated >= asset.purchaseCost - asset.salvageValue ? "DISPOSED" : asset.status,
+          },
+        });
+
+        return entry;
+      });
+
+      results.push(entry);
+
+      await this.audit.record(companyId, "system", {
+        action: "FIXED_ASSET_DEPRECIATION_RUN",
+        resourceType: "FixedAsset",
+        resourceId: asset.id,
+        after: { depreciation, accumulated: newAccumulated, bookValue: asset.purchaseCost - newAccumulated },
+      });
+    }
+
+    return { count: results.length, entries: results };
+  }
+}
