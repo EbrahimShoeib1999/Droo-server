@@ -216,7 +216,7 @@ export class CompanyInvitationsService {
         where: { email, deletedAt: null },
         include: { memberships: { where: { companyId, status: "ACTIVE" } } },
       });
-      if (existingUser?.memberships?.length) {
+      if (existingUser?.memberships) {
         throw new BadRequestException("USER_EXISTS");
       }
       if (existingUser) {

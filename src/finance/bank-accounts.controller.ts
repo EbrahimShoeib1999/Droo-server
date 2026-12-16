@@ -138,7 +138,12 @@ export class BankAccountsController {
   @RequirePermission("finance.bank.manage")
   @ResponseMessage("Bank account updated")
   async update(@Param("id") id: string, @Body() body: UpdateBankAccountBody, @CurrentUser() user: any) {
-    return this.bankAccountsService.update(id, body, user.companyId, user.id ?? user.userId);
+    return this.bankAccountsService.update(
+      id,
+      { ...body, lastReconciledAt: body.lastReconciledAt ? new Date(body.lastReconciledAt) : undefined },
+      user.companyId,
+      user.id ?? user.userId,
+    );
   }
 
   @Delete(":id")

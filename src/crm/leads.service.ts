@@ -85,7 +85,7 @@ export class LeadsService {
           id: rawAssigned.trim(),
           deletedAt: null,
           memberships: {
-            some: {
+            is: {
               companyId: data.companyId,
               status: "ACTIVE",
             },
@@ -175,7 +175,7 @@ export class LeadsService {
             id: assignedVal.trim(),
             deletedAt: null,
             memberships: {
-              some: {
+              is: {
                 companyId,
                 status: "ACTIVE",
               },

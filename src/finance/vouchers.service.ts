@@ -118,8 +118,9 @@ export class VouchersService {
         createdById: actorId ?? "system",
         items: {
           create: items.map((item, index) => ({
-            accountId: item.accountId,
-            description: item.description ?? null,
+            company: { connect: { id: data.companyId } },
+            account: { connect: { id: item.accountId } },
+            description: item.description ?? "",
             debit: item.debit,
             credit: item.credit,
             partyId: item.partyId ?? null,

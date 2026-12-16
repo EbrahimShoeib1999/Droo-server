@@ -153,7 +153,7 @@ export class BankReconciliationService {
     if (data.statementBalance !== undefined) updateData.statementBalance = data.statementBalance;
     if (data.bookBalance !== undefined) updateData.bookBalance = data.bookBalance;
     if (data.status !== undefined) updateData.status = data.status;
-    if (data.reconciledById !== undefined) updateData.reconciledById = data.reconciledById;
+    if (data.reconciledById !== undefined) updateData.reconciledBy = { connect: { id: data.reconciledById } };
 
     if (data.statementBalance !== undefined || data.bookBalance !== undefined) {
       const newStatementBalance = data.statementBalance ?? reconciliation.statementBalance;
@@ -163,7 +163,7 @@ export class BankReconciliationService {
 
     if (data.status === "COMPLETED") {
       updateData.reconciledAt = new Date();
-      updateData.reconciledById = actorId ?? "system";
+      updateData.reconciledBy = { connect: { id: actorId ?? "system" } };
     }
 
     const updated = await this.prisma.bankReconciliation.update({

@@ -59,8 +59,9 @@ export class CostCentersService {
       orderBy: { code: "asc" },
     });
 
-    const map = new Map(costCenters.map(cc => [cc.id, { ...cc, children: [] }]));
-    const roots = [];
+    type CostCenterNode = (typeof costCenters)[number] & { children: CostCenterNode[] };
+    const map = new Map<string, CostCenterNode>(costCenters.map(cc => [cc.id, { ...cc, children: [] }]));
+    const roots: CostCenterNode[] = [];
 
     for (const cc of costCenters) {
       const node = map.get(cc.id)!;
@@ -185,7 +186,7 @@ export class CostCentersService {
     let currentId: string | null = newParentId;
     while (currentId) {
       if (currentId === costCenterId) return true;
-      const parent = await this.prisma.costCenter.findUnique({
+      const parent: { parentId: string | null } | null = await this.prisma.costCenter.findUnique({
         where: { id: currentId },
         select: { parentId: true },
       });

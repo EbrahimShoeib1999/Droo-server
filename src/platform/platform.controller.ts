@@ -770,7 +770,7 @@ export class PlatformController {
     ]);
 
     const items = rows.map((user) => {
-      const membership = user.memberships[0];
+      const membership = user.memberships ?? undefined;
       return {
         id: user.id,
         email: user.email,

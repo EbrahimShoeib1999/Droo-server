@@ -2,6 +2,14 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: string }).code === "P2002";
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 @Injectable()
 export class AutomationService {
   constructor(
@@ -36,28 +44,47 @@ export class AutomationService {
           : now.toISOString().slice(0, 10);
     const eventKey = `${params.ruleId}:${params.entityId}:${token}`;
 
-    const existing = await this.prisma.automationEvent.findUnique({
-      where: { companyId_eventKey: { companyId: params.companyId, eventKey } },
-    });
-    if (existing) {
-      return { ...existing, outcome: "skipped_duplicate" };
+    const requested = Array.from(new Set(params.recipientUserIds)).filter(Boolean);
+    let recipients = requested;
+    if (requested.length > 0) {
+      const members = await this.prisma.companyMembership.findMany({
+        where: { companyId: params.companyId, userId: { in: requested }, status: "ACTIVE" },
+        select: { userId: true },
+      });
+      const allowed = new Set(members.map((m) => m.userId));
+      recipients = requested.filter((userId) => allowed.has(userId));
     }
 
-    const recipients = Array.from(new Set(params.recipientUserIds)).filter(Boolean);
-    if (recipients.length === 0) {
-      return this.prisma.automationEvent.create({
+    let event: { id: string };
+    try {
+      event = await this.prisma.automationEvent.create({
         data: {
           companyId: params.companyId,
           eventKey,
           ruleId: params.ruleId,
           entityId: params.entityId,
-          outcome: "skipped_no_recipients",
+          outcome: "in_progress",
           notifiedCount: 0,
         },
       });
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const existing = await this.prisma.automationEvent.findUnique({
+          where: { companyId_eventKey: { companyId: params.companyId, eventKey } },
+        });
+        return { ...existing, outcome: "skipped_duplicate" };
+      }
+      throw error;
     }
 
-    await Promise.all(
+    if (recipients.length === 0) {
+      return this.prisma.automationEvent.update({
+        where: { id: event.id },
+        data: { outcome: "skipped_no_recipients", notifiedCount: 0 },
+      });
+    }
+
+    const results = await Promise.allSettled(
       recipients.map((userId) =>
         this.notifications.create({
           companyId: params.companyId,
@@ -69,15 +96,18 @@ export class AutomationService {
         }),
       ),
     );
+    const successCount = results.filter((r) => r.status === "fulfilled").length;
+    const failures = results
+      .filter((r): r is PromiseRejectedResult => r.status === "rejected")
+      .map((r) => errorMessage(r.reason))
+      .slice(0, 3);
 
-    return this.prisma.automationEvent.create({
+    return this.prisma.automationEvent.update({
+      where: { id: event.id },
       data: {
-        companyId: params.companyId,
-        eventKey,
-        ruleId: params.ruleId,
-        entityId: params.entityId,
-        outcome: "notified",
-        notifiedCount: recipients.length,
+        outcome: successCount > 0 ? "notified" : "failed",
+        notifiedCount: successCount,
+        errorMessage: failures.length > 0 ? failures.join("; ") : null,
       },
     });
   }
@@ -100,19 +130,28 @@ export class AutomationService {
     });
     const adminIds = admins.map((a) => a.userId);
 
-    const results = [];
+    const results: Array<Record<string, unknown>> = [];
     for (const inv of overdue) {
-      const ev = await this.fireIdempotent({
-        companyId,
-        ruleId: "invoice_overdue",
-        entityId: inv.id,
-        period: "day",
-        recipientUserIds: adminIds,
-        title: `Invoice overdue: ${inv.invoiceNumber}`,
-        message: `Invoice ${inv.invoiceNumber} passed due date.`,
-        link: `/finance/invoices/${inv.id}`,
-      });
-      results.push(ev);
+      try {
+        const ev = await this.fireIdempotent({
+          companyId,
+          ruleId: "invoice_overdue",
+          entityId: inv.id,
+          period: "day",
+          recipientUserIds: adminIds,
+          title: `Invoice overdue: ${inv.invoiceNumber}`,
+          message: `Invoice ${inv.invoiceNumber} passed due date.`,
+          link: `/finance/invoices/${inv.id}`,
+        });
+        results.push(ev as Record<string, unknown>);
+      } catch (error) {
+        results.push({
+          invoiceId: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          outcome: "failed",
+          errorMessage: errorMessage(error),
+        });
+      }
     }
     return { scanned: overdue.length, events: results };
   }

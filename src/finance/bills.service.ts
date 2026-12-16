@@ -101,7 +101,7 @@ export class BillsService {
         vendorId: data.vendorId ?? null,
         vendorName: data.vendorName ?? null,
         issueDate: parsedIssueDate ?? new Date(),
-        dueDate: parsedDueDate ?? null,
+        dueDate: parsedDueDate ?? parsedIssueDate ?? new Date(),
         subTotal: calc.subTotal,
         totalTax: calc.totalTax,
         totalDiscount: calc.totalDiscount,

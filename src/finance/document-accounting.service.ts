@@ -80,7 +80,7 @@ export class DocumentAccountingService {
     };
   }
 
-  private buildInvoiceLines(invoice: any, mapping: any): any[] {
+  private async buildInvoiceLines(invoice: any, mapping: any): Promise<any[]> {
     const lines = [];
 
     // Revenue lines
@@ -300,7 +300,7 @@ export class DocumentAccountingService {
     const defaultAccounts = await this.getDefaultAccounts(companyId);
     const mapping = { ...defaultAccounts, ...customMapping };
 
-    const lines = this.buildInvoiceLines(invoice, mapping);
+    const lines = await this.buildInvoiceLines(invoice, mapping);
 
     const journal = await this.prisma.journal.findFirst({
       where: { companyId, code: "SAL" },
@@ -321,7 +321,7 @@ export class DocumentAccountingService {
 
     await this.prisma.invoice.update({
       where: { id: invoiceId },
-      data: { journalEntryId: entry.id, status: "POSTED", postedAt: new Date() },
+      data: { journalEntryId: entry.id, status: "POSTED" },
     });
 
     return entry;
@@ -365,7 +365,7 @@ export class DocumentAccountingService {
 
     await this.prisma.bill.update({
       where: { id: billId },
-      data: { journalEntryId: entry.id, status: "POSTED", postedAt: new Date() },
+      data: { journalEntryId: entry.id, status: "POSTED" },
     });
 
     return entry;

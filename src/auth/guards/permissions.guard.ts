@@ -122,7 +122,14 @@ export class PermissionsGuard implements CanActivate {
       include: { permission: true },
     });
 
-    const userPermissions = rolePermissions.map((rp) => rp.permission.atom);
+    let userPermissions = rolePermissions.map((rp) => rp.permission.atom);
+
+    const portalAccess: unknown = membership.portalAccess;
+    if (Array.isArray(portalAccess)) {
+      const allowedPortals = new Set(portalAccess.filter((p): p is string => typeof p === "string"));
+      userPermissions = userPermissions.filter((p) => !p.startsWith("portals.") || allowedPortals.has(p));
+    }
+
     user.permissions = userPermissions;
 
     // 7. Check required permission atoms
