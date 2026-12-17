@@ -19,6 +19,9 @@ import { assertStateValues } from "../common/state-values.js";
 export function mapTaskToResponse(task: any) {
   return {
     id: task.id,
+    // the row's own company: a task without it cannot be filtered or used to
+    // start a timer, and a null here is a lie about a column that is NOT NULL
+    companyId: task.companyId ?? null,
     title: task.title,
     description: task.description || "",
     status: task.status,

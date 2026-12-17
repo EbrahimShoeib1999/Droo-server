@@ -32,11 +32,19 @@ export class TimeTrackingService {
   }
 
   private async taskOf(companyId: string, taskId: string) {
+    // the company always comes from the caller's membership, never from the body
+    if (!taskId || typeof taskId !== "string" || taskId.trim().length === 0) {
+      throw new BadRequestException("taskId is required: send the task's id in the JSON body");
+    }
     const task = await this.prisma.departmentTask.findFirst({
-      where: { id: taskId, companyId, deletedAt: null },
+      where: { id: taskId.trim(), companyId, deletedAt: null },
       select: { id: true, title: true, projectId: true },
     });
-    if (!task) throw new NotFoundException("Task not found");
+    if (!task) {
+      throw new NotFoundException(
+        `Task ${taskId} not found in company ${companyId} (a task of another company answers the same way)`,
+      );
+    }
     return task;
   }
 
