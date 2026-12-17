@@ -520,7 +520,7 @@ await section('leave requests + balances', async () => {
   for (let i = 0; i < PEOPLE.length; i++) {
     await prisma.employeeLeaveBalance.upsert({
       where: { id: `lb-${i + 1}` }, update: {},
-      create: { id: `lb-${i + 1}`, companyId: COMPANY, employeeId: `emp-${PEOPLE[i].id.slice(4)}`, leaveType: 'ANNUAL', year: 2026, allocated: 21, used: i, pending: 0 },
+      create: { id: `lb-${i + 1}`, companyId: COMPANY, employeeId: `emp-${PEOPLE[i].id.slice(4)}`, leaveType: 'ANNUAL', year: 2026, allocated: 21 * 100, used: i * 100, pending: 0 },
     });
   }
   return '4 leaves, 6 balances';
