@@ -3,6 +3,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 import { AuditModule } from "../audit/audit.module.js";
 import { EmployeesController } from "./employees.controller.js";
+import { HrCompatController } from "./hr-compat.controller.js";
 import { EmployeesService } from "./employees.service.js";
 import { AttendanceController } from "./attendance.controller.js";
 import { AttendanceService } from "./attendance.service.js";
@@ -26,6 +27,7 @@ import { AttendanceNotificationsService } from "./attendance-notifications.servi
 @Module({
   imports: [EntitlementsModule, AuditModule],
   controllers: [
+    HrCompatController,
     EmployeesController,
     AttendanceController,
     LeaveRequestsController,
