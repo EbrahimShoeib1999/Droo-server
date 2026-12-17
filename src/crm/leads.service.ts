@@ -290,15 +290,20 @@ export class LeadsService {
       const personName = (lead.name ?? "").trim();
       // an empty companyName is not a name: || so the person's name is used
       const displayName = (dto.contactName || companyName || personName).trim();
+      // a lead called "شركة ..." or "مصنع ..." is a company even without a
+      // companyName field: its name stays whole instead of being split into a
+      // first name "شركة"
+      const BUSINESS_NAME = /^(شركة|شركه|مصنع|مطعم|مؤسسة|مؤسسه|معرض|مركز|مخبز|محل)\s/;
+      const isCompany = Boolean(companyName) || BUSINESS_NAME.test(displayName);
       const [firstToken, ...restTokens] = displayName.split(/\s+/).filter(Boolean);
       const created = await this.prisma.customer.create({
         data: {
           companyId,
-          type: companyName ? "COMPANY" : "INDIVIDUAL",
+          type: isCompany ? "COMPANY" : "INDIVIDUAL",
           accountName: displayName || null,
-          legalName: companyName ? displayName : null,
-          firstName: firstToken ?? null,
-          lastName: restTokens.length > 0 ? restTokens.join(" ") : null,
+          legalName: isCompany ? displayName : null,
+          firstName: isCompany ? null : firstToken ?? null,
+          lastName: isCompany ? null : restTokens.length > 0 ? restTokens.join(" ") : null,
           email: dto.contactEmail ?? lead.email ?? null,
           phone: dto.contactPhone ?? lead.phone ?? null,
           deletedAt: null,
