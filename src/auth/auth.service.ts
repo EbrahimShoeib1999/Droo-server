@@ -152,6 +152,21 @@ export class AuthService {
       .update({ where: { id: user.id }, data: { lastLogin: new Date() } })
       .catch(() => undefined);
 
+    // signing in is the moment a user is present; without this the chat
+    // presence list stayed empty because nothing ever wrote a presence row
+    const membership = await this.prisma.companyMembership
+      .findFirst({ where: { userId: user.id }, select: { companyId: true } })
+      .catch(() => null);
+    if (membership?.companyId) {
+      await this.prisma.userPresence
+        .upsert({
+          where: { userId: user.id },
+          create: { userId: user.id, companyId: membership.companyId, status: "online", lastSeenAt: new Date() },
+          update: { companyId: membership.companyId, status: "online", lastSeenAt: new Date() },
+        })
+        .catch(() => undefined);
+    }
+
     return this.generateTokens(user);
   }
 
