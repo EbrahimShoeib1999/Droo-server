@@ -1,12 +1,24 @@
 /**
- * T2.2 seed — syncs DB-backed RBAC from the code-defined manifest (decision D8).
+ * T2.2 seed — the reference data a fresh database needs before the app answers.
  *
- * The Permission and RolePermission tables are DERIVED data: this seed rebuilds them
- * wholesale inside one transaction from src/permissions/manifest.ts (the verbatim
- * port of the frontend manifest). Idempotent and drift-correcting — re-running after
- * a manifest re-port replaces the tables' contents exactly. The manifest checksum and
- * counts are asserted first (a drifted hand-edit is refused), and PermissionSyncState
- * records what was synced so a startup check (Phase 3) can detect DB/code drift.
+ * Three blocks, all idempotent:
+ *
+ * 1. RBAC. The Permission and RolePermission tables are DERIVED data: this seed
+ *    rebuilds them wholesale inside one transaction from src/permissions/manifest.ts
+ *    (the verbatim port of the frontend manifest). The manifest checksum and counts
+ *    are asserted first (a drifted hand-edit is refused), and PermissionSyncState
+ *    records what was synced so a startup check (Phase 3) can detect DB/code drift.
+ *
+ * 2. Module catalog + plans. PlanEntitlement.moduleKey is a foreign key onto
+ *    ModuleCatalog, so the catalog has to exist before any plan can be written.
+ *    Without a plan, ProvisioningService answers NO_ACTIVE_PLAN, every company
+ *    ends up with no subscription, and EntitlementGuard rejects every module —
+ *    a fresh environment then answers 403 on every screen. That was the actual
+ *    cause of the "missing permissions" reports, not a missing permission atom.
+ *
+ * 3. Subscriptions. Every company that has none is provisioned from the PRO plan
+ *    and left ACTIVE for a year, so a seeded environment does not expire itself
+ *    after the 14-day trial.
  *
  * Run: npm run db:seed (after db:migrate). The database URL comes from the shared env
  * contract in src/config/env.ts (backend/.env, with real environment variables winning),
@@ -23,6 +35,14 @@ import {
   ROLE_ORDER,
   manifestChecksum,
 } from "../src/permissions/manifest.js";
+import { MODULE_CATALOG_KEYS, moduleCatalogRow } from "../src/entitlements/module-catalog.data.js";
+import {
+  CORE_MODULE_KEYS,
+  OPTIONAL_ADDON_MODULE_KEYS,
+  SHARED_MODULE_KEYS,
+  UNCLASSIFIED_MODULE_KEYS,
+} from "../src/entitlements/entitlement-keys.js";
+import { ProvisioningService } from "../src/entitlements/provisioning.service.js";
 
 // The client reads env("DATABASE_URL") at query time and does NOT load .env itself
 // (verified against @prisma/client 6.19.3: unset DATABASE_URL fails with
@@ -53,6 +73,49 @@ const ROLE_SLUG_BY_KEY: Record<(typeof ROLE_ORDER)[number], RoleSlug> = {
   viewer: "VIEWER",
 };
 
+/**
+ * Reference plans. Core modules are included by calculation on every plan
+ * (decision D2), so the stored rows only have to cover what the plan adds:
+ * shared modules, the unclassified ones, and the paid add-ons.
+ * Prices are left at 0 — commercial pricing is the platform admin's decision,
+ * not something a seed should invent.
+ */
+const SEED_PLANS = [
+  {
+    code: "STARTER",
+    name: "Starter",
+    nameAr: "البداية",
+    description: "الموديولات الأساسية للفرق الصغيرة",
+    maxUsers: 10,
+    maxBranches: 1,
+    storageQuotaMb: 5120,
+    moduleKeys: [...CORE_MODULE_KEYS, ...SHARED_MODULE_KEYS],
+  },
+  {
+    code: "PRO",
+    name: "Pro",
+    nameAr: "الاحترافية",
+    description: "الموديولات الأساسية مع المرافق والأتمتة والموديولات المخصصة",
+    maxUsers: 50,
+    maxBranches: 5,
+    storageQuotaMb: 51200,
+    moduleKeys: [...CORE_MODULE_KEYS, ...SHARED_MODULE_KEYS, ...UNCLASSIFIED_MODULE_KEYS],
+  },
+  {
+    code: "ENTERPRISE",
+    name: "Enterprise",
+    nameAr: "المؤسسات",
+    description: "كل الموديولات بما فيها الإضافات",
+    maxUsers: 500,
+    maxBranches: 50,
+    storageQuotaMb: 512000,
+    moduleKeys: [...CORE_MODULE_KEYS, ...SHARED_MODULE_KEYS, ...UNCLASSIFIED_MODULE_KEYS, ...OPTIONAL_ADDON_MODULE_KEYS],
+  },
+] as const;
+
+/** The plan a seeded company is provisioned from. */
+const SEED_COMPANY_PLAN = "PRO";
+
 function assertManifestFidelity(): void {
   const totalGrants = ROLE_ORDER.reduce((sum, role) => sum + ROLE_GRANTS[role].length, 0);
   if (PERMISSION_ATOMS.length !== EXPECTED_ATOM_COUNT) {
@@ -67,7 +130,7 @@ function assertManifestFidelity(): void {
   }
 }
 
-async function main(): Promise<void> {
+async function syncRbac(): Promise<void> {
   assertManifestFidelity();
 
   const grantRows = ROLE_ORDER.flatMap((role) => {
@@ -95,6 +158,103 @@ async function main(): Promise<void> {
   console.log(
     `[seed] RBAC synced: ${atomCount} atoms, ${grantCount} grants (checksum ${checksum.slice(0, 12)}…)`,
   );
+}
+
+async function syncModuleCatalog(): Promise<void> {
+  for (const key of MODULE_CATALOG_KEYS) {
+    const label = moduleCatalogRow(key);
+    await prisma.moduleCatalog.upsert({
+      where: { key },
+      update: { name: label.name, nameAr: label.nameAr, description: label.description, category: label.category },
+      create: { key, ...label, isActive: true },
+    });
+  }
+  console.log(`[seed] module catalog synced: ${MODULE_CATALOG_KEYS.length} keys`);
+}
+
+async function syncPlans(): Promise<void> {
+  for (const plan of SEED_PLANS) {
+    const row = await prisma.subscriptionPlan.upsert({
+      where: { code: plan.code },
+      update: {
+        name: plan.name,
+        nameAr: plan.nameAr,
+        description: plan.description,
+        maxUsers: plan.maxUsers,
+        maxBranches: plan.maxBranches,
+        storageQuotaMb: plan.storageQuotaMb,
+        isActive: true,
+      },
+      create: {
+        code: plan.code,
+        name: plan.name,
+        nameAr: plan.nameAr,
+        description: plan.description,
+        currency: "EGP",
+        priceMonthly: 0,
+        priceYearly: 0,
+        maxUsers: plan.maxUsers,
+        maxBranches: plan.maxBranches,
+        storageQuotaMb: plan.storageQuotaMb,
+        trialDays: 14,
+        isActive: true,
+      },
+    });
+
+    // Entitlements are derived from the code list above — rebuild this plan's rows.
+    await prisma.planEntitlement.deleteMany({ where: { planId: row.id, moduleKey: { notIn: [...plan.moduleKeys] } } });
+    for (const moduleKey of plan.moduleKeys) {
+      await prisma.planEntitlement.upsert({
+        where: { planId_moduleKey: { planId: row.id, moduleKey } },
+        update: { isIncluded: true },
+        create: { planId: row.id, moduleKey, isIncluded: true },
+      });
+    }
+  }
+  console.log(`[seed] plans synced: ${SEED_PLANS.map((p) => p.code).join(", ")}`);
+}
+
+async function syncSubscriptions(): Promise<void> {
+  const provisioning = new ProvisioningService();
+  const companies = await prisma.company.findMany({
+    where: { subscription: null },
+    select: { id: true, name: true },
+  });
+
+  const now = new Date();
+  const yearEnd = new Date(now.getTime() + 365 * 86400000);
+  let provisioned = 0;
+
+  for (const company of companies) {
+    const result = await provisioning.provisionCompany(prisma as any, company.id, SEED_COMPANY_PLAN);
+    if (!result.provisioned) {
+      console.warn(`[seed] company ${company.name} not provisioned: ${result.reason}`);
+      continue;
+    }
+    // A seeded environment must not expire itself after the 14-day trial.
+    await prisma.subscription.update({
+      where: { companyId: company.id },
+      data: {
+        status: "ACTIVE",
+        currentPeriodStart: now,
+        currentPeriodEnd: yearEnd,
+        trialStartedAt: null,
+        trialEndsAt: null,
+      },
+    });
+    provisioned += 1;
+  }
+
+  const total = await prisma.subscription.count();
+  const skipped = companies.length === 0 ? " (no company was missing one)" : "";
+  console.log(`[seed] subscriptions: ${total} company subscription(s), ${provisioned} provisioned now${skipped}`);
+}
+
+async function main(): Promise<void> {
+  await syncRbac();
+  await syncModuleCatalog();
+  await syncPlans();
+  await syncSubscriptions();
 }
 
 main()

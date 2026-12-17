@@ -69,13 +69,13 @@ export class CostCentersController {
   constructor(private readonly costCentersService: CostCentersService) {}
 
   @Get("tree")
-  @RequirePermission("finance.cost-centers.view")
+  @RequirePermission("finance.cost_centers.view")
   async getTree(@CurrentUser() user: any) {
     return this.costCentersService.getTree(user.companyId);
   }
 
   @Get()
-  @RequirePermission("finance.cost-centers.view")
+  @RequirePermission("finance.cost_centers.view")
   async list(
     @CurrentUser() user: any,
     @Query("isActive") isActive?: string,
@@ -90,13 +90,13 @@ export class CostCentersController {
   }
 
   @Get(":id")
-  @RequirePermission("finance.cost-centers.view")
+  @RequirePermission("finance.cost_centers.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.costCentersService.findOne(id, user.companyId);
   }
 
   @Post()
-  @RequirePermission("finance.cost-centers.manage")
+  @RequirePermission("finance.cost_centers.manage")
   @ResponseMessage("Cost center created")
   async create(@Body() body: CreateCostCenterBody, @CurrentUser() user: any) {
     return this.costCentersService.create(
@@ -107,14 +107,14 @@ export class CostCentersController {
   }
 
   @Put(":id")
-  @RequirePermission("finance.cost-centers.manage")
+  @RequirePermission("finance.cost_centers.manage")
   @ResponseMessage("Cost center updated")
   async update(@Param("id") id: string, @Body() body: UpdateCostCenterBody, @CurrentUser() user: any) {
     return this.costCentersService.update(id, body, user.companyId, user.id ?? user.userId);
   }
 
   @Delete(":id")
-  @RequirePermission("finance.cost-centers.manage")
+  @RequirePermission("finance.cost_centers.manage")
   @ResponseMessage("Cost center deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     return this.costCentersService.remove(id, user.companyId, user.id ?? user.userId);

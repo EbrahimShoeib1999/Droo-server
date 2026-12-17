@@ -96,7 +96,7 @@ export class TaxRatesService {
       },
     });
 
-    await this.audit.record(data.companyId, "system", {
+    await this.audit.record(data.companyId, actorId ?? "system", {
       action: "TAX_RATE_CREATED",
       resourceType: "TaxRate",
       resourceId: taxRate.id,
@@ -134,7 +134,7 @@ export class TaxRatesService {
       data: updateData,
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "TAX_RATE_UPDATED",
       resourceType: "TaxRate",
       resourceId: id,
@@ -161,7 +161,7 @@ export class TaxRatesService {
       where: { id },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "TAX_RATE_DELETED",
       resourceType: "TaxRate",
       resourceId: id,
@@ -190,7 +190,7 @@ export class TaxRatesService {
       });
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "TAX_RATE_SET_DEFAULT",
       resourceType: "TaxRate",
       resourceId: id,

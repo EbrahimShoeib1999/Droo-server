@@ -28,6 +28,27 @@ export class UpdateLeaveRequestDto {
   status?: string;
 }
 
+/**
+ * The leave screens compare status and type in lower case ("pending",
+ * "unpaid") and read the employee's name off the row, so the response carries
+ * both. Stored values stay as they are.
+ */
+function presentLeaveRequest(row: any) {
+  if (!row || typeof row !== "object") return row;
+  const employee = row.employee ?? {};
+  const fullName =
+    `${employee.firstName ?? ""} ${employee.lastName ?? ""}`.trim() ||
+    employee.user?.name ||
+    "";
+  return {
+    ...row,
+    status: String(row.status ?? "").toLowerCase(),
+    type: String(row.type ?? "").toLowerCase(),
+    employeeName: fullName,
+    employeeNameAr: employee.user?.nameAr || fullName,
+  };
+}
+
 @Injectable()
 export class LeaveRequestsService {
   constructor(
@@ -81,14 +102,32 @@ export class LeaveRequestsService {
     const days = this.leaveBalances.daysBetween(startDate, endDate);
     const daysMinor = this.leaveBalances.toMinor(days);
 
-    // Enforce balance only when an allocation exists (opt-in, backward compatible).
-    await this.leaveBalances.assertSufficient(
+    // A request is always checked against a balance. The first request of a year
+    // creates that year's row from the employee's own entitlement (or the company
+    // default); an employee with neither is refused with a message that says so,
+    // and a leave type that is not capped by a balance skips the check.
+    const allocation = await this.leaveBalances.ensureAllocation(
       data.employeeId,
       data.companyId,
       leaveType,
       startDate.getFullYear(),
-      daysMinor,
     );
+    if (!allocation) {
+      throw new BadRequestException(
+        `No ${leaveType} leave balance allocated for ${startDate.getFullYear()}: ` +
+          `set the employee's annual entitlement before requesting leave`,
+      );
+    }
+
+    if (allocation.enforced) {
+      await this.leaveBalances.assertSufficient(
+        data.employeeId,
+        data.companyId,
+        leaveType,
+        startDate.getFullYear(),
+        daysMinor,
+      );
+    }
 
     const created = await this.prisma.$transaction(async (tx) => {
       const created = await tx.leaveRequest.create({
@@ -138,7 +177,7 @@ export class LeaveRequestsService {
       },
       include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } }, approvedBy: { select: { id: true, name: true, email: true } } },
       orderBy: { createdAt: "desc" },
-    });
+    }).then((rows) => rows.map(presentLeaveRequest));
   }
 
   async findOne(id: string, companyId: string) {
@@ -149,7 +188,7 @@ export class LeaveRequestsService {
     if (!leaveRequest) {
       throw new NotFoundException("Leave request not found");
     }
-    return leaveRequest;
+    return presentLeaveRequest(leaveRequest);
   }
 
   async update(id: string, data: UpdateLeaveRequestDto, approvedByUserId: string, companyId: string) {

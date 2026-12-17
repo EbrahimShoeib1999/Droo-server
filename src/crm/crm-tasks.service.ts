@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { assertStateValues } from "../common/state-values.js";
 
 export interface CreateCrmTaskDto {
   title: string;
@@ -121,6 +122,7 @@ export class CrmTasksService {
   }
 
   async create(data: CreateCrmTaskDto, companyId: string, userId: string) {
+    assertStateValues("CrmTask", data);
     if (!data.title || typeof data.title !== "string" || !data.title.trim()) {
       throw new BadRequestException("Task title is required");
     }
@@ -157,6 +159,7 @@ export class CrmTasksService {
   }
 
   async update(id: string, data: UpdateCrmTaskDto, companyId: string) {
+    assertStateValues("CrmTask", data);
     const existing = await this.prisma.crmTask.findFirst({
       where: { id, companyId, deletedAt: null },
     });

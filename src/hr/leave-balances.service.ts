@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { LeaveEntitlementsService } from "./leave-entitlements.service.js";
 import { LeaveType } from "@prisma/client";
 
 const MINOR = 100; // 1 day = 100 minor units (supports half-days)
@@ -20,7 +21,11 @@ export class UpsertLeaveBalanceDto {
 
 @Injectable()
 export class LeaveBalancesService {
-  constructor(private readonly prisma: PrismaService, private readonly auditService: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+    private readonly entitlements: LeaveEntitlementsService,
+  ) {}
 
   toMinor(days: number): number {
     return Math.round(days * MINOR);
@@ -150,6 +155,43 @@ export class LeaveBalancesService {
     });
   }
 
+  /**
+   * Makes sure the employee holds a balance row for the year before a request is
+   * checked against it, creating it from their entitlement: their own row for
+   * that leave type if one exists, else the company default.
+   *
+   * Returns null when neither exists (the request is refused), and
+   * `enforced: false` for a leave type that is not capped by a balance.
+   */
+  async ensureAllocation(
+    employeeId: string,
+    companyId: string,
+    leaveType: LeaveType,
+    year: number,
+  ): Promise<{ enforced: boolean } | null> {
+    const resolved = await this.entitlements.resolve(companyId, employeeId, leaveType);
+    if (!resolved) return null;
+    if (resolved.annualAllocatedMinor === null) return { enforced: false };
+
+    const existing = await this.prisma.employeeLeaveBalance.findUnique({
+      where: { employeeId_leaveType_year: { employeeId, leaveType, year } },
+    });
+    if (existing) return { enforced: true };
+
+    await this.prisma.employeeLeaveBalance.create({
+      data: {
+        employeeId,
+        companyId,
+        leaveType,
+        year,
+        allocated: resolved.annualAllocatedMinor,
+        used: 0,
+        pending: 0,
+      },
+    });
+    return { enforced: true };
+  }
+
   /** Check (and optionally reserve) balance for a new PENDING request. */
   async assertSufficient(
     employeeId: string,
@@ -162,7 +204,11 @@ export class LeaveBalancesService {
       where: { employeeId_leaveType_year: { employeeId, leaveType, year } },
     });
     if (!existing) {
-      return; // opt-in balances; no allocation to enforce
+      // ensureAllocation runs first, so this only happens when the employee has
+      // no entitlement at all; a request must not slip through without a balance
+      throw new BadRequestException(
+        `No ${leaveType} leave balance allocated for ${year}: set the employee's annual entitlement first`,
+      );
     }
     const remaining = existing.allocated - existing.used - existing.pending;
     if (remaining < daysMinor) {
@@ -178,6 +224,9 @@ export class LeaveBalancesService {
     const remaining = balance.allocated - balance.used - balance.pending;
     return {
       ...balance,
+      // the people screens bind to these names
+      annualDays: this.fromMinor(balance.allocated),
+      carriedOverDays: 0,
       allocatedDays: this.fromMinor(balance.allocated),
       usedDays: this.fromMinor(balance.used),
       pendingDays: this.fromMinor(balance.pending),

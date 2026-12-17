@@ -4,6 +4,11 @@ import { Prisma, AccountType } from "@prisma/client";
 
 export interface TrialBalanceResult {
   asOfDate: string;
+  currency?: string;
+  records?: unknown[];
+  rows?: unknown[];
+  totalDebit?: number;
+  totalCredit?: number;
   accounts: Array<{
     accountId: string;
     accountCode: string;
@@ -19,6 +24,8 @@ export interface TrialBalanceResult {
 }
 
 export interface GeneralLedgerResult {
+  records?: unknown[];
+  rows?: unknown[];
   account: {
     id: string;
     code: string;
@@ -82,27 +89,70 @@ export interface BalanceSheetResult {
 export class FinancialReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * The ledger of record is the posted journal: JournalItem rows of POSTED
+   * entries. GeneralLedger is a mirror only the accounting engine writes, so a
+   * report reading it misses anything posted another way. Amounts are stored in
+   * minor units (piastres/cents) and are returned in the same scale.
+   */
+  private journalWhere(
+    companyId: string,
+    opts: { asOf?: Date; from?: Date; to?: Date; accountIds?: string[] },
+  ): Prisma.JournalItemWhereInput {
+    const entry: Prisma.JournalEntryWhereInput = {
+      companyId,
+      status: "POSTED",
+      deletedAt: null,
+    };
+    if (opts.asOf) entry.date = { lte: opts.asOf };
+    else if (opts.from || opts.to) entry.date = { gte: opts.from, lte: opts.to };
+    const where: Prisma.JournalItemWhereInput = { companyId, entry };
+    if (opts.accountIds) where.accountId = { in: opts.accountIds };
+    return where;
+  }
+
+  private async aggregate(
+    companyId: string,
+    opts: { asOf?: Date; from?: Date; to?: Date; accountIds?: string[] },
+  ): Promise<Map<string, { debit: number; credit: number; balance: number }>> {
+    const rows = await this.prisma.journalItem.groupBy({
+      by: ["accountId"],
+      where: this.journalWhere(companyId, opts),
+      _sum: { debit: true, credit: true },
+    });
+    const out = new Map<string, { debit: number; credit: number; balance: number }>();
+    for (const row of rows) {
+      const debit = row._sum.debit ?? 0;
+      const credit = row._sum.credit ?? 0;
+      out.set(row.accountId, { debit, credit, balance: debit - credit });
+    }
+    return out;
+  }
+
+  private async currencyOf(companyId: string): Promise<string> {
+    // the ledger's own currency wins: a company row can still hold the default
+    // it was created with while its entries are posted in another currency
+    const entry = await this.prisma.journalEntry.findFirst({
+      where: { companyId, status: "POSTED", deletedAt: null },
+      orderBy: { date: "desc" },
+      select: { currency: true },
+    });
+    if (entry?.currency) return entry.currency;
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    return company?.defaultCurrency ?? "EGP";
+  }
+
   private async getAccountBalances(
     companyId: string,
     asOfDate: Date,
     accountIds?: string[],
   ): Promise<Map<string, number>> {
-    const where: Prisma.GeneralLedgerWhereInput = {
-      companyId,
-      createdAt: { lte: asOfDate },
-    };
-    if (accountIds) where.accountId = { in: accountIds };
-
-    const entries = await this.prisma.generalLedger.findMany({
-      where,
-      select: { accountId: true, balanceChange: true },
-    });
-
+    const totals = await this.aggregate(companyId, { asOf: asOfDate, accountIds });
     const balances = new Map<string, number>();
-    for (const entry of entries) {
-      const current = balances.get(entry.accountId) ?? 0;
-      balances.set(entry.accountId, current + entry.balanceChange);
-    }
+    for (const [accountId, t] of totals) balances.set(accountId, t.balance);
     return balances;
   }
 
@@ -112,22 +162,9 @@ export class FinancialReportsService {
     toDate: Date,
     accountIds?: string[],
   ): Promise<Map<string, number>> {
-    const where: Prisma.GeneralLedgerWhereInput = {
-      companyId,
-      createdAt: { gte: fromDate, lte: toDate },
-    };
-    if (accountIds) where.accountId = { in: accountIds };
-
-    const entries = await this.prisma.generalLedger.findMany({
-      where,
-      select: { accountId: true, balanceChange: true },
-    });
-
+    const totals = await this.aggregate(companyId, { from: fromDate, to: toDate, accountIds });
     const balances = new Map<string, number>();
-    for (const entry of entries) {
-      const current = balances.get(entry.accountId) ?? 0;
-      balances.set(entry.accountId, current + entry.balanceChange);
-    }
+    for (const [accountId, t] of totals) balances.set(accountId, t.balance);
     return balances;
   }
 
@@ -162,11 +199,20 @@ export class FinancialReportsService {
     const totalDebits = result.reduce((sum, r) => sum + r.debitBalance, 0);
     const totalCredits = result.reduce((sum, r) => sum + r.creditBalance, 0);
 
+    const currency = await this.currencyOf(companyId);
+
+    // `records` is the key the accounting screen reads; `accounts` stays for
+    // the callers that already used it. Amounts are minor units.
     return {
       asOfDate: asOfDate.toISOString().split("T")[0],
+      currency,
+      records: result,
+      rows: result,
       accounts: result,
       totalDebits,
       totalCredits,
+      totalDebit: totalDebits,
+      totalCredit: totalCredits,
       isBalanced: totalDebits === totalCredits,
     };
   }
@@ -184,33 +230,53 @@ export class FinancialReportsService {
 
     const openingBalance = await this.calculateBalance(companyId, accountId, fromDate);
 
-    const entries = await this.prisma.generalLedger.findMany({
+    const entries = await this.prisma.journalItem.findMany({
       where: {
         companyId,
         accountId,
-        createdAt: { gte: fromDate, lte: toDate },
+        entry: { companyId, status: "POSTED", deletedAt: null, date: { gte: fromDate, lte: toDate } },
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: { entry: { date: "asc" } },
       include: {
         account: { select: { code: true, name: true } },
+        entry: { select: { id: true, journalNumber: true, date: true, memo: true, reference: true } },
       },
     });
 
     let runningBalance = await this.calculateBalance(companyId, accountId, fromDate);
 
-    const entriesResult = entries.map((entry) => {
-      runningBalance += entry.balanceChange;
+    const entriesResult = entries.map((entry: any) => {
+      const balanceChange = entry.debit - entry.credit;
+      runningBalance += balanceChange;
       return {
-        date: entry.createdAt.toISOString().split("T")[0],
+        date: (entry.entry?.date ?? entry.createdAt).toISOString().split("T")[0],
         debit: entry.debit,
         credit: entry.credit,
-        balanceChange: entry.balanceChange,
+        balanceChange,
         runningBalance,
-        description: entry.description ?? "",
+        description: entry.description ?? entry.entry?.memo ?? "",
+        journalEntryId: entry.entry?.id,
+        journalNumber: entry.entry?.journalNumber,
+        reference: entry.entry?.reference ?? "",
       };
     });
 
+    // the ledger screen reads `records`, one row per line with the account on it
+    const records = entriesResult.map((e) => ({
+      accountId: account.id,
+      accountCode: account.code,
+      accountName: account.name,
+      date: e.date,
+      description: e.description,
+      debit: e.debit,
+      credit: e.credit,
+      balance: e.runningBalance,
+      journalEntryId: e.journalEntryId,
+    }));
+
     return {
+      records,
+      rows: records,
       account: {
         id: account.id,
         code: account.code,
@@ -232,15 +298,8 @@ export class FinancialReportsService {
     accountId: string,
     asOfDate: Date,
   ): Promise<number> {
-    const entries = await this.prisma.generalLedger.findMany({
-      where: {
-        companyId,
-        accountId,
-        createdAt: { lte: asOfDate },
-      },
-      select: { balanceChange: true },
-    });
-    return entries.reduce((sum, e) => sum + e.balanceChange, 0);
+    const totals = await this.aggregate(companyId, { asOf: asOfDate, accountIds: [accountId] });
+    return totals.get(accountId)?.balance ?? 0;
   }
 
   async getProfitLoss(
@@ -277,13 +336,23 @@ export class FinancialReportsService {
         amount: Math.abs(balance),
       };
 
+      // An account without a subType is treated as the ordinary case for its
+      // type - revenue for income, operating expense for expense - instead of
+      // falling into "other income", which used to report a company's whole
+      // turnover as non-operating.
+      // subType is free text and has been seeded in more than one case
+      // ("OPERATING", "operating"), so it is compared case-insensitively. A
+      // 41xx income account is operating revenue whatever its subType says:
+      // sales revenue reported as other income is how totalRevenue came out 0
+      // while the ledger held a posted sale.
+      const subType = (account.subType ?? "").toLowerCase();
       if (account.type === AccountType.INCOME) {
-        if (account.subType === "operating") revenue.push(entry);
-        else otherIncome.push(entry);
+        const isOperatingRevenue = account.code.startsWith("41");
+        if (subType === "other" && !isOperatingRevenue) otherIncome.push(entry);
+        else revenue.push(entry);
       } else if (account.type === AccountType.EXPENSE) {
-        if (account.subType === "cogs") cogs.push(entry);
-        else if (account.subType === "operating") operatingExpenses.push(entry);
-        else if (account.subType === "finance") financeCosts.push(entry);
+        if (subType === "cogs") cogs.push(entry);
+        else if (subType === "finance") financeCosts.push(entry);
         else operatingExpenses.push(entry);
       }
     }
@@ -372,13 +441,41 @@ export class FinancialReportsService {
     assets.totalAssets = assets.totalCurrent + assets.totalNonCurrent;
     liabilities.totalLiabilities = liabilities.totalCurrent + liabilities.totalNonCurrent;
 
+    // net income up to the same date, from the same posted lines
+    const plBalances = await this.getAccountBalances(companyId, asOfDate);
+    const plAccounts = await this.prisma.account.findMany({
+      where: {
+        companyId,
+        type: { in: [AccountType.INCOME, AccountType.EXPENSE] },
+        deletedAt: null,
+      },
+      select: { id: true, type: true },
+    });
+    let income = 0;
+    let expense = 0;
+    for (const account of plAccounts) {
+      const balance = plBalances.get(account.id) ?? 0;
+      if (account.type === AccountType.INCOME) income += -balance;
+      else expense += balance;
+    }
+    const netIncome = income - expense;
+    const currency = await this.currencyOf(companyId);
+
+    // flat totals for the screen, sectioned detail for anything deeper
     return {
       asOfDate: asOfDate.toISOString().split("T")[0],
-      assets,
-      liabilities,
-      equity,
+      currency,
+      assets: assets.totalAssets,
+      liabilities: liabilities.totalLiabilities,
+      equity: totalEquity,
+      netIncome,
+      totalAssets: assets.totalAssets,
+      totalLiabilities: liabilities.totalLiabilities,
       totalEquity,
-      isBalanced: assets.totalAssets === liabilities.totalLiabilities + totalEquity,
+      assetsDetail: assets,
+      liabilitiesDetail: liabilities,
+      equityDetail: equity,
+      isBalanced: assets.totalAssets === liabilities.totalLiabilities + totalEquity + netIncome,
     };
   }
 }

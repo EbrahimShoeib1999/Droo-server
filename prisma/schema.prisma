@@ -19,6 +19,7 @@ model User {
   isPlatformAdmin       Boolean                @default(false)
   platformRole          String?
   onboardingStatus      String                 @default("pending")
+  lastLogin             DateTime?
   country               String?
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
@@ -93,6 +94,12 @@ model PasswordResetToken {
 model Company {
   id                        String                     @id
   name                      String
+  nameAr                    String                     @default("")
+  email                     String?
+  phone                     String?
+  address                   String?
+  onboardingStartedAt       DateTime?
+  onboardingCompletedAt     DateTime?
   primaryActivity           String?
   defaultCurrency           String                     @default("SAR")
   settings                  Json?
@@ -207,6 +214,8 @@ model Company {
   trialClaim                TrialClaim?
   userPresences             UserPresence[]
   workLocations             WorkLocation[]
+  leaveTypePolicies         LeaveTypePolicy[]
+  leaveEntitlements         EmployeeLeaveEntitlement[]
 
   @@index([primaryActivity])
 }
@@ -360,6 +369,7 @@ model Employee {
   directReports         Employee[]             @relation("EmployeeManager")
   user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   leaveBalances         EmployeeLeaveBalance[]
+  leaveEntitlements     EmployeeLeaveEntitlement[]
   payslips              PayrollPayslip[]
   workLocations         EmployeeWorkLocation[]
   leaveRequests         LeaveRequest[]
@@ -464,6 +474,40 @@ model LeaveRequest {
   @@index([employeeId, status])
   @@index([companyId, status])
   @@index([approvedById])
+}
+
+/// Company-wide default entitlement per leave type. A new employee inherits it
+/// without anyone setting anything up; null annualAllocated means the leave type
+/// is not capped by a balance (unpaid leave).
+model LeaveTypePolicy {
+  id                  String    @id @default(cuid())
+  companyId           String
+  leaveType           LeaveType
+  annualAllocated     Int?
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  company             Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, leaveType])
+  @@index([companyId])
+}
+
+/// One employee's own entitlement for one leave type, in minor units (21 days =
+/// 2100). Overrides the company default; null means not capped.
+model EmployeeLeaveEntitlement {
+  id              String    @id @default(cuid())
+  employeeId      String
+  companyId       String
+  leaveType       LeaveType
+  annualAllocated Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  employee        Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, leaveType])
+  @@index([companyId])
 }
 
 model EmployeeLeaveBalance {
@@ -1894,7 +1938,7 @@ model TaxRate {
   id          String   @id @default(cuid())
   companyId   String
   name        String  // e.g., "VAT 15%"
-  rate        Int     // basis points: 1500 = 15%
+  rate        Int     // percent x 10000: 14% = 140000 (POST /finance/tax-rates multiplies by 10000)
   isDefault   Boolean @default(false)
   isActive    Boolean @default(true)
   description String?
@@ -3572,4 +3616,67 @@ enum InvoiceStatus {
   PAID
   OVERDUE
   CANCELLED
+}
+
+/// Performance cycles (annual / semi-annual / quarterly review rounds) and the
+/// per-employee appraisal inside each one. The people screens read and write
+/// these two tables; no relation to Company so the schema stays additive.
+model PerformanceCycle {
+  id         String   @id @default(cuid())
+  companyId  String
+  name       String
+  type       String   @default("annual")
+  start      DateTime
+  end        DateTime
+  status     String   @default("draft")
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  appraisals PerformanceAppraisal[]
+
+  @@index([companyId, start])
+  @@index([companyId, status])
+}
+
+model PerformanceAppraisal {
+  id         String   @id @default(cuid())
+  companyId  String
+  cycleId    String
+  employeeId String
+  grade      String?
+  points     Int?
+  updatedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  cycle PerformanceCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, employeeId])
+  @@index([companyId, employeeId])
+}
+
+/// One row per attendance event the HR screens surface as a notification.
+model AttendanceNotification {
+  id               String   @id @default(cuid())
+  companyId        String
+  employeeId       String
+  employeeName     String   @default("")
+  type             String
+  message          String
+  severity         String   @default("medium")
+  attendanceDate   DateTime
+  checkInTime      String?
+  checkOutTime     String?
+  expectedCheckIn  String?
+  expectedCheckOut String?
+  lateMinutes      Int?
+  isRead           Boolean  @default(false)
+  readAt           DateTime?
+  createdBy        String?
+  createdAt        DateTime @default(now())
+
+  @@index([companyId, isRead])
+  @@index([companyId, employeeId, createdAt])
+  @@index([companyId, type])
 }

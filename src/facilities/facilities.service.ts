@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { assertStateValues } from "../common/state-values.js";
 
 const VALID_WO_TRANSITIONS: Record<string, string[]> = {
   requested: ["assigned", "in_progress", "cancelled"],
@@ -160,6 +161,7 @@ export class FacilitiesService {
   }
 
   async createWorkOrder(companyId: string, actorId: string, dto: Record<string, any>) {
+    assertStateValues("FmWorkOrder", dto);
     const created = await this.prisma.$transaction(async (tx) => {
       const count = await tx.fmWorkOrder.count({ where: { companyId } });
       const code = `WO-${String(count + 1).padStart(4, "0")}`;

@@ -8,6 +8,7 @@ import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { AttendanceLatePoliciesService } from "./attendance-late-policies.service.js";
+import { assertStateValues } from "../common/state-values.js";
 import {
   evaluateGeo,
   isValidCoords,
@@ -99,6 +100,7 @@ export class AttendanceService {
   }
 
   async create(data: CreateAttendanceDto, requestingUserCompanyId: string, callerUser?: any) {
+    assertStateValues("Attendance", data);
     // The user can only record attendance for employees in their own company
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot record attendance for a company you are not a member of");

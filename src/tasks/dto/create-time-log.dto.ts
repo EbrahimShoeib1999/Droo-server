@@ -5,9 +5,10 @@ export class CreateTimeLogDto {
   @Min(0)
   hours!: number;
 
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  minutes!: number;
+  minutes?: number;
 
   @IsOptional()
   @IsString()

@@ -14,6 +14,7 @@ import { ConvertContractTasksDto } from "./dto/convert-contract-tasks.dto.js";
 import { CreateCommentDto, UpdateCommentDto } from "./dto/create-comment.dto.js";
 import { CreateSprintDto, UpdateSprintDto } from "./dto/create-sprint.dto.js";
 import { CreateTimeLogDto } from "./dto/create-time-log.dto.js";
+import { assertStateValues } from "../common/state-values.js";
 
 export function mapTaskToResponse(task: any) {
   return {
@@ -211,6 +212,7 @@ export class TasksService {
   }
 
   async create(companyId: string, userId: string, dto: CreateTaskDto) {
+    assertStateValues("DepartmentTask", dto);
     await this.validator.validateTaskReferences(companyId, {
       assigneeId: dto.assigneeId,
       parentId: dto.parentId,
@@ -293,6 +295,7 @@ export class TasksService {
   }
 
   async update(companyId: string, userId: string, id: string, dto: UpdateTaskDto) {
+    assertStateValues("DepartmentTask", dto);
     const existing = await this.prisma.departmentTask.findFirst({
       where: { id, companyId, deletedAt: null },
     });
@@ -882,6 +885,7 @@ export class TasksService {
   }
 
   async createSprint(companyId: string, dto: CreateSprintDto) {
+    assertStateValues("Sprint", dto);
     const sprint = await this.prisma.sprint.create({
       data: {
         companyId,
@@ -908,6 +912,7 @@ export class TasksService {
   }
 
   async updateSprint(companyId: string, id: string, dto: UpdateSprintDto) {
+    assertStateValues("Sprint", dto);
     const existing = await this.prisma.sprint.findFirst({
       where: { id, companyId, deletedAt: null },
     });

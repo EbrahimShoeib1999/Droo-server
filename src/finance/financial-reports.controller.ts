@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Query,
@@ -17,6 +18,11 @@ export class FinancialReportsQuery {
   @IsOptional()
   @IsDateString()
   asOfDate?: string;
+
+  /** the accounting screens send ?asOf=; both names are accepted */
+  @IsOptional()
+  @IsDateString()
+  asOf?: string;
 
   @IsOptional()
   @IsDateString()
@@ -47,9 +53,10 @@ export class FinancialReportsController {
     @CurrentUser() user: any,
     @Query() query: FinancialReportsQuery,
   ) {
+    const asOf = query.asOfDate ?? query.asOf;
     return this.reportsService.getTrialBalance(
       user.companyId,
-      query.asOfDate ? new Date(query.asOfDate) : new Date(),
+      asOf ? new Date(asOf) : new Date(),
       query.includeZeroBalance === "true",
     );
   }
@@ -61,7 +68,7 @@ export class FinancialReportsController {
     @Query() query: FinancialReportsQuery,
   ) {
     if (!query.accountId || !query.fromDate || !query.toDate) {
-      throw new Error("accountId, fromDate, and toDate are required");
+      throw new BadRequestException("accountId, fromDate, and toDate are required");
     }
     return this.reportsService.getGeneralLedger(
       user.companyId,
@@ -78,7 +85,7 @@ export class FinancialReportsController {
     @Query() query: FinancialReportsQuery,
   ) {
     if (!query.fromDate || !query.toDate) {
-      throw new Error("fromDate and toDate are required");
+      throw new BadRequestException("fromDate and toDate are required");
     }
     return this.reportsService.getProfitLoss(
       user.companyId,
@@ -93,9 +100,10 @@ export class FinancialReportsController {
     @CurrentUser() user: any,
     @Query() query: FinancialReportsQuery,
   ) {
+    const asOf = query.asOfDate ?? query.asOf;
     return this.reportsService.getBalanceSheet(
       user.companyId,
-      query.asOfDate ? new Date(query.asOfDate) : new Date(),
+      asOf ? new Date(asOf) : new Date(),
     );
   }
 }

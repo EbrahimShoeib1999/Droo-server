@@ -3,6 +3,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 import { AuditModule } from "../audit/audit.module.js";
 import { EmployeesController } from "./employees.controller.js";
+import { HrCompatController } from "./hr-compat.controller.js";
 import { EmployeesService } from "./employees.service.js";
 import { AttendanceController } from "./attendance.controller.js";
 import { AttendanceService } from "./attendance.service.js";
@@ -10,6 +11,8 @@ import { LeaveRequestsController } from "./leave-requests.controller.js";
 import { LeaveRequestsService } from "./leave-requests.service.js";
 import { LeaveBalancesController } from "./leave-balances.controller.js";
 import { LeaveBalancesService } from "./leave-balances.service.js";
+import { LeaveEntitlementsController } from "./leave-entitlements.controller.js";
+import { LeaveEntitlementsService } from "./leave-entitlements.service.js";
 import { AttendanceLatePoliciesController } from "./attendance-late-policies.controller.js";
 import { AttendanceLatePoliciesService } from "./attendance-late-policies.service.js";
 import { WorkLocationsController } from "./work-locations.controller.js";
@@ -22,14 +25,20 @@ import { DailyReportsController } from "./daily-reports.controller.js";
 import { DailyReportsService } from "./daily-reports.service.js";
 import { AttendanceNotificationsController } from "./attendance-notifications.controller.js";
 import { AttendanceNotificationsService } from "./attendance-notifications.service.js";
+import { PerformanceCyclesController } from "./performance-cycles.controller.js";
+import { AttendanceNotificationsCompatController } from "./attendance-notifications-compat.controller.js";
 
 @Module({
   imports: [EntitlementsModule, AuditModule],
   controllers: [
+    HrCompatController,
+    AttendanceNotificationsCompatController,
+    PerformanceCyclesController,
     EmployeesController,
     AttendanceController,
     LeaveRequestsController,
     LeaveBalancesController,
+    LeaveEntitlementsController,
     AttendanceLatePoliciesController,
     WorkLocationsController,
     SchedulesController,
@@ -51,6 +60,7 @@ import { AttendanceNotificationsService } from "./attendance-notifications.servi
     DeductionCasesService,
     DailyReportsService,
     AttendanceNotificationsService,
+    LeaveEntitlementsService,
   ],
   exports: [
     EmployeesService,

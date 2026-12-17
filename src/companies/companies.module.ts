@@ -6,10 +6,11 @@ import { CompanyInvitationsController } from "./invitations.controller.js";
 import { CompanyInvitationsService } from "./invitations.service.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 import { AuditModule } from "../audit/audit.module.js";
+import { PricingController } from "./pricing.controller.js";
 
 @Module({
   imports: [EntitlementsModule, AuditModule],
-  controllers: [CompaniesController, CompanyInvitationsController],
+  controllers: [CompaniesController, CompanyInvitationsController, PricingController],
   providers: [CompaniesService, CompanyInvitationsService, PrismaService],
   exports: [CompaniesService, CompanyInvitationsService],
 })

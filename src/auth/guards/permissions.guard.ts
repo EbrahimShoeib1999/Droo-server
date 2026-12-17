@@ -124,6 +124,15 @@ export class PermissionsGuard implements CanActivate {
 
     let userPermissions = rolePermissions.map((rp) => rp.permission.atom);
 
+    // grants attached to the membership itself (set when a hire asks for
+    // permissions beyond the role) count as the user's permissions too
+    const custom = Array.isArray((membership as any).customPermissions)
+      ? ((membership as any).customPermissions as string[])
+      : [];
+    if (custom.length > 0) {
+      userPermissions = [...new Set([...userPermissions, ...custom])];
+    }
+
     const portalAccess: unknown = membership.portalAccess;
     if (Array.isArray(portalAccess)) {
       const allowedPortals = new Set(portalAccess.filter((p): p is string => typeof p === "string"));

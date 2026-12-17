@@ -127,7 +127,7 @@ export class BankReconciliationService {
       include: { bankAccount: true, reconciledBy: true },
     });
 
-    await this.audit.record(data.companyId, "system", {
+    await this.audit.record(data.companyId, actorId ?? "system", {
       action: "BANK_RECONCILIATION_CREATED",
       resourceType: "BankReconciliation",
       resourceId: reconciliation.id,
@@ -172,7 +172,7 @@ export class BankReconciliationService {
       include: { bankAccount: true, reconciledBy: true },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "BANK_RECONCILIATION_UPDATED",
       resourceType: "BankReconciliation",
       resourceId: id,
@@ -213,7 +213,7 @@ export class BankReconciliationService {
       data: { isReconciled: true, lastReconciledAt: reconciliation.statementDate },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "BANK_RECONCILIATION_COMPLETED",
       resourceType: "BankReconciliation",
       resourceId: id,
@@ -239,7 +239,7 @@ export class BankReconciliationService {
       where: { id },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "BANK_RECONCILIATION_DELETED",
       resourceType: "BankReconciliation",
       resourceId: id,

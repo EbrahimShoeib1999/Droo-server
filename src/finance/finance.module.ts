@@ -39,10 +39,12 @@ import { FinancialReportsService } from "./financial-reports.service.js";
 import { FiscalPeriodsController } from "./fiscal-periods.controller.js";
 import { FiscalPeriodsService, BillingSettingsService, DocumentSequencesService } from "./fiscal-periods.service.js";
 import { AccountingEngineService } from "./accounting-engine.service.js";
+import { FinanceCompatController } from "./finance-compat.controller.js";
 
 @Module({
   imports: [EntitlementsModule, AuditModule],
   controllers: [
+    FinanceCompatController,
     InvoicesController,
     InvoicePaymentsController,
     AccountsController,

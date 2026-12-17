@@ -140,7 +140,7 @@ export class CreditNotesService {
       include: { items: true },
     });
 
-    await this.audit.record(data.companyId, "system", {
+    await this.audit.record(data.companyId, actorId ?? "system", {
       action: "CREDIT_NOTE_CREATED",
       resourceType: "CreditNote",
       resourceId: creditNote.id,
@@ -318,7 +318,7 @@ export class CreditNotesService {
       return updatedCn;
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "CREDIT_NOTE_APPLIED",
       resourceType: "CreditNote",
       resourceId: id,

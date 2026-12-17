@@ -7,8 +7,10 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from "@nestjs/common";
+import type { Response } from "express";
 import { IsOptional, IsString, IsEnum, IsNumber, IsBoolean, Min, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { AccountType } from "@prisma/client";
@@ -143,8 +145,16 @@ export class AccountsController {
   @Post()
   @RequirePermission("finance.accounts.manage")
   @ResponseMessage("Account created")
-  async create(@Body() body: CreateAccountBody, @CurrentUser() user: any) {
-    return this.accountsService.create(user.companyId, user.id, body);
+  async create(
+    @Body() body: CreateAccountBody,
+    @CurrentUser() user: any,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    // 201 when the account is new, 200 when the same code and type already
+    // existed (idempotent retry), 409 when the code belongs to another type.
+    const { account, created } = await this.accountsService.create(user.companyId, user.id, body);
+    res.status(created ? 201 : 200);
+    return account;
   }
 
   @Put(":id")

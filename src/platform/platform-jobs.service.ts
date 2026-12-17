@@ -175,11 +175,15 @@ export class PlatformJobsService implements OnModuleInit {
         const totalRuns = await this.prisma.platformJobRun.count({ where: { jobKey: job.key } });
         return {
           key: job.key,
+          id: job.key,
+          status: lastRun?.status ?? null,
+          lastRun: lastRun?.startedAt?.toISOString() ?? null,
           name: job.name,
           everySec: job.everySec,
           enabled: this.isEnabled(job.key),
           lastRunAt: lastRun?.startedAt?.toISOString() ?? null,
           nextRunAt: this.isEnabled(job.key) ? new Date(now + job.everySec * 1000).toISOString() : null,
+          nextRun: this.isEnabled(job.key) ? new Date(now + job.everySec * 1000).toISOString() : null,
           lastStatus: lastRun?.status ?? null,
           totalRuns,
           lockedBy: null,
@@ -189,11 +193,13 @@ export class PlatformJobsService implements OnModuleInit {
   }
 
   async listRuns(jobKey?: string, limit = 50): Promise<unknown[]> {
-    return this.prisma.platformJobRun.findMany({
+    const rows = await this.prisma.platformJobRun.findMany({
       where: jobKey ? { jobKey } : {},
       take: Math.min(200, Math.max(1, limit)),
       orderBy: { startedAt: "desc" },
     });
+    // the console reads jobId and output; the columns are jobKey and errorMessage
+    return rows.map((r) => ({ ...r, jobId: r.jobKey, output: r.errorMessage ?? null }));
   }
 
   private async execute(job: JobDef, triggeredBy: string): Promise<JobResult> {

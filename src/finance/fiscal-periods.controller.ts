@@ -134,39 +134,11 @@ export class FiscalPeriodsController {
   ) {}
 
   @Get()
-  @RequirePermission("finance.settings.manage")
+  @RequirePermission("finance.fiscal_periods.view")
   async list(@CurrentUser() user: any) {
     return this.periodsService.list(user.companyId);
   }
 
-  @Get(":id")
-  @RequirePermission("finance.settings.manage")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.periodsService.get(user.companyId, id);
-  }
-
-  @Post()
-  @RequirePermission("finance.settings.manage")
-  @ResponseMessage("Fiscal period created")
-  async create(@Body() body: CreateFiscalPeriodBody, @CurrentUser() user: any) {
-    return this.periodsService.create(user.companyId, user.id, body);
-  }
-
-  @Put(":id")
-  @RequirePermission("finance.settings.manage")
-  @ResponseMessage("Fiscal period updated")
-  async update(@Param("id") id: string, @Body() body: UpdateFiscalPeriodBody, @CurrentUser() user: any) {
-    return this.periodsService.update(user.companyId, user.id, id, body);
-  }
-
-  @Post(":id/close")
-  @RequirePermission("finance.settings.manage")
-  @ResponseMessage("Fiscal period closed")
-  async close(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.periodsService.close(user.companyId, user.id, id);
-  }
-
-  // Billing Settings
   @Get("settings")
   @RequirePermission("finance.settings.view")
   async getSettings(@CurrentUser() user: any) {
@@ -181,40 +153,68 @@ export class FiscalPeriodsController {
   }
 
   // Document Sequences
+  @Get(":id")
+  @RequirePermission("finance.fiscal_periods.view")
+  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.periodsService.get(user.companyId, id);
+  }
+
+  @Post()
+  @RequirePermission("finance.fiscal_periods.manage")
+  @ResponseMessage("Fiscal period created")
+  async create(@Body() body: CreateFiscalPeriodBody, @CurrentUser() user: any) {
+    return this.periodsService.create(user.companyId, user.id, body);
+  }
+
+  @Put(":id")
+  @RequirePermission("finance.fiscal_periods.manage")
+  @ResponseMessage("Fiscal period updated")
+  async update(@Param("id") id: string, @Body() body: UpdateFiscalPeriodBody, @CurrentUser() user: any) {
+    return this.periodsService.update(user.companyId, user.id, id, body);
+  }
+
+  @Post(":id/close")
+  @RequirePermission("finance.fiscal_periods.manage")
+  @ResponseMessage("Fiscal period closed")
+  async close(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.periodsService.close(user.companyId, user.id, id);
+  }
+
+  // Billing Settings
   @Get("sequences")
-  @RequirePermission("finance.settings.view")
+  @RequirePermission("finance.sequences.view")
   async listSequences(@CurrentUser() user: any) {
     return this.sequencesService.list(user.companyId);
   }
 
   @Get("sequences/:id")
-  @RequirePermission("finance.settings.view")
+  @RequirePermission("finance.sequences.view")
   async getSequence(@Param("id") id: string, @CurrentUser() user: any) {
     return this.sequencesService.get(user.companyId, id);
   }
 
   @Get("sequences/type/:type")
-  @RequirePermission("finance.settings.view")
+  @RequirePermission("finance.sequences.view")
   async getSequenceByType(@Param("type") type: string, @CurrentUser() user: any) {
     return this.sequencesService.getByType(user.companyId, type);
   }
 
   @Post("sequences")
-  @RequirePermission("finance.settings.manage")
+  @RequirePermission("finance.sequences.manage")
   @ResponseMessage("Document sequence created")
   async createSequence(@Body() body: CreateDocumentSequenceBody, @CurrentUser() user: any) {
     return this.sequencesService.create(user.companyId, user.id, body);
   }
 
   @Put("sequences/:id")
-  @RequirePermission("finance.settings.manage")
+  @RequirePermission("finance.sequences.manage")
   @ResponseMessage("Document sequence updated")
   async updateSequence(@Param("id") id: string, @Body() body: UpdateDocumentSequenceBody, @CurrentUser() user: any) {
     return this.sequencesService.update(user.companyId, user.id, id, body);
   }
 
   @Post("sequences/next/:type")
-  @RequirePermission("finance.settings.manage")
+  @RequirePermission("finance.sequences.manage")
   @ResponseMessage("Next sequence number generated")
   async getNextNumber(@Param("type") type: string, @CurrentUser() user: any) {
     const number = await this.sequencesService.getNextNumber(user.companyId, type);

@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import { ApiTags, ApiOperation } from "@nestjs/swagger";
 import { IsEmail, IsString, MinLength, IsOptional } from "class-validator";
+import { PrismaService } from "../common/prisma.service.js";
 import { AuthService } from "./auth.service.js";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
 import { EntitlementService } from "../entitlements/entitlement.service.js";
@@ -150,6 +151,7 @@ export class AuthController {
   constructor(
     @Inject(AuthService) private readonly authService: AuthService,
     private readonly entitlements: EntitlementService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get("my-entitlements")
@@ -206,7 +208,23 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async getMe(@Request() req: any) {
-    return req.user;
+    // the token payload has no avatar; the header reads it, so look it up
+    const user = req.user ?? {};
+    const id = user.userId || user.id;
+    const row = id
+      ? await this.prisma.user.findUnique({
+          where: { id },
+          select: { avatar: true, name: true, nameAr: true, email: true },
+        })
+      : null;
+    return {
+      ...user,
+      name: row?.name ?? user.name,
+      nameAr: row?.nameAr ?? user.nameAr,
+      email: row?.email ?? user.email,
+      avatar: row?.avatar ?? "",
+      avatarUrl: row?.avatar ?? "",
+    };
   }
 
   @Patch("profile")

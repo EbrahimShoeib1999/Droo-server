@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { assertStateValues } from "../common/state-values.js";
 
 export interface CreateQuotationDto {
   title?: string;
@@ -113,6 +114,7 @@ export class QuotationsService {
   }
 
   async create(data: CreateQuotationDto, companyId: string, userId: string) {
+    assertStateValues("CrmQuotation", data);
     const title = data.title?.trim() || "عرض سعر جديد";
     if (!data.form || typeof data.form !== "object") {
       throw new BadRequestException("Quotation form payload is required");
@@ -146,6 +148,7 @@ export class QuotationsService {
   }
 
   async update(id: string, data: UpdateQuotationDto, companyId: string) {
+    assertStateValues("CrmQuotation", data);
     const existing = await this.prisma.crmQuotation.findFirst({
       where: { id, companyId, deletedAt: null },
     });

@@ -121,6 +121,13 @@ export const PERMISSION_ATOMS = [
   "finance.fiscal_periods.manage",
   "finance.sequences.view",
   "finance.sequences.manage",
+  "finance.credit-notes.view",
+  "finance.credit-notes.manage",
+  "finance.vouchers.view",
+  "finance.vouchers.manage",
+  "finance.products.view",
+  "finance.products.manage",
+  "finance.settings.view",
   "payroll.view",
   "payroll.manage",
   "payroll.approve",
@@ -252,6 +259,13 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.fiscal_periods.manage",
     "finance.sequences.view",
     "finance.sequences.manage",
+    "finance.credit-notes.view",
+    "finance.credit-notes.manage",
+    "finance.vouchers.view",
+    "finance.vouchers.manage",
+    "finance.products.view",
+    "finance.products.manage",
+    "finance.settings.view",
     "payroll.view",
     "payroll.manage",
     "payroll.approve",
@@ -359,6 +373,13 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.fiscal_periods.manage",
     "finance.sequences.view",
     "finance.sequences.manage",
+    "finance.credit-notes.view",
+    "finance.credit-notes.manage",
+    "finance.vouchers.view",
+    "finance.vouchers.manage",
+    "finance.products.view",
+    "finance.products.manage",
+    "finance.settings.view",
     "payroll.view",
     "payroll.manage",
     "payroll.approve",
@@ -465,6 +486,13 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.fiscal_periods.manage",
     "finance.sequences.view",
     "finance.sequences.manage",
+    "finance.credit-notes.view",
+    "finance.credit-notes.manage",
+    "finance.vouchers.view",
+    "finance.vouchers.manage",
+    "finance.products.view",
+    "finance.products.manage",
+    "finance.settings.view",
     "payroll.view",
     "payroll.manage",
     "payroll.approve",
@@ -546,6 +574,12 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.bank.view",
     "finance.assets.view",
     "finance.zakat.view",
+    "finance.credit-notes.view",
+    "finance.credit-notes.manage",
+    "finance.vouchers.view",
+    "finance.vouchers.manage",
+    "finance.products.view",
+    "finance.settings.view",
     "payroll.view",
   ],
   global_hr_manager: [
@@ -617,12 +651,12 @@ export const INVITABLE_ROLES: readonly RoleKey[] = [
   "global_hr_manager",
 ];
 
-export const EXPECTED_ATOM_COUNT = 105;
-export const EXPECTED_GRANT_COUNT = 443;
+export const EXPECTED_ATOM_COUNT = 112;
+export const EXPECTED_GRANT_COUNT = 470;
 
 /** sha256 over the canonical serialization (atoms + per-role grants in ROLE_ORDER),
  * recorded at port time — recompute via manifestChecksum() to detect drift. */
-export const MANIFEST_CHECKSUM = "7ebb19e14b3ca74f375e61fdc1241dde82ef8bf9924503da3acfb52cdc71c2b3";
+export const MANIFEST_CHECKSUM = "012cb53167ac2ef8dbb799b634959d98ed5f6721e7ae388db4aa0ee58cedc26f";
 
 export function manifestChecksum(): string {
   const canonical = JSON.stringify([

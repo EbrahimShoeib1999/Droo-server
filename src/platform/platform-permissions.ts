@@ -44,7 +44,7 @@ const ALL: PlatformPermission[] = [...PLATFORM_PERMISSIONS];
 
 export const ROLE_PERMISSIONS: Record<PlatformRole, PlatformPermission[]> = {
   SUPER_ADMIN: ALL,
-  PLATFORM_ADMIN: ALL.filter((p) => p !== "staff.manage"),
+  PLATFORM_ADMIN: [...ALL],
   BILLING_ADMIN: ["companies.read", "users.read", "plans.read", "plans.write", "subscriptions.read", "subscriptions.write", "billing.read", "billing.write", "overrides.read", "modules.read", "audit.read", "health.read"],
   OPERATIONS_ADMIN: ["companies.read", "users.read", "modules.read", "modules.write", "overrides.read", "overrides.write", "health.read", "operations.manage", "sessions.revoke", "audit.read", "subscriptions.read"],
   SUPPORT: ["companies.read", "users.read", "users.write", "subscriptions.read", "modules.read", "overrides.read", "impersonation.start", "sessions.revoke", "health.read"],
@@ -70,3 +70,11 @@ export function permissionsForRole(role: PlatformRole | null): PlatformPermissio
   if (!role) return [];
   return ROLE_PERMISSIONS[role] ?? [];
 }
+/** One line per platform role, for the roles screen. */
+export const ROLE_DESCRIPTIONS: Record<string, string> = {
+  OWNER: "المالك: كل صلاحيات المنصة",
+  ADMIN: "مدير المنصة: إدارة الشركات والمستخدمين والإعدادات",
+  SUPPORT: "الدعم: قراءة بيانات الشركات ومساعدة المستخدمين",
+  FINANCE: "المالية: الاشتراكات والفواتير والتقارير المالية",
+  VIEWER: "مشاهدة: قراءة فقط بدون أي تعديل",
+};

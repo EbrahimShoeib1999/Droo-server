@@ -68,7 +68,15 @@ export class PlatformAuditService {
       }),
       this.prisma.platformAuditLog.count(),
     ]);
-    return { items, total, page: p, limit: l };
+    // the console reads entity / entityId / userId / userName
+    const shaped = items.map((row) => ({
+      ...row,
+      entity: row.targetEntity,
+      entityId: row.targetId,
+      userId: row.actorId,
+      userName: row.actorEmail,
+    }));
+    return { items: shaped, total, page: p, limit: l };
   }
 
   private sanitizeDetails(details: Record<string, unknown>): Record<string, unknown> {

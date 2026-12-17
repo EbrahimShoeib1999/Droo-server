@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { resolveCompanyCurrency } from "./company-currency.js";
 import { Prisma, JournalEntryStatus } from "@prisma/client";
 
 export interface CreateJournalDto {
@@ -330,7 +331,7 @@ export class JournalEntriesService {
           createdById: actorId,
           totalDebit,
           totalCredit,
-          currency: dto.currency ?? "SAR",
+          currency: dto.currency ?? (await resolveCompanyCurrency(this.prisma, companyId)),
           sourceType: dto.sourceType ?? "manual",
           sourceId: dto.sourceId ?? null,
           reversalOfId: dto.reversalOfId ?? null,

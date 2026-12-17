@@ -9,10 +9,12 @@ import { TaskValidationService } from "./tasks-validator.service.js";
 import { CommentsController } from "./comments.controller.js";
 import { SprintsController } from "./sprints.controller.js";
 import { TaskAttachmentsController } from "./task-attachments.controller.js";
+import { TasksCompatController } from "./tasks-compat.controller.js";
 
 @Module({
   imports: [StorageModule, AuditModule, EntitlementsModule],
   controllers: [
+    TasksCompatController,
     TasksController,
     CommentsController,
     SprintsController,

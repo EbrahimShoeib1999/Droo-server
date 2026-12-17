@@ -14,6 +14,7 @@ import { ProjectFilterDto } from "./dto/project-filter.dto.js";
 import { CreateMilestoneDto } from "./dto/create-milestone.dto.js";
 import { UpdateMilestoneDto } from "./dto/update-milestone.dto.js";
 import { AddProjectMemberDto } from "./dto/add-project-member.dto.js";
+import { assertStateValues } from "../common/state-values.js";
 
 const PROJECT_STATUSES = ["planning", "active", "on_hold", "completed", "cancelled"];
 const PROJECT_PRIORITIES = ["low", "medium", "high", "urgent"];
@@ -93,6 +94,7 @@ export class ProjectsService {
   }
 
   async create(companyId: string, userId: string, dto: CreateProjectDto) {
+    assertStateValues("Project", dto);
     if (dto.status && !PROJECT_STATUSES.includes(dto.status)) {
       throw new BadRequestException(`Invalid status: ${dto.status}`);
     }
@@ -207,6 +209,7 @@ export class ProjectsService {
   }
 
   async update(companyId: string, userId: string, projectId: string, dto: UpdateProjectDto) {
+    assertStateValues("Project", dto);
     await this.loadOwned(companyId, projectId);
 
     if (dto.status && !PROJECT_STATUSES.includes(dto.status)) {
