@@ -1590,6 +1590,7 @@ model JournalEntry {
   bills         Bill[]
   payments      Payment[]
   vouchers      Voucher[]
+  creditNotes   CreditNote[]
   generalLedger GeneralLedger[]
 
   @@index([companyId, date])
@@ -1871,12 +1872,15 @@ model CreditNote {
   deletedAt           DateTime?
   company             Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   items               CreditNoteItem[]
+  journalEntryId      String?
+  journalEntry        JournalEntry?   @relation(fields: [journalEntryId], references: [id])
 
   @@unique([companyId, creditNoteNumber])
   @@index([companyId, status])
   @@index([customerId])
   @@index([invoiceId])
   @@index([deletedAt])
+  @@index([journalEntryId])
 }
 
 model CreditNoteItem {

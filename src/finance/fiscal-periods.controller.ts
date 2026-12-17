@@ -153,12 +153,6 @@ export class FiscalPeriodsController {
   }
 
   // Document Sequences
-  @Get(":id")
-  @RequirePermission("finance.fiscal_periods.view")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.periodsService.get(user.companyId, id);
-  }
-
   @Post()
   @RequirePermission("finance.fiscal_periods.manage")
   @ResponseMessage("Fiscal period created")
@@ -220,4 +214,12 @@ export class FiscalPeriodsController {
     const number = await this.sequencesService.getNextNumber(user.companyId, type);
     return { number };
   }
+  // last: a ":id" route above "sequences" answered the sequence list with
+  // "fiscal period not found"
+  @Get(":id")
+  @RequirePermission("finance.fiscal_periods.view")
+  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.periodsService.get(user.companyId, id);
+  }
+
 }

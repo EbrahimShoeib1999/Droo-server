@@ -80,6 +80,7 @@ export class DocumentAccountingService {
     { key: "vatExpense", label: "VAT expense (ضريبة القيمة المضافة - مصروف)", codes: ["7200"], types: [AccountType.EXPENSE], match: /vat|ضريبة/i },
     { key: "operatingExpenses", label: "operating expense (مصروف تشغيلي)", codes: ["5100", "5101", "5200"], types: [AccountType.EXPENSE], match: /expense|مصروف/i },
     { key: "bankCharges", label: "bank charges (مصاريف بنكية)", codes: ["7200", "5200"], types: [AccountType.EXPENSE], match: /bank charge|مصاريف بنك|عمول/i },
+    { key: "salesReturns", label: "sales returns (مرتجع المبيعات)", codes: ["4103"], types: [AccountType.INCOME], match: /returns|مرتجع|مردودات/i },
     { key: "salesDiscounts", label: "sales discounts (خصم مسموح به)", codes: ["4110"], types: [AccountType.EXPENSE, AccountType.INCOME], match: /discount|خصم/i },
     { key: "purchaseDiscounts", label: "purchase discounts (خصم مكتسب)", codes: ["5000"], types: [AccountType.INCOME, AccountType.EXPENSE], match: /discount|خصم/i },
   ];
@@ -417,6 +418,101 @@ export class DocumentAccountingService {
     });
 
     return { ...(posted ?? entry), posting };
+  }
+
+  /**
+   * A credit note reduces what the customer owes, so it has to move the ledger
+   * the same way the invoice moved it - in reverse: revenue down, VAT down,
+   * receivables down. The entry is posted before the status changes, so a
+   * failure leaves the note in DRAFT with no entry behind it.
+   */
+  async postCreditNote(
+    companyId: string,
+    actorId: string,
+    creditNoteId: string,
+    customMapping?: Record<string, string | undefined>,
+  ) {
+    const creditNote = await this.prisma.creditNote.findFirst({
+      where: { id: creditNoteId, companyId, deletedAt: null },
+      include: { items: true },
+    });
+    if (!creditNote) throw new NotFoundException("Credit note not found");
+    if (creditNote.status === "CANCELLED") {
+      throw new BadRequestException("Cannot post a cancelled credit note");
+    }
+    if (creditNote.status !== "DRAFT") {
+      throw new BadRequestException("Only draft credit notes can be posted");
+    }
+    if (creditNote.journalEntryId) {
+      throw new BadRequestException("Credit note already posted");
+    }
+
+    const defaultAccounts = await this.getDefaultAccounts(companyId);
+    const mapping: Record<string, string | undefined> = { ...defaultAccounts, ...customMapping };
+    // a chart with no dedicated returns account debits sales revenue directly,
+    // which is how the note was described: 4101 debit / 1201 credit
+    if (!mapping.salesReturns) mapping.salesReturns = mapping.salesRevenue;
+    const required = ["salesReturns", "tradeReceivables"];
+    if ((creditNote.totalTax ?? 0) > 0) required.push("vatPayable");
+    await this.assertMapping(companyId, mapping, required, `credit note ${creditNote.creditNoteNumber}`);
+
+    const netRevenue = creditNote.subTotal - creditNote.totalDiscount;
+    const lines: any[] = [];
+    if (netRevenue > 0) {
+      lines.push({
+        accountId: mapping.salesReturns,
+        description: `Credit note ${creditNote.creditNoteNumber} - goods returned`,
+        debit: netRevenue,
+        credit: 0,
+      });
+    }
+    if ((creditNote.totalTax ?? 0) > 0) {
+      lines.push({
+        accountId: mapping.vatPayable,
+        description: `Credit note ${creditNote.creditNoteNumber} - VAT`,
+        debit: creditNote.totalTax,
+        credit: 0,
+      });
+    }
+    lines.push({
+      accountId: mapping.tradeReceivables,
+      description: `Credit note ${creditNote.creditNoteNumber} - customer ${creditNote.customerName ?? ""}`.trim(),
+      debit: 0,
+      credit: creditNote.grandTotal,
+    });
+
+    const journal = await this.prisma.journal.findFirst({ where: { companyId, code: "SAL" } });
+    if (!journal) throw new BadRequestException("Sales journal not configured");
+
+    const entry = await this.accountingEngine.createDraft(companyId, actorId, {
+      journalId: journal.id,
+      date: creditNote.issueDate,
+      reference: creditNote.creditNoteNumber,
+      notes: `Auto-posted from credit note ${creditNote.creditNoteNumber}`,
+      lines,
+      currency: creditNote.currency,
+      sourceType: "credit_note",
+      sourceId: creditNote.id,
+    });
+
+    try {
+      await this.accountingEngine.post(companyId, actorId, entry.id);
+    } catch (error) {
+      // the draft must not outlive the failure; the note stays DRAFT
+      await this.prisma.journalEntry.delete({ where: { id: entry.id } }).catch(() => undefined);
+      throw error;
+    }
+
+    await this.prisma.creditNote.update({
+      where: { id: creditNoteId },
+      data: { journalEntryId: entry.id, status: "ISSUED" },
+    });
+
+    const posted = await this.prisma.journalEntry.findUnique({
+      where: { id: entry.id },
+      include: { items: { include: { account: true } }, journal: true },
+    });
+    return posted ?? entry;
   }
 
   async postBill(

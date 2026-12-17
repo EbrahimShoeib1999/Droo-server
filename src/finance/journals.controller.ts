@@ -209,12 +209,6 @@ export class JournalsController {
     return this.journalsService.list(user.companyId, includeInactive === "true");
   }
 
-  @Get(":id")
-  @RequirePermission("finance.journals.view")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.journalsService.get(user.companyId, id);
-  }
-
   @Post()
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Journal created")
@@ -302,5 +296,12 @@ export class JournalsController {
   @ResponseMessage("Journal entry cancelled")
   async cancelEntry(@Param("id") id: string, @CurrentUser() user: any) {
     return this.entriesService.cancel(user.companyId, user.id, id);
+  }
+  // declared last: a ":id" route above "entries" swallowed the entry list and
+  // answered GET /finance/journals/entries with 404 "Journal not found"
+  @Get(":id")
+  @RequirePermission("finance.journals.view")
+  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.journalsService.get(user.companyId, id);
   }
 }
