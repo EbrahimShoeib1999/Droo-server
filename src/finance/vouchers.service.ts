@@ -161,7 +161,20 @@ export class VouchersService {
       after: this.voucherSnapshot(voucher),
     });
 
-    return voucher;
+    // a voucher is money in or out: it carries its own journal entry from the
+    // moment it exists, so the ledger never lags behind the voucher
+    try {
+      await this.documentAccounting.postVoucher(
+        data.companyId,
+        actorId ?? voucher.createdById,
+        voucher.id,
+      );
+    } catch (error) {
+      await this.prisma.voucher.delete({ where: { id: voucher.id } }).catch(() => undefined);
+      throw error;
+    }
+
+    return this.findOne(voucher.id, data.companyId);
   }
 
   async findAll(companyId: string, filters: {

@@ -46,6 +46,55 @@ export class NotificationsService {
     });
   }
 
+  /**
+   * The people who run the company: the owner and every active ADMIN member.
+   * Operational events (an invoice was issued, a payroll run was posted, a leave
+   * request is waiting) go to them, never to a made-up recipient.
+   */
+  async companyAdminIds(companyId: string, excludeUserId?: string) {
+    const [company, members] = await Promise.all([
+      this.prisma.company.findUnique({ where: { id: companyId }, select: { ownerId: true } }),
+      this.prisma.companyMembership.findMany({
+        where: { companyId, status: "ACTIVE", role: { in: ["ADMIN"] } },
+        select: { userId: true },
+      }),
+    ]);
+    const ids = new Set<string>();
+    if (company?.ownerId) ids.add(company.ownerId);
+    for (const member of members) ids.add(member.userId);
+    if (excludeUserId) ids.delete(excludeUserId);
+    return [...ids];
+  }
+
+  /** Fan a real event out to the company's admins in one call. */
+  async notifyCompanyAdmins(
+    input: Omit<CreateNotificationInput, "userId"> & { excludeUserId?: string },
+  ) {
+    const { excludeUserId, ...rest } = input;
+    const userIds = await this.companyAdminIds(input.companyId, excludeUserId);
+    if (userIds.length === 0) return [];
+    return this.prisma.appNotification.createManyAndReturn
+      ? this.prisma.appNotification.createManyAndReturn({
+          data: userIds.map((userId) => ({
+            companyId: rest.companyId,
+            userId,
+            title: rest.title,
+            message: rest.message,
+            type: rest.type ?? "general",
+            link: rest.link ?? null,
+            titleKey: rest.titleKey ?? null,
+            bodyKey: rest.bodyKey ?? null,
+            params: rest.params ? (rest.params as Prisma.InputJsonValue) : undefined,
+          })),
+        })
+      : Promise.all(userIds.map((userId) => this.create({ ...rest, userId })));
+  }
+
+  /** One person, when the event has an obvious recipient (an approver, a manager). */
+  async notifyUser(input: CreateNotificationInput) {
+    return this.create(input);
+  }
+
   async listForUser(
     companyId: string,
     userId: string,

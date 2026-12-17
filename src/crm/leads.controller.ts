@@ -153,8 +153,10 @@ export class UpdateLeadBody {
 }
 
 export class ConvertLeadBody {
+  // optional: without it the conversion creates the contact from the lead
+  @IsOptional()
   @IsString()
-  contactId!: string;
+  contactId?: string;
 
   @IsOptional()
   @IsString()

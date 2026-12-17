@@ -42,6 +42,7 @@ import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { PlatformAdminGuard } from "./platform-admin.guard.js";
 import { PlatformOnly } from "../auth/decorators/platform-only.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
+import { timeZoneForCurrency } from "../common/company-time.js";
 import { Prisma } from "@prisma/client";
 import { PlatformAuditService } from "./platform-audit.service.js";
 import { PlatformAnalyticsService } from "./platform-analytics.service.js";
@@ -787,6 +788,7 @@ export class PlatformController {
         ownerId,
         primaryActivity: body.primaryActivity ?? null,
         defaultCurrency: currency,
+        timezone: timeZoneForCurrency(currency),
         settings: (body.settings ?? Prisma.DbNull) as any,
         status: "PROVISIONING",
       } as any,

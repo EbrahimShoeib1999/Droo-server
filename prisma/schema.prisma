@@ -102,6 +102,9 @@ model Company {
   onboardingCompletedAt     DateTime?
   primaryActivity           String?
   defaultCurrency           String                     @default("EGP")
+  // the wall clock the company works by: shifts, attendance and the working day
+  // are read in this timezone, not in the server's
+  timezone                  String                     @default("Africa/Cairo")
   settings                  Json?
   ownerId                   String?
   createdAt                 DateTime                   @default(now())
@@ -111,6 +114,8 @@ model Company {
   code                      String?                    @unique
   appNotifications          AppNotification[]
   attendanceLatePolicies    AttendanceLatePolicy[]
+  shifts                    Shift[]
+  shiftAssignments          EmployeeShiftAssignment[]
   automationEvents          AutomationEvent[]
   branches                  Branch[]
   chatConversations         ChatConversation[]
@@ -211,6 +216,7 @@ model Company {
   taskComments              TaskComment[]
   taskHistories             TaskHistory[]
   taskTimeLogs              TaskTimeLog[]
+  importJobs                ImportJob[]
   trialClaim                TrialClaim?
   userPresences             UserPresence[]
   workLocations             WorkLocation[]
@@ -360,6 +366,7 @@ model Employee {
   updatedAt             DateTime               @updatedAt
   deletedAt             DateTime?
   attendance            Attendance[]
+  shiftAssignments      EmployeeShiftAssignment[]
   dailyReports          DailyReport[]
   deductionCases        DeductionCase[]
   branch                Branch?                @relation(fields: [branchId], references: [id])
@@ -392,6 +399,12 @@ model Attendance {
   checkOut               DateTime?
   status                 String    @default("present")
   totalHours             Float?
+  // where the punch came from: BIOMETRIC, MANUAL, MOBILE or WEB
+  source                 String    @default("WEB")
+  // minutes the employee actually worked, and how much of the shift was missed
+  workedMinutes          Int       @default(0)
+  earlyLeaveMinutes      Int       @default(0)
+  shiftId                String?
   lateMinutes            Int       @default(0)
   deductionMinutes       Int       @default(0)
   location               String?
@@ -417,6 +430,43 @@ model Attendance {
   @@index([employeeId, date])
   @@index([companyId, date])
   @@index([date])
+}
+
+/// A shift is the working day an employee is expected to keep: the attendance
+/// rules (lateness, early leave, absence) are all measured against it.
+model Shift {
+  id           String   @id @default(cuid())
+  companyId    String
+  name         String
+  startTime    String   // "09:00"
+  endTime      String   // "17:00"
+  graceMinutes Int      @default(0)
+  workDays     Int[]    @default([0, 1, 2, 3, 4]) // 0 Sunday .. 6 Saturday
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignments  EmployeeShiftAssignment[]
+
+  @@index([companyId, isActive])
+}
+
+model EmployeeShiftAssignment {
+  id            String   @id @default(cuid())
+  companyId     String
+  employeeId    String
+  shiftId       String
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift         Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, employeeId, isActive])
+  @@index([shiftId])
 }
 
 model WorkLocation {
@@ -906,6 +956,9 @@ model CrmContract {
   title            String
   status           String           @default("draft")
   form             Json
+  // the currency the contract is written in, from the company when the caller
+  // names none: a contract without one prints whatever the screen defaults to
+  currency         String           @default("SAR")
   contactId        String?
   dealId           String?
   createdBy        String?
@@ -1284,8 +1337,11 @@ model Meeting {
   durationMinutes Int       @default(0)
   location        String?
   meetingUrl      String?
-  entityType      String    // lead, deal, contact, customer
+  entityType      String    // lead, deal, contact, customer, project, general
   entityId        String?
+  // a meeting belongs to the work it is about: a project, a customer, or both
+  projectId       String?
+  customerId      String?
   status          String    @default("scheduled") // scheduled, completed, cancelled, no_show
   attendees       Json?     // [{ userId, email, name, status }]
   remindedUserIds String[]  @default([])
@@ -1293,6 +1349,8 @@ model Meeting {
   updatedAt       DateTime  @updatedAt
 
   @@index([companyId, entityType, entityId])
+  @@index([companyId, projectId])
+  @@index([companyId, customerId])
   @@index([organizerId, startTime])
   @@index([startTime])
 }
@@ -1563,7 +1621,7 @@ model JournalEntry {
   companyId     String
   journalId     String
   journal       Journal             @relation(fields: [journalId], references: [id], onDelete: Restrict)
-  journalNumber String              @unique
+  journalNumber String
   date          DateTime
   reference     String
   memo          String
@@ -1594,6 +1652,7 @@ model JournalEntry {
   depreciationEntries FixedAssetDepreciation[]
   generalLedger GeneralLedger[]
 
+  @@unique([companyId, journalNumber])
   @@index([companyId, date])
   @@index([companyId, status])
   @@index([journalId, date])
@@ -2232,6 +2291,7 @@ model PayrollPeriod {
 
   @@unique([companyId, name])
   @@index([companyId, startDate, endDate])
+  @@unique([companyId, startDate, endDate])
 }
 
 model PayrollSalaryComponent {
@@ -2445,6 +2505,26 @@ model Sprint {
   @@index([companyId, scope])
 }
 
+model ImportJob {
+  id          String   @id @default(cuid())
+  companyId   String
+  userId      String
+  entity      String // products, customers, opening_balances
+  fileName    String   @default("")
+  status      String   @default("preview") // preview, committed, failed
+  totalRows   Int      @default(0)
+  validRows   Int      @default(0)
+  invalidRows Int      @default(0)
+  // the parsed sheet, kept so a confirm runs on exactly what was previewed
+  rows        Json?
+  result      Json?
+  createdAt   DateTime @default(now())
+  committedAt DateTime?
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+}
+
 model TaskTimeLog {
   id          String         @id @default(cuid())
   companyId   String
@@ -2454,6 +2534,16 @@ model TaskTimeLog {
   minutes     Int            @default(0)
   description String         @default("")
   date        DateTime       @default(now())
+  // the project is copied from the task when the time is logged, so moving a
+  // task later does not rewrite the history of where the hours were spent
+  projectId   String?
+  // the employee record behind the user, when the company has one for them
+  employeeId  String?
+  // a running timer: startedAt set, endedAt null, isRunning true
+  startedAt   DateTime?
+  endedAt     DateTime?
+  isRunning   Boolean        @default(false)
+  source      String         @default("manual")
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -2462,6 +2552,8 @@ model TaskTimeLog {
 
   @@index([companyId, taskId])
   @@index([userId, date])
+  @@index([companyId, projectId])
+  @@index([companyId, userId, isRunning])
 }
 
 model TaskHistory {

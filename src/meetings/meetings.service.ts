@@ -25,7 +25,15 @@ export class MeetingsService {
 
   async list(
     companyId: string,
-    opts: { status?: string; from?: string; to?: string; page?: number; limit?: number } = {},
+    opts: {
+      status?: string;
+      from?: string;
+      to?: string;
+      page?: number;
+      limit?: number;
+      projectId?: string;
+      customerId?: string;
+    } = {},
   ) {
     this.assertCompany(companyId);
     const page = Math.max(1, opts.page ?? 1);
@@ -33,6 +41,8 @@ export class MeetingsService {
     const where: Prisma.MeetingWhereInput = {
       companyId,
       ...(opts.status ? { status: opts.status } : {}),
+      ...(opts.projectId ? { projectId: opts.projectId } : {}),
+      ...(opts.customerId ? { customerId: opts.customerId } : {}),
       ...(opts.from || opts.to
         ? {
             startTime: {
@@ -75,10 +85,28 @@ export class MeetingsService {
       location?: string;
       attendeeIds?: string[];
       reminderMinutesBefore?: number;
+      projectId?: string;
+      customerId?: string;
     },
   ) {
     this.assertCompany(companyId);
     const attendeeIds = Array.from(new Set([actorId, ...(dto.attendeeIds ?? [])]));
+    // the meeting can hang off a project and a customer, and both have to be
+    // this company's: an id from another tenant is a 404, not a silent link
+    if (dto.projectId) {
+      const project = await this.prisma.project.findFirst({
+        where: { id: dto.projectId, companyId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!project) throw new NotFoundException("Project not found");
+    }
+    if (dto.customerId) {
+      const customer = await this.prisma.customer.findFirst({
+        where: { id: dto.customerId, companyId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!customer) throw new NotFoundException("Customer not found");
+    }
     const durationMinutes = dto.durationMinutes ?? 30;
     const startTime = new Date(dto.startAt);
     const created = await this.prisma.meeting.create({
@@ -91,7 +119,10 @@ export class MeetingsService {
         durationMinutes,
         location: dto.location ?? "",
         organizerId: actorId,
-        entityType: "general",
+        entityType: dto.projectId ? "project" : dto.customerId ? "customer" : "general",
+        entityId: dto.projectId ?? dto.customerId ?? null,
+        projectId: dto.projectId ?? null,
+        customerId: dto.customerId ?? null,
         attendees: attendeeIds,
         status: "scheduled",
       },

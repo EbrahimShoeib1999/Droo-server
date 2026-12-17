@@ -6,7 +6,9 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { DocumentSequencesService } from "../finance/fiscal-periods.service.js";
+import { ShiftsService } from "../hr/shifts.service.js";
 
 export interface CreatePayrollPeriodInput {
   name: string;
@@ -41,8 +43,8 @@ export interface GeneratePayrollRunInput {
 }
 
 export interface PostPayrollRunInput {
-  expenseAccountId: string;
-  payableAccountId: string;
+  expenseAccountId?: string;
+  payableAccountId?: string;
   journalCode?: string;
   date?: string;
   reference?: string;
@@ -63,6 +65,8 @@ export class PayrollService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly shifts: ShiftsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async auditRecord(companyId: string, actorId: string, action: string, resourceId: string, after: Record<string, unknown>) {
@@ -87,12 +91,27 @@ export class PayrollService {
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) {
       throw new BadRequestException("endDate must be on or after startDate");
     }
+    // the same range twice is how a month gets paid twice: the period is the
+    // range, not its name
+    const sameRange = await this.prisma.payrollPeriod.findFirst({
+      where: { companyId, startDate, endDate },
+      select: { id: true, name: true },
+    });
+    if (sameRange) {
+      throw new ConflictException(
+        `A payroll period for this range already exists ("${sameRange.name}")`,
+      );
+    }
     try {
       return await this.prisma.payrollPeriod.create({
         data: { companyId, name: input.name, startDate, endDate, createdById: actorId },
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(`Payroll period "${input.name}" already exists`);
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(
+          `A payroll period for this range already exists (or the name "${input.name}" is taken)`,
+        );
+      }
       throw error;
     }
   }
@@ -196,6 +215,24 @@ export class PayrollService {
       assertNonNegativeInt(amount, `overtimeByEmployeeId.${employeeId}`);
     }
 
+    // a month is paid once: any live run whose period overlaps this one blocks
+    // it, so a second period covering the same days cannot pay it again
+    const overlapping = await this.prisma.payrollRun.findFirst({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: { not: "CANCELLED" },
+        period: { startDate: { lte: period.endDate }, endDate: { gte: period.startDate } },
+      },
+      select: { code: true, status: true, periodId: true },
+    });
+    if (overlapping) {
+      throw new ConflictException(
+        `Payroll for ${period.startDate.toISOString().slice(0, 10)}..${period.endDate.toISOString().slice(0, 10)} is already run ` +
+          `(${overlapping.code}, ${overlapping.status}); cancel it before running this range again`,
+      );
+    }
+
     const employees = await this.prisma.employee.findMany({
       where: {
         companyId,
@@ -230,6 +267,14 @@ export class PayrollService {
       caseTotals.set(deductionCase.employeeId, bucket);
     }
 
+    // absence and lateness come from the attendance records of the period, using
+    // the same summary the HR screen shows: a day rate of salary/30 and a minute
+    // rate of the day rate over eight hours
+    const attendance = await this.shifts.summary(companyId, period.startDate, period.endDate);
+    const attendanceByEmployee = new Map(
+      attendance.employees.map((row) => [row.employeeId, row]),
+    );
+
     let grossTotal = 0;
     let deductionsTotal = 0;
     const payslipRows = eligible.map((employee) => {
@@ -252,8 +297,38 @@ export class PayrollService {
       }
       const caseBucket = caseTotals.get(employee.id);
       const caseAmount = caseBucket?.total ?? 0;
+
+      const summary = attendanceByEmployee.get(employee.id);
+      let absenceAmount = 0;
+      let timeAmount = 0;
+      if (summary && basicSalary > 0) {
+        const dailyRate = Math.round(basicSalary / 30);
+        const minuteRate = dailyRate / (8 * 60);
+        if (summary.absentDays > 0) {
+          absenceAmount = Math.round(summary.absentDays * dailyRate);
+          lines.push({
+            code: "ABSENCE",
+            name: `خصم غياب (${summary.absentDays} يوم)`,
+            kind: "DEDUCTION",
+            type: "COMPUTED",
+            amount: absenceAmount,
+          });
+        }
+        const lateAndEarly = (summary.lateMinutes ?? 0) + (summary.earlyLeaveMinutes ?? 0);
+        if (lateAndEarly > 0) {
+          timeAmount = Math.round(lateAndEarly * minuteRate);
+          lines.push({
+            code: "LATENESS",
+            name: `خصم تأخير وانصراف مبكر (${lateAndEarly} دقيقة)`,
+            kind: "DEDUCTION",
+            type: "COMPUTED",
+            amount: timeAmount,
+          });
+        }
+      }
+
       const payslipGross = basicSalary + allowancesTotal + overtimeAmount;
-      const payslipDeductions = componentDeductions + caseAmount;
+      const payslipDeductions = componentDeductions + caseAmount + absenceAmount + timeAmount;
       grossTotal += payslipGross;
       deductionsTotal += payslipDeductions;
       return {
@@ -457,15 +532,37 @@ export class PayrollService {
     if (netTotal < 0) {
       throw new BadRequestException("Cannot post a payroll run with a negative net total");
     }
-    if (input.expenseAccountId === input.payableAccountId) {
+    // posting needs no manual account picking: the chart's salary expense and
+    // accrued-expenses accounts are the defaults
+    const pick = async (codes: string[], type: "EXPENSE" | "LIABILITY") => {
+      const rows = await this.prisma.account.findMany({
+        where: { companyId, code: { in: codes }, deletedAt: null, isActive: true, type },
+        select: { id: true, code: true },
+      });
+      for (const code of codes) {
+        const hit = rows.find((r) => r.code === code);
+        if (hit) return hit.id;
+      }
+      return undefined;
+    };
+    const expenseAccountId =
+      input.expenseAccountId ?? (await pick(["5101", "6100", "5000"], "EXPENSE"));
+    const payableAccountId =
+      input.payableAccountId ?? (await pick(["2200", "2120", "2100"], "LIABILITY"));
+    if (!expenseAccountId || !payableAccountId) {
+      throw new BadRequestException(
+        "No salary expense or accrued-expenses account in this company's chart; pass expenseAccountId and payableAccountId",
+      );
+    }
+    if (expenseAccountId === payableAccountId) {
       throw new BadRequestException("Expense and payable accounts must differ");
     }
 
     const accounts = await this.prisma.account.findMany({
-      where: { id: { in: [input.expenseAccountId, input.payableAccountId] }, companyId, deletedAt: null, isActive: true },
+      where: { id: { in: [expenseAccountId, payableAccountId] }, companyId, deletedAt: null, isActive: true },
     });
-    const expenseAccount = accounts.find((a) => a.id === input.expenseAccountId);
-    const payableAccount = accounts.find((a) => a.id === input.payableAccountId);
+    const expenseAccount = accounts.find((a) => a.id === expenseAccountId);
+    const payableAccount = accounts.find((a) => a.id === payableAccountId);
     if (!expenseAccount || expenseAccount.type !== "EXPENSE") {
       throw new BadRequestException("expenseAccountId must reference an active EXPENSE account of the company");
     }
@@ -496,7 +593,7 @@ export class PayrollService {
           data: {
             companyId,
             journalId: journal.id,
-            journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "payroll"),
+            journalNumber: await DocumentSequencesService.nextNumber(tx, companyId, "payroll"),
             date: postDate,
             reference: input.reference ?? run.code,
             memo: `ترحيل تلقائي من مسير رواتب ${run.code}`,
@@ -574,6 +671,18 @@ export class PayrollService {
       journalEntryId: posted.journalEntryId,
       currency,
     });
+    // the payroll left the books: the people who own the numbers hear about it
+    await this.notifications
+      .notifyCompanyAdmins({
+        companyId,
+        title: `تم ترحيل مسير رواتب ${run.code}`,
+        message: `صافي ${netTotal} ${currency} — ${posted.journalEntryId ? "القيد مرحّل في الدفاتر" : "بدون قيد (صافي صفر)"}`,
+        type: "payroll",
+        link: `/payroll/runs/${run.id}`,
+        params: { runId: run.id },
+        excludeUserId: actorId,
+      })
+      .catch(() => undefined);
     return this.enrichRun(companyId, posted);
   }
 }

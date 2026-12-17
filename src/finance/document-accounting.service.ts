@@ -637,7 +637,14 @@ export class DocumentAccountingService {
     });
     if (!voucher) throw new NotFoundException("Voucher not found");
     if (voucher.status !== "POSTED") throw new BadRequestException("Only posted vouchers can create journal entries");
-    if (voucher.journalEntryId) throw new BadRequestException("Voucher already posted to journal");
+    if (voucher.journalEntryId) {
+      // posting twice returns the entry the voucher already carries
+      const existing = await this.prisma.journalEntry.findUnique({
+        where: { id: voucher.journalEntryId },
+        include: { items: { include: { account: true } }, journal: true },
+      });
+      if (existing) return { ...existing, posting: { alreadyPosted: true } };
+    }
 
     const lines = this.buildVoucherLines(voucher);
 

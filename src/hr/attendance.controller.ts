@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import { IsString, IsOptional, IsNumber } from "class-validator";
 import { AttendanceService } from "./attendance.service.js";
+import { ShiftsService } from "./shifts.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -49,6 +50,9 @@ export class CreateAttendanceBody {
 }
 
 export class UpdateAttendanceBody {
+  @IsOptional()
+  checkIn?: Date;
+
   @IsOptional()
   checkOut?: Date;
 
@@ -127,7 +131,10 @@ export class BreakBody {
 @RequireModule("hr_core")
 @Controller("hr/attendance")
 export class AttendanceController {
-  constructor(private readonly attendanceService: AttendanceService) {}
+  constructor(
+    private readonly attendanceService: AttendanceService,
+    private readonly shiftsService: ShiftsService,
+  ) {}
 
   @Post()
   @RequirePermission("people.view")
@@ -171,6 +178,30 @@ export class AttendanceController {
   @RequirePermission("people.view")
   async current(@CurrentUser() user: any) {
     return this.attendanceService.getCurrent(user.companyId, user.userId || user.id);
+  }
+
+  // the screen's numbers for a period, computed here and not in the browser
+  @Get("summary")
+  @RequirePermission("people.view")
+  async summary(
+    @CurrentUser() user: any,
+    @Query("from") from?: string,
+    @Query("to") to?: string,
+    @Query("month") month?: string,
+    @Query("employeeId") employeeId?: string,
+  ) {
+    const range = month && /^\d{4}-\d{2}$/.test(month) ? month : null;
+    const fromDate = range
+      ? new Date(`${range}-01T00:00:00.000Z`)
+      : from
+        ? new Date(from)
+        : new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+    const toDate = range
+      ? new Date(Date.UTC(Number(range.slice(0, 4)), Number(range.slice(5, 7)), 0, 23, 59, 59, 999))
+      : to
+        ? new Date(`${to}T23:59:59.999Z`)
+        : new Date();
+    return this.shiftsService.summary(user.companyId, fromDate, toDate, employeeId);
   }
 
   @Get(":id")

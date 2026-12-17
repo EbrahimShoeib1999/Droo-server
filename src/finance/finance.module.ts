@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
+import { NotificationsModule } from "../notifications/notifications.module.js";
 import { AuditModule } from "../audit/audit.module.js";
 import { InvoicesController } from "./invoices.controller.js";
 import { InvoicesService } from "./invoices.service.js";
@@ -44,7 +45,7 @@ import { VendorsController } from "./vendors.controller.js";
 import { VendorsService } from "./vendors.service.js";
 
 @Module({
-  imports: [EntitlementsModule, AuditModule],
+  imports: [EntitlementsModule, AuditModule, NotificationsModule],
   controllers: [
     FinanceCompatController,
     VendorsController,

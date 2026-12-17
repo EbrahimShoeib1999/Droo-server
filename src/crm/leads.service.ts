@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { LeadStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
+import { AuditService } from "../audit/audit.service.js";
 import { IsOptional } from "class-validator";
 import { assertStateValues } from "../common/state-values.js";
 
@@ -29,7 +30,7 @@ export class CreateLeadDto {
 }
 
 export class ConvertLeadBody {
-  contactId!: string;
+  contactId?: string;
 
   @IsOptional()
   contactName?: string;
@@ -79,7 +80,10 @@ export function normalizeBackendStatus(status?: string): LeadStatus {
 
 @Injectable()
 export class LeadsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   async create(data: CreateLeadDto, requestingUserCompanyId: string) {
     assertStateValues("Lead", data);
@@ -267,24 +271,105 @@ export class LeadsService {
       throw new NotFoundException("Lead not found");
     }
 
-    const contact = await this.prisma.customer.create({
-      data: {
-        companyId: companyId as string,
-        accountName: dto.contactName ?? lead.companyName ?? lead.name,
-        email: dto.contactEmail ?? lead.email,
-        phone: dto.contactPhone ?? lead.phone,
-        deletedAt: null,
-      },
+    // the button says "convert to contact", so it makes the contact: a caller
+    // that already has one sends its id and the lead is linked to that instead
+    let contactId = dto.contactId ?? null;
+    if (contactId) {
+      const existing = await this.prisma.customer.findFirst({
+        where: { id: contactId, companyId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!existing) {
+        throw new BadRequestException("The contact you sent is not in this company");
+      }
+    } else {
+      // the contact is named after the lead: a lead with a company name becomes a
+      // company contact carrying that name, and a person's name is split across
+      // first and last so the screen's title is the name, never the phone
+      const companyName = (lead.companyName ?? "").trim();
+      const personName = (lead.name ?? "").trim();
+      // an empty companyName is not a name: || so the person's name is used
+      const displayName = (dto.contactName || companyName || personName).trim();
+      // a lead called "شركة ..." or "مصنع ..." is a company even without a
+      // companyName field: its name stays whole instead of being split into a
+      // first name "شركة"
+      const BUSINESS_NAME = /^(شركة|شركه|مصنع|مطعم|مؤسسة|مؤسسه|معرض|مركز|مخبز|محل)\s/;
+      const isCompany = Boolean(companyName) || BUSINESS_NAME.test(displayName);
+      const [firstToken, ...restTokens] = displayName.split(/\s+/).filter(Boolean);
+      const created = await this.prisma.customer.create({
+        data: {
+          companyId,
+          type: isCompany ? "COMPANY" : "INDIVIDUAL",
+          accountName: displayName || null,
+          legalName: isCompany ? displayName : null,
+          firstName: isCompany ? null : firstToken ?? null,
+          lastName: isCompany ? null : restTokens.length > 0 ? restTokens.join(" ") : null,
+          email: dto.contactEmail ?? lead.email ?? null,
+          phone: dto.contactPhone ?? lead.phone ?? null,
+          deletedAt: null,
+        },
+      });
+      contactId = created.id;
+    }
+
+    // everything that was opened from this lead and has no contact yet belongs
+    // to the contact the conversion just produced
+    const linkedDeals = await this.prisma.deal.updateMany({
+      where: { companyId, leadId: id, contactId: null, deletedAt: null },
+      data: { contactId },
     });
+    const leadDeals = await this.prisma.deal.findMany({
+      where: { companyId, leadId: id, deletedAt: null },
+      select: { id: true },
+    });
+    const dealIds = leadDeals.map((deal) => deal.id);
+    let linkedQuotations = 0;
+    let linkedContracts = 0;
+    if (dealIds.length > 0) {
+      const quotations = await this.prisma.crmQuotation.updateMany({
+        where: { companyId, dealId: { in: dealIds }, contactId: null, deletedAt: null },
+        data: { contactId },
+      });
+      const contracts = await this.prisma.crmContract.updateMany({
+        where: { companyId, dealId: { in: dealIds }, contactId: null, deletedAt: null },
+        data: { contactId },
+      });
+      linkedQuotations = quotations.count;
+      linkedContracts = contracts.count;
+    }
 
     const converted = await this.prisma.lead.update({
       where: { id },
-      data: { 
+      data: {
         status: LeadStatus.CLOSED_WON,
-        contactId: contact.id,
+        contactId,
       },
     });
 
-    return { lead: converted, contact };
+    await this.audit.record(companyId, actorId ?? "system", {
+      action: "LEAD_CONVERTED",
+      resourceType: "Lead",
+      resourceId: id,
+      before: { status: lead.status, contactId: lead.contactId },
+      after: {
+        status: converted.status,
+        contactId,
+        linkedDeals: linkedDeals.count,
+        linkedQuotations,
+        linkedContracts,
+      },
+    });
+
+    const contact = await this.prisma.customer.findFirst({ where: { id: contactId } });
+    return {
+      lead: converted,
+      contact,
+      contactId,
+      linked: {
+        deals: linkedDeals.count,
+        quotations: linkedQuotations,
+        contracts: linkedContracts,
+      },
+    };
   }
 }

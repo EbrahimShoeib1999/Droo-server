@@ -1,3 +1,4 @@
+import { timeZoneForCurrency } from "../common/company-time.js";
 import {
   BadRequestException,
   ConflictException,
@@ -110,6 +111,7 @@ export class AuthService {
             id: `${slug}-${user.id.slice(0, 8)}`,
             name: data.companyName!,
             defaultCurrency: "SAR",
+            timezone: timeZoneForCurrency("SAR"),
             settings: {},
             ownerId: user.id,
           },

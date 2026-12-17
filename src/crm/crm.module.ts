@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { StorageModule } from "../storage/storage.module.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
+import { AuditModule } from "../audit/audit.module.js";
 import { CustomersController } from "./customers.controller.js";
 import { CustomersService } from "./customers.service.js";
 import { LeadsController } from "./leads.controller.js";
@@ -32,7 +33,7 @@ import { ContactClassificationsService } from "./contact-classifications.service
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 
 @Module({
-  imports: [StorageModule, EntitlementsModule],
+  imports: [StorageModule, EntitlementsModule, AuditModule],
   controllers: [
     CustomersController,
     LeadsController,

@@ -2,11 +2,14 @@ import { Module } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 import { AuditModule } from "../audit/audit.module.js";
+import { NotificationsModule } from "../notifications/notifications.module.js";
 import { EmployeesController } from "./employees.controller.js";
 import { HrCompatController } from "./hr-compat.controller.js";
 import { EmployeesService } from "./employees.service.js";
 import { AttendanceController } from "./attendance.controller.js";
 import { AttendanceService } from "./attendance.service.js";
+import { ShiftsService } from "./shifts.service.js";
+import { ShiftsController } from "./shifts.controller.js";
 import { LeaveRequestsController } from "./leave-requests.controller.js";
 import { LeaveRequestsService } from "./leave-requests.service.js";
 import { LeaveBalancesController } from "./leave-balances.controller.js";
@@ -29,13 +32,14 @@ import { PerformanceCyclesController } from "./performance-cycles.controller.js"
 import { AttendanceNotificationsCompatController } from "./attendance-notifications-compat.controller.js";
 
 @Module({
-  imports: [EntitlementsModule, AuditModule],
+  imports: [EntitlementsModule, AuditModule, NotificationsModule],
   controllers: [
     HrCompatController,
     AttendanceNotificationsCompatController,
     PerformanceCyclesController,
     EmployeesController,
     AttendanceController,
+    ShiftsController,
     LeaveRequestsController,
     LeaveBalancesController,
     LeaveEntitlementsController,
@@ -50,6 +54,7 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
     EmployeesService,
     PrismaService,
     AttendanceService,
+    ShiftsService,
     LeaveRequestsService,
     LeaveBalancesService,
     AttendanceLatePoliciesService,
@@ -64,6 +69,7 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
   ],
   exports: [
     EmployeesService,
+    ShiftsService,
     AttendanceService,
     LeaveRequestsService,
     LeaveBalancesService,

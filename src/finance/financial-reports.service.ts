@@ -394,11 +394,14 @@ export class FinancialReportsService {
     companyId: string,
     asOfDate?: Date,
   ): Promise<any> {
+    // every account that carries a posted balance belongs on the sheet, active
+    // or not: deactivating an account stops new entries, it does not make the
+    // money disappear. The P&L below reads the same set, so the two sides of the
+    // equation always come from one population.
     const accounts = await this.prisma.account.findMany({
       where: {
         companyId,
         type: { in: [AccountType.ASSET, AccountType.LIABILITY, AccountType.EQUITY] },
-        isActive: true,
         deletedAt: null,
       },
       orderBy: { code: "asc" },

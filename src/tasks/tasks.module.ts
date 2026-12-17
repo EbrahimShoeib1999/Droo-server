@@ -10,6 +10,8 @@ import { CommentsController } from "./comments.controller.js";
 import { SprintsController } from "./sprints.controller.js";
 import { TaskAttachmentsController } from "./task-attachments.controller.js";
 import { TasksCompatController } from "./tasks-compat.controller.js";
+import { TimeTrackingController } from "./time-tracking.controller.js";
+import { TimeTrackingService } from "./time-tracking.service.js";
 
 @Module({
   imports: [StorageModule, AuditModule, EntitlementsModule],
@@ -19,10 +21,12 @@ import { TasksCompatController } from "./tasks-compat.controller.js";
     CommentsController,
     SprintsController,
     TaskAttachmentsController,
+    TimeTrackingController,
   ],
   providers: [
     TasksService,
     TaskValidationService,
+    TimeTrackingService,
     PrismaService,
   ],
   exports: [TasksService],

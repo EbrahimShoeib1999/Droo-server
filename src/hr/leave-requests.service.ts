@@ -7,6 +7,7 @@ import {
 import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { LeaveBalancesService } from "./leave-balances.service.js";
 import { LeaveType, LeaveStatus } from "@prisma/client";
 
@@ -55,6 +56,7 @@ export class LeaveRequestsService {
     private readonly prisma: PrismaService,
     private readonly leaveBalances: LeaveBalancesService,
     private readonly auditService: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async findEmployeeByUserId(userId: string, companyId: string) {
@@ -164,6 +166,36 @@ export class LeaveRequestsService {
       resourceId: created.id,
       after: created,
     });
+
+    // an approval is now waiting on a person: the employee's manager when the
+    // record names one, otherwise the company's admins
+    const employeeName =
+      created.employee?.user?.name || `${created.employee?.firstName ?? ""} ${created.employee?.lastName ?? ""}`.trim();
+    const notification = {
+      companyId: data.companyId,
+      title: `طلب إجازة بانتظار الموافقة — ${employeeName}`,
+      message: `${employeeName}: ${days} يوم ${data.type} من ${startDate.toISOString().slice(0, 10)} إلى ${endDate
+        .toISOString()
+        .slice(0, 10)}`,
+      type: "approval",
+      link: `/hr/leave-requests/${created.id}`,
+      params: { leaveRequestId: created.id },
+    };
+    const managerUserId = (created.employee as any)?.managerId
+      ? (await this.prisma.employee.findUnique({
+          where: { id: (created.employee as any).managerId },
+          select: { userId: true },
+        }))?.userId
+      : null;
+    if (managerUserId && managerUserId !== actorUserId) {
+      await this.notifications
+        .notifyUser({ ...notification, userId: managerUserId })
+        .catch(() => undefined);
+    } else {
+      await this.notifications
+        .notifyCompanyAdmins({ ...notification, excludeUserId: actorUserId })
+        .catch(() => undefined);
+    }
 
     return created;
   }
