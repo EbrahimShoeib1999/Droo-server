@@ -36,3 +36,22 @@ _آخر تحديث: ١٨ ديسمبر ٢٠٢٦ — ١:٥٥ ص_
 ## Blocked
 
 - بناء/فحص أنواع الفرونت على ٢ جيجا (OOM). التحقق بـvite dev + Playwright.
+
+## جرد الـ١١ suite الفاشلة (baseline، قبل أي شغل)
+
+السبب الجذري واحد: mock drift — الكود اتطوّر وبيستخدم delegates/توقيعات جديدة والـmocks في الاختبارات قديمة. مفيش عيب منطق منتج.
+
+| Suite | السبب |
+|---|---|
+| security/security.spec.ts | EmployeesService.findAll بياخد companyId + خيارات إضافية؛ التوقع القديم ناقص |
+| crm/rbac-controllers.spec.ts | NotificationsController بيبعت خيارات pagination كـargument رابع |
+| crm/notifications-security.spec.ts | prisma mock ناقص delegates: appNotification.findMany/count/create/findFirst/updateMany |
+| finance/invoice-payments-audit.spec.ts | prisma mock ناقص payment.findFirst |
+| finance/invoices-audit.spec.ts | prisma mock ناقص company.findUnique (resolveCompanyCurrency) |
+| crm/quotations-approval.spec.ts + crm/contracts-approval.spec.ts | prisma mock ناقص company.findUnique |
+| payroll/payroll.service.spec.ts | prisma mock ناقص company.findUnique |
+| auth/auth.service.spec.ts | prisma mock ناقص user.update (lastLogin) |
+| entitlements/provisioning.spec.ts | tx mock ناقص company.findUnique + delegates بتاعة seedCompanyAccounting |
+| crm/crm-all.spec.ts | mock drift (نفس العائلة) |
+
+الخطوة الجاية: إضافة الـdelegates الناقصة للـmocks بدون أي تخفيف لتحقق — الـassertions تفضل زي ما هي.
