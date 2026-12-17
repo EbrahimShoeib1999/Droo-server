@@ -8,6 +8,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { PERMISSION_ATOMS } from "../permissions/manifest.js";
 
 export class CreateEmployeeDto {
   userId!: string;
@@ -117,6 +118,21 @@ export class EmployeesService {
         })
       : null;
 
+    // A permission the screen collects has to become a real grant, or the field
+    // is a lie: it is validated against the manifest, deduped, and stored as the
+    // membership's customPermissions on top of the role's own grants.
+    const requestedPermissions: string[] = Array.isArray(data.permissions)
+      ? [...new Set<string>((data.permissions as unknown[]).map((p) => String(p).trim()).filter((p) => p.length > 0))]
+      : [];
+    if (requestedPermissions.length > 0) {
+      const unknown = requestedPermissions.filter((p) => !(PERMISSION_ATOMS as readonly string[]).includes(p));
+      if (unknown.length > 0) {
+        throw new BadRequestException(
+          `Unknown permission(s): ${unknown.join(", ")}. Available: ${PERMISSION_ATOMS.join(", ")}`,
+        );
+      }
+    }
+
     const created = await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
@@ -136,6 +152,7 @@ export class EmployeesService {
           role: role as any,
           status: "ACTIVE",
           invitedByUserId: actorId,
+          customPermissions: requestedPermissions,
         },
       });
 
