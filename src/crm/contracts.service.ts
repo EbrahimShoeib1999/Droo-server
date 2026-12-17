@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { assertStateValues } from "../common/state-values.js";
 
 export interface CreateContractDto {
   title?: string;
@@ -94,6 +95,7 @@ export class ContractsService {
   }
 
   async create(data: CreateContractDto, companyId: string, userId: string) {
+    assertStateValues("CrmContract", data);
     const title = data.title?.trim() || data.form?.title?.trim() || "عقد جديد";
     if (!data.form || typeof data.form !== "object") {
       throw new BadRequestException("Contract form payload is required");
@@ -123,6 +125,7 @@ export class ContractsService {
   }
 
   async update(id: string, data: UpdateContractDto, companyId: string) {
+    assertStateValues("CrmContract", data);
     const existing = await this.prisma.crmContract.findFirst({
       where: { id, companyId, deletedAt: null },
     });

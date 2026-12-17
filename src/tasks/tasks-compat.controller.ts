@@ -94,7 +94,7 @@ export class TasksCompatController {
       where: {
         companyId: user.companyId,
         deletedAt: null,
-        status: { notIn: ["DONE", "CANCELLED"] },
+        status: { notIn: ["done", "cancelled", "DONE", "CANCELLED"] },
         NOT: { assigneeId: null },
       },
       _count: { _all: true },
