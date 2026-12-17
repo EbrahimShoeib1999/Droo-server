@@ -283,10 +283,22 @@ export class LeadsService {
         throw new BadRequestException("The contact you sent is not in this company");
       }
     } else {
+      // the contact is named after the lead: a lead with a company name becomes a
+      // company contact carrying that name, and a person's name is split across
+      // first and last so the screen's title is the name, never the phone
+      const companyName = (lead.companyName ?? "").trim();
+      const personName = (lead.name ?? "").trim();
+      // an empty companyName is not a name: || so the person's name is used
+      const displayName = (dto.contactName || companyName || personName).trim();
+      const [firstToken, ...restTokens] = displayName.split(/\s+/).filter(Boolean);
       const created = await this.prisma.customer.create({
         data: {
           companyId,
-          accountName: dto.contactName ?? lead.companyName ?? lead.name,
+          type: companyName ? "COMPANY" : "INDIVIDUAL",
+          accountName: displayName || null,
+          legalName: companyName ? displayName : null,
+          firstName: firstToken ?? null,
+          lastName: restTokens.length > 0 ? restTokens.join(" ") : null,
           email: dto.contactEmail ?? lead.email ?? null,
           phone: dto.contactPhone ?? lead.phone ?? null,
           deletedAt: null,
