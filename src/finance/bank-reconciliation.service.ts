@@ -454,6 +454,8 @@ export class BankReconciliationService {
       for (const row of dto.lines) {
         const amount = Number(row.amount ?? 0);
         if (!Number.isFinite(amount)) continue;
+        // a statement arrives in currency units (4,500.00); everything else in
+        // this API is minor units, so the conversion happens here, once
         parsed.push({
           date: row.date ?? new Date(dto.statementDate).toISOString(),
           amount,
@@ -578,11 +580,13 @@ export class BankReconciliationService {
     }
 
     const book = await this.bookBalance(companyId, dto.bankAccountId, statementDate);
+    // the sheet is in currency units: 4,500.00 becomes 450000 before it is stored
+    const toMinor = (value: number) => Math.round(Math.abs(Number(value)) * 100);
     const statementTotal = parsed.reduce(
-      (sum, row) => sum + (row.direction === "out" ? -Math.abs(row.amount) : Math.abs(row.amount)),
+      (sum, row) => sum + (row.direction === "out" ? -toMinor(row.amount) : toMinor(row.amount)),
       0,
     );
-    const statementBalance = dto.statementBalance ?? statementTotal;
+    const statementBalance = dto.statementBalance === undefined ? statementTotal : Math.round(dto.statementBalance * 100);
 
     // one reconciliation per account and date: importing twice tops it up
     const reconciliation = await this.prisma.bankReconciliation.upsert({
@@ -608,7 +612,7 @@ export class BankReconciliationService {
           bankAccountId: dto.bankAccountId,
           reconciliationId: reconciliation.id,
           statementDate: Number.isNaN(rowDate.getTime()) ? statementDate : rowDate,
-          amount: Math.abs(Math.round(row.amount)),
+          amount: toMinor(row.amount),
           direction: row.direction,
           reference: row.reference ?? null,
           description: row.description ?? null,
@@ -758,8 +762,10 @@ export class BankReconciliationService {
   ) {
     const expected = line.direction === "out" ? -Math.abs(line.amount) : Math.abs(line.amount);
     if (signedJournalAmount !== expected) {
+      const money = (minor: number) => (Math.abs(minor) / 100).toFixed(2);
       throw new BadRequestException(
-        `Amount does not agree: the statement says ${expected} and the books say ${signedJournalAmount}`,
+        `Amount does not agree: the statement says ${money(expected)} (${expected} minor) ` +
+          `and the books say ${money(signedJournalAmount)} (${signedJournalAmount} minor)`,
       );
     }
   }
