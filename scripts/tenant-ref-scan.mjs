@@ -92,6 +92,20 @@ for (const f of found) {
 console.log("total rows:", total);
 if (!fix) process.exit(1);
 for (const f of found) {
-  psql(`UPDATE "${f.model}" c SET "${f.column}" = NULL FROM "${f.target}" p WHERE p.id = c."${f.column}" AND c."companyId" <> p."companyId"`);
-  console.log(`  fixed ${f.model}.${f.column}: reference cleared on ${f.count} rows`);
+  // one statement: clear the reference and leave an audit row per repaired
+  // record, so a data repair is as traceable as a change made through the API
+  psql(`WITH bad AS (
+      SELECT c.id, c."companyId" AS company_id, c."${f.column}" AS ref
+      FROM "${f.model}" c JOIN "${f.target}" p ON p.id = c."${f.column}"
+      WHERE c."companyId" <> p."companyId"
+    ), upd AS (
+      UPDATE "${f.model}" c SET "${f.column}" = NULL FROM bad WHERE c.id = bad.id RETURNING c.id
+    )
+    INSERT INTO "AuditLog" (id, "companyId", action, "resourceType", "resourceId", before, after, "createdAt")
+    SELECT 'refrepair-' || bad.id, bad.company_id, 'TENANT_REFERENCE_REPAIR', '${f.model}', bad.id,
+           jsonb_build_object('column', '${f.column}', 'reference', bad.ref, 'target', '${f.target}'),
+           jsonb_build_object('column', '${f.column}', 'reference', NULL),
+           now()
+    FROM bad`);
+  console.log(`  fixed ${f.model}.${f.column}: reference cleared on ${f.count} rows (audited)`);
 }
