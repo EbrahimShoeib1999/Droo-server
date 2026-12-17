@@ -1336,8 +1336,11 @@ model Meeting {
   durationMinutes Int       @default(0)
   location        String?
   meetingUrl      String?
-  entityType      String    // lead, deal, contact, customer
+  entityType      String    // lead, deal, contact, customer, project, general
   entityId        String?
+  // a meeting belongs to the work it is about: a project, a customer, or both
+  projectId       String?
+  customerId      String?
   status          String    @default("scheduled") // scheduled, completed, cancelled, no_show
   attendees       Json?     // [{ userId, email, name, status }]
   remindedUserIds String[]  @default([])
@@ -1345,6 +1348,8 @@ model Meeting {
   updatedAt       DateTime  @updatedAt
 
   @@index([companyId, entityType, entityId])
+  @@index([companyId, projectId])
+  @@index([companyId, customerId])
   @@index([organizerId, startTime])
   @@index([startTime])
 }

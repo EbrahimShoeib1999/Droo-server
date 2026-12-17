@@ -61,6 +61,14 @@ class CreateMeetingDto {
   @IsInt()
   @Min(0)
   reminderMinutesBefore?: number;
+
+  @IsOptional()
+  @IsString()
+  projectId?: string;
+
+  @IsOptional()
+  @IsString()
+  customerId?: string;
 }
 
 class UpdateMeetingDto {
@@ -105,6 +113,7 @@ class UpdateMeetingDto {
   status?: "scheduled" | "cancelled";
 }
 
+
 @ApiTags("Meetings")
 @ApiBearerAuth("bearer")
 @Controller("meetings")
@@ -121,6 +130,8 @@ export class MeetingsController {
     @Query("to") to?: string,
     @Query("page") page?: string,
     @Query("limit") limit?: string,
+    @Query("projectId") projectId?: string,
+    @Query("customerId") customerId?: string,
   ) {
     return this.meetings.list(user.companyId, {
       status: status || undefined,
@@ -128,6 +139,8 @@ export class MeetingsController {
       to: to || undefined,
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
+      projectId: projectId || undefined,
+      customerId: customerId || undefined,
     });
   }
 
