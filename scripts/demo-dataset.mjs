@@ -39,6 +39,20 @@ const PEOPLE = [
   { id: 'usr-hala-mahmoud', email: 'hala.mahmoud@nakheel.demo', name: 'Hala Mahmoud', nameAr: 'هالة محمود', job: 'CRM Officer', jobAr: 'مسؤولة علاقات عملاء' },
 ];
 
+await section('company profile', async () => {
+  await prisma.company.update({
+    where: { id: COMPANY },
+    data: {
+      nameAr: 'شركة النخيل للتجارة',
+      email: 'info@nakheel.demo',
+      phone: '+20 100 555 0100',
+      address: '١٢ شارع التحرير، الدقي، الجيزة',
+      defaultCurrency: 'EGP',
+    },
+  });
+  return 1;
+});
+
 await section('users', async () => {
   const hash = await bcrypt.hash('Demo!Pass#2026', 10);
   for (const p of PEOPLE) {

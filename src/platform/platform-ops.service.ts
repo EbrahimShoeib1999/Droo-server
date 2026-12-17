@@ -88,6 +88,8 @@ export class PlatformOpsService {
         // `id` and `progress` are what the onboarding screen's type declares
         id: c.id,
         progress: percent,
+        startedAt: (c as any).onboardingStartedAt ?? c.createdAt,
+        completedAt: (c as any).onboardingCompletedAt ?? null,
         companyId: c.id,
         companyName: c.name,
         status: c.status,
@@ -148,9 +150,11 @@ export class PlatformOpsService {
         storageBytes,
         storageQuotaBytes,
         overQuota,
-        // names the usage screen's type declares; same numbers, no new source
+        // names the usage screen's type declares; same numbers, no new source.
+        // period is the month this snapshot describes; apiCalls has no meter.
         activeUsers: users,
         storageUsed: storageBytes,
+        period: new Date().toISOString().slice(0, 7),
       };
     });
   }

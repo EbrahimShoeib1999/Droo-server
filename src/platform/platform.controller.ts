@@ -864,6 +864,7 @@ export class PlatformController {
           nameAr: true,
           avatar: true,
           isPlatformAdmin: true,
+          lastLogin: true,
           createdAt: true,
           memberships: {
             select: {
@@ -891,6 +892,7 @@ export class PlatformController {
         companyName: membership?.company.name ?? "",
         isPlatformAdmin: user.isPlatformAdmin,
         status: membership?.status === "ACTIVE" || !membership ? "active" : "suspended",
+        lastLogin: (user as any).lastLogin ?? null,
         createdAt: user.createdAt,
       };
     });

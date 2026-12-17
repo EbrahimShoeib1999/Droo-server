@@ -147,6 +147,11 @@ export class AuthService {
       throw new UnauthorizedException("Invalid credentials");
     }
 
+    // last successful authentication, for the platform users screen
+    await this.prisma.user
+      .update({ where: { id: user.id }, data: { lastLogin: new Date() } })
+      .catch(() => undefined);
+
     return this.generateTokens(user);
   }
 
