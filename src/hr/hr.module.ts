@@ -7,6 +7,8 @@ import { HrCompatController } from "./hr-compat.controller.js";
 import { EmployeesService } from "./employees.service.js";
 import { AttendanceController } from "./attendance.controller.js";
 import { AttendanceService } from "./attendance.service.js";
+import { ShiftsService } from "./shifts.service.js";
+import { ShiftsController } from "./shifts.controller.js";
 import { LeaveRequestsController } from "./leave-requests.controller.js";
 import { LeaveRequestsService } from "./leave-requests.service.js";
 import { LeaveBalancesController } from "./leave-balances.controller.js";
@@ -36,6 +38,7 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
     PerformanceCyclesController,
     EmployeesController,
     AttendanceController,
+    ShiftsController,
     LeaveRequestsController,
     LeaveBalancesController,
     LeaveEntitlementsController,
@@ -50,6 +53,7 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
     EmployeesService,
     PrismaService,
     AttendanceService,
+    ShiftsService,
     LeaveRequestsService,
     LeaveBalancesService,
     AttendanceLatePoliciesService,
@@ -64,6 +68,7 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
   ],
   exports: [
     EmployeesService,
+    ShiftsService,
     AttendanceService,
     LeaveRequestsService,
     LeaveBalancesService,

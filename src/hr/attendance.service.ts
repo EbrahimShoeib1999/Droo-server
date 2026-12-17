@@ -37,6 +37,8 @@ export class CreateAttendanceDto {
 
 export class UpdateAttendanceDto {
   @Type(() => Date)
+  checkIn?: Date;
+  @Type(() => Date)
   checkOut?: Date;
   status?: string;
   notes?: string;
@@ -56,6 +58,8 @@ export class CheckInDto {
   lat?: number;
   lng?: number;
   accuracyMeters?: number;
+  /** BIOMETRIC, MANUAL, MOBILE or WEB */
+  source?: string;
 }
 
 export interface CurrentAttendanceResponse {
@@ -223,6 +227,23 @@ export class AttendanceService {
       }
     }
 
+    // a corrected check-in recomputes lateness: the row must not keep the
+    // lateness of a time it no longer holds
+    let recomputedLateMinutes: number | undefined;
+    if (data.checkIn !== undefined) {
+      const correctedIn = new Date(data.checkIn);
+      if (!Number.isNaN(correctedIn.getTime())) {
+        const shift = await this.shiftFor(companyId, attendance.employeeId, attendance.date);
+        if (shift) {
+          const expectedStart = this.minutesOfDay(shift.startTime) + (shift.graceMinutes ?? 0);
+          recomputedLateMinutes = Math.max(
+            0,
+            correctedIn.getUTCHours() * 60 + correctedIn.getUTCMinutes() - expectedStart,
+          );
+        }
+      }
+    }
+
     const isCheckout = data.checkOut !== undefined;
     const isBreak = !isCheckout && data.shiftStatus !== undefined;
 
@@ -246,6 +267,24 @@ export class AttendanceService {
         ) / 100;
     }
 
+    // the worked time and the part of the shift that was missed
+    let workedMinutes: number | undefined;
+    let earlyLeaveMinutes: number | undefined;
+    if (isCheckout && attendance.checkIn && computedCheckout) {
+      workedMinutes = Math.max(
+        0,
+        Math.round((computedCheckout.getTime() - attendance.checkIn.getTime()) / 60000),
+      );
+      const shift = await this.shiftFor(companyId, attendance.employeeId, attendance.date);
+      if (shift) {
+        const expectedEnd = this.minutesOfDay(shift.endTime);
+        const actual = computedCheckout.getUTCHours() * 60 + computedCheckout.getUTCMinutes();
+        earlyLeaveMinutes = Math.max(0, expectedEnd - actual);
+      } else {
+        earlyLeaveMinutes = 0;
+      }
+    }
+
     // Optional check-out geo trail (validated for shape only; never trusted as a
     // validation verdict).
     const geoTrail =
@@ -258,6 +297,9 @@ export class AttendanceService {
       data: {
         ...(isCheckout && { checkOut: computedCheckout }),
         ...(isCheckout && totalHours !== undefined && { totalHours }),
+        ...(workedMinutes !== undefined && { workedMinutes }),
+        ...(earlyLeaveMinutes !== undefined && { earlyLeaveMinutes }),
+        ...(recomputedLateMinutes !== undefined && { lateMinutes: recomputedLateMinutes }),
         ...(data.status !== undefined && { status: data.status }),
         ...(data.notes !== undefined && { notes: data.notes }),
         ...(data.shiftStatus !== undefined && { shiftStatus: data.shiftStatus }),
@@ -346,6 +388,31 @@ export class AttendanceService {
     return { assigned, rawAssignedCount: assignedRows.length, activeCompanyLocations: activeGeo };
   }
 
+
+  /**
+   * The shift decides lateness when the employee is assigned one: the policy
+   * covers the companies that never set shifts up, and the shift wins because it
+   * is the more specific statement of the working day.
+   */
+  private async shiftFor(companyId: string, employeeId: string, date: Date) {
+    const assignment = await this.prisma.employeeShiftAssignment.findFirst({
+      where: {
+        companyId,
+        employeeId,
+        effectiveFrom: { lte: date },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: date } }],
+      },
+      orderBy: { effectiveFrom: "desc" },
+      include: { shift: true },
+    });
+    return assignment?.shift ?? null;
+  }
+
+  private minutesOfDay(value: string) {
+    const [h, m] = value.split(":").map(Number);
+    return h * 60 + m;
+  }
+
   async checkIn(companyId: string, callerUser: any, dto: CheckInDto) {
     const callerUserId = callerUser.userId || callerUser.id;
 
@@ -416,13 +483,21 @@ export class AttendanceService {
         throw new BadRequestException("An open attendance session already exists for this employee");
       }
       const policy = await this.latePolicies.resolve(companyId, employee.branchId ?? null, date);
-      const lateMinutes = this.latePolicies.computeLateMinutes(now, policy, date);
+      let lateMinutes = this.latePolicies.computeLateMinutes(now, policy, date);
+      const shift = await this.shiftFor(companyId, employee.id, date);
+      if (shift) {
+        const expectedStart = this.minutesOfDay(shift.startTime) + (shift.graceMinutes ?? 0);
+        const actual = now.getUTCHours() * 60 + now.getUTCMinutes();
+        lateMinutes = Math.max(0, actual - expectedStart);
+      }
       return tx.attendance.create({
         data: {
           employeeId: employee.id,
           companyId,
           date,
           checkIn: now,
+          source: (dto.source ?? "MOBILE").toUpperCase(),
+          shiftId: shift?.id ?? null,
           status: lateMinutes > 0 ? "late" : "present",
           lateMinutes,
           userId: callerUserId,

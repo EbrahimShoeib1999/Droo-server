@@ -7,6 +7,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DocumentSequencesService } from "../finance/fiscal-periods.service.js";
+import { ShiftsService } from "../hr/shifts.service.js";
 
 export interface CreatePayrollPeriodInput {
   name: string;
@@ -63,6 +64,7 @@ export class PayrollService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly shifts: ShiftsService,
   ) {}
 
   private async auditRecord(companyId: string, actorId: string, action: string, resourceId: string, after: Record<string, unknown>) {
@@ -196,6 +198,17 @@ export class PayrollService {
       assertNonNegativeInt(amount, `overtimeByEmployeeId.${employeeId}`);
     }
 
+    // a month is paid once: the previous run has to be cancelled before another
+    const existingRun = await this.prisma.payrollRun.findFirst({
+      where: { companyId, periodId: period.id, deletedAt: null, status: { not: "CANCELLED" } },
+      select: { id: true, code: true, status: true },
+    });
+    if (existingRun) {
+      throw new ConflictException(
+        `Payroll for this period is already run (${existingRun.code}, ${existingRun.status}); cancel it before running the month again`,
+      );
+    }
+
     const employees = await this.prisma.employee.findMany({
       where: {
         companyId,
@@ -230,6 +243,14 @@ export class PayrollService {
       caseTotals.set(deductionCase.employeeId, bucket);
     }
 
+    // absence and lateness come from the attendance records of the period, using
+    // the same summary the HR screen shows: a day rate of salary/30 and a minute
+    // rate of the day rate over eight hours
+    const attendance = await this.shifts.summary(companyId, period.startDate, period.endDate);
+    const attendanceByEmployee = new Map(
+      attendance.employees.map((row) => [row.employeeId, row]),
+    );
+
     let grossTotal = 0;
     let deductionsTotal = 0;
     const payslipRows = eligible.map((employee) => {
@@ -252,8 +273,38 @@ export class PayrollService {
       }
       const caseBucket = caseTotals.get(employee.id);
       const caseAmount = caseBucket?.total ?? 0;
+
+      const summary = attendanceByEmployee.get(employee.id);
+      let absenceAmount = 0;
+      let timeAmount = 0;
+      if (summary && basicSalary > 0) {
+        const dailyRate = Math.round(basicSalary / 30);
+        const minuteRate = dailyRate / (8 * 60);
+        if (summary.absentDays > 0) {
+          absenceAmount = Math.round(summary.absentDays * dailyRate);
+          lines.push({
+            code: "ABSENCE",
+            name: `خصم غياب (${summary.absentDays} يوم)`,
+            kind: "DEDUCTION",
+            type: "COMPUTED",
+            amount: absenceAmount,
+          });
+        }
+        const lateAndEarly = (summary.lateMinutes ?? 0) + (summary.earlyLeaveMinutes ?? 0);
+        if (lateAndEarly > 0) {
+          timeAmount = Math.round(lateAndEarly * minuteRate);
+          lines.push({
+            code: "LATENESS",
+            name: `خصم تأخير وانصراف مبكر (${lateAndEarly} دقيقة)`,
+            kind: "DEDUCTION",
+            type: "COMPUTED",
+            amount: timeAmount,
+          });
+        }
+      }
+
       const payslipGross = basicSalary + allowancesTotal + overtimeAmount;
-      const payslipDeductions = componentDeductions + caseAmount;
+      const payslipDeductions = componentDeductions + caseAmount + absenceAmount + timeAmount;
       grossTotal += payslipGross;
       deductionsTotal += payslipDeductions;
       return {
@@ -496,7 +547,7 @@ export class PayrollService {
           data: {
             companyId,
             journalId: journal.id,
-            journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "payroll"),
+            journalNumber: await DocumentSequencesService.nextNumber(tx, companyId, "payroll"),
             date: postDate,
             reference: input.reference ?? run.code,
             memo: `ترحيل تلقائي من مسير رواتب ${run.code}`,

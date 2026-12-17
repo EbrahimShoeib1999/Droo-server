@@ -111,6 +111,8 @@ model Company {
   code                      String?                    @unique
   appNotifications          AppNotification[]
   attendanceLatePolicies    AttendanceLatePolicy[]
+  shifts                    Shift[]
+  shiftAssignments          EmployeeShiftAssignment[]
   automationEvents          AutomationEvent[]
   branches                  Branch[]
   chatConversations         ChatConversation[]
@@ -360,6 +362,7 @@ model Employee {
   updatedAt             DateTime               @updatedAt
   deletedAt             DateTime?
   attendance            Attendance[]
+  shiftAssignments      EmployeeShiftAssignment[]
   dailyReports          DailyReport[]
   deductionCases        DeductionCase[]
   branch                Branch?                @relation(fields: [branchId], references: [id])
@@ -392,6 +395,12 @@ model Attendance {
   checkOut               DateTime?
   status                 String    @default("present")
   totalHours             Float?
+  // where the punch came from: BIOMETRIC, MANUAL, MOBILE or WEB
+  source                 String    @default("WEB")
+  // minutes the employee actually worked, and how much of the shift was missed
+  workedMinutes          Int       @default(0)
+  earlyLeaveMinutes      Int       @default(0)
+  shiftId                String?
   lateMinutes            Int       @default(0)
   deductionMinutes       Int       @default(0)
   location               String?
@@ -417,6 +426,43 @@ model Attendance {
   @@index([employeeId, date])
   @@index([companyId, date])
   @@index([date])
+}
+
+/// A shift is the working day an employee is expected to keep: the attendance
+/// rules (lateness, early leave, absence) are all measured against it.
+model Shift {
+  id           String   @id @default(cuid())
+  companyId    String
+  name         String
+  startTime    String   // "09:00"
+  endTime      String   // "17:00"
+  graceMinutes Int      @default(0)
+  workDays     Int[]    @default([0, 1, 2, 3, 4]) // 0 Sunday .. 6 Saturday
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignments  EmployeeShiftAssignment[]
+
+  @@index([companyId, isActive])
+}
+
+model EmployeeShiftAssignment {
+  id            String   @id @default(cuid())
+  companyId     String
+  employeeId    String
+  shiftId       String
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift         Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, employeeId, isActive])
+  @@index([shiftId])
 }
 
 model WorkLocation {
@@ -1566,7 +1612,7 @@ model JournalEntry {
   companyId     String
   journalId     String
   journal       Journal             @relation(fields: [journalId], references: [id], onDelete: Restrict)
-  journalNumber String              @unique
+  journalNumber String
   date          DateTime
   reference     String
   memo          String
@@ -1597,6 +1643,7 @@ model JournalEntry {
   depreciationEntries FixedAssetDepreciation[]
   generalLedger GeneralLedger[]
 
+  @@unique([companyId, journalNumber])
   @@index([companyId, date])
   @@index([companyId, status])
   @@index([journalId, date])
