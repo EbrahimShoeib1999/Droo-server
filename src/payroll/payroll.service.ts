@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { DocumentSequencesService } from "../finance/fiscal-periods.service.js";
 import { ShiftsService } from "../hr/shifts.service.js";
 
@@ -65,6 +66,7 @@ export class PayrollService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly shifts: ShiftsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private async auditRecord(companyId: string, actorId: string, action: string, resourceId: string, after: Record<string, unknown>) {
@@ -669,6 +671,18 @@ export class PayrollService {
       journalEntryId: posted.journalEntryId,
       currency,
     });
+    // the payroll left the books: the people who own the numbers hear about it
+    await this.notifications
+      .notifyCompanyAdmins({
+        companyId,
+        title: `تم ترحيل مسير رواتب ${run.code}`,
+        message: `صافي ${netTotal} ${currency} — ${posted.journalEntryId ? "القيد مرحّل في الدفاتر" : "بدون قيد (صافي صفر)"}`,
+        type: "payroll",
+        link: `/payroll/runs/${run.id}`,
+        params: { runId: run.id },
+        excludeUserId: actorId,
+      })
+      .catch(() => undefined);
     return this.enrichRun(companyId, posted);
   }
 }

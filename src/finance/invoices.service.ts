@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { calcInvoice } from "./calc.engine.js";
 import { assertTenantRefs } from "../common/tenant-refs.js";
 
@@ -39,6 +40,7 @@ export class InvoicesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Minimal, non-secret invoice snapshot recorded in audit before/after payloads. */
@@ -157,6 +159,17 @@ export class InvoicesService {
           customerId: invoice.customerId,
         },
       });
+      // a real event the company's admins hear about: the invoice exists
+      await this.notifications
+        .notifyCompanyAdmins({
+          companyId: invoice.companyId,
+          title: `فاتورة جديدة ${invoice.invoiceNumber}`,
+          message: `تم إنشاء فاتورة ${invoice.invoiceNumber} بقيمة ${invoice.grandTotal} ${invoice.currency ?? ""}`.trim(),
+          type: "invoice",
+          link: `/finance/invoices/${invoice.id}`,
+          excludeUserId: actorId,
+        })
+        .catch(() => undefined);
       return invoice;
     } catch (error: any) {
       if (error?.code === "P2002" || error?.message?.includes("Unique constraint")) {

@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 import { AuditModule } from "../audit/audit.module.js";
+import { NotificationsModule } from "../notifications/notifications.module.js";
 import { EmployeesController } from "./employees.controller.js";
 import { HrCompatController } from "./hr-compat.controller.js";
 import { EmployeesService } from "./employees.service.js";
@@ -31,7 +32,7 @@ import { PerformanceCyclesController } from "./performance-cycles.controller.js"
 import { AttendanceNotificationsCompatController } from "./attendance-notifications-compat.controller.js";
 
 @Module({
-  imports: [EntitlementsModule, AuditModule],
+  imports: [EntitlementsModule, AuditModule, NotificationsModule],
   controllers: [
     HrCompatController,
     AttendanceNotificationsCompatController,
