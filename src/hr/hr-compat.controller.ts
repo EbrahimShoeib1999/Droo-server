@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Param,
   Post,
   Put,
@@ -25,6 +26,7 @@ import { ScheduleTemplatesService, ScheduleAssignmentsService } from "./schedule
 import { CreateLatenessPolicyBody, UpdateLatenessPolicyBody } from "./lateness.controller.js";
 import { LatenessPoliciesService, DeductionCasesService } from "./lateness.service.js";
 import { DailyReportsService } from "./daily-reports.service.js";
+import { PrismaService } from "../common/prisma.service.js";
 import { CreateDailyReportBody } from "./daily-reports.controller.js";
 
 /**
@@ -48,6 +50,7 @@ export class HrCompatController {
     private readonly policies: LatenessPoliciesService,
     private readonly cases: DeductionCasesService,
     private readonly dailyReports: DailyReportsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   // ---------------- schedule templates ----------------
@@ -181,6 +184,54 @@ export class HrCompatController {
       status: status as any,
       limit: limit ? Number(limit) : undefined,
       offset: offset ? Number(offset) : undefined,
+    });
+  }
+
+  @Get("daily-reports/attendance/:attendanceId")
+  @RequirePermission("people.view")
+  async getDailyReportByAttendance(
+    @Param("attendanceId") attendanceId: string,
+    @CurrentUser() user: any,
+  ) {
+    const report = await this.prisma.dailyReport.findFirst({
+      where: { attendanceId, companyId: user.companyId },
+    });
+    if (!report) throw new NotFoundException("Daily report not found");
+    return report;
+  }
+
+  @Post("daily-reports/today/completed-task")
+  @RequirePermission("people.view")
+  @ResponseMessage("Completed task added to today's report")
+  async appendCompletedTask(@Body() body: any, @CurrentUser() user: any) {
+    const taskId = String(body?.taskId ?? "");
+    const actorId = String(user.id ?? user.userId ?? "");
+    const employee = await this.prisma.employee.findFirst({
+      where: { companyId: user.companyId, userId: actorId },
+      select: { id: true },
+    });
+    if (!employee) throw new NotFoundException("Employee not found");
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(start.getTime() + 86400000);
+    const report = await this.prisma.dailyReport.findFirst({
+      where: { companyId: user.companyId, employeeId: employee.id, date: { gte: start, lt: end } },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!report) throw new NotFoundException("No daily report for today");
+    const task = taskId
+      ? await this.prisma.departmentTask.findFirst({
+          where: { id: taskId, companyId: user.companyId },
+          select: { id: true, title: true, status: true, projectId: true },
+        })
+      : null;
+    const completed = Array.isArray(report.tasksCompleted) ? (report.tasksCompleted as any[]) : [];
+    if (task && !completed.some((t) => t?.id === task.id)) {
+      completed.push({ id: task.id, title: task.title, status: String(task.status), projectId: task.projectId ?? undefined });
+    }
+    return this.prisma.dailyReport.update({
+      where: { id: report.id },
+      data: { tasksCompleted: completed as any },
     });
   }
 

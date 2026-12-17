@@ -64,6 +64,19 @@ export class NotificationsController {
     });
   }
 
+  @Post()
+  @ApiOperation({ summary: "Create a notification for the current user" })
+  async create(@CurrentUser() user: any, @Body() body: any) {
+    return this.notifications.create({
+      companyId: user.companyId,
+      userId: String(body?.userId ?? user.userId ?? user.id),
+      title: String(body?.title ?? ""),
+      message: String(body?.message ?? body?.body ?? ""),
+      type: body?.type ? String(body.type) : undefined,
+      link: body?.link ? String(body.link) : undefined,
+    });
+  }
+
   @Get("unread-count")
   @ApiOperation({ summary: "Get unread notification count" })
   async unreadCount(@CurrentUser() user: any) {

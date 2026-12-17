@@ -139,6 +139,20 @@ export class FiscalPeriodsController {
     return this.periodsService.list(user.companyId);
   }
 
+  @Get("settings")
+  @RequirePermission("finance.settings.view")
+  async getSettings(@CurrentUser() user: any) {
+    return this.settingsService.get(user.companyId);
+  }
+
+  @Put("settings")
+  @RequirePermission("finance.settings.manage")
+  @ResponseMessage("Billing settings updated")
+  async updateSettings(@Body() body: UpdateBillingSettingsBody, @CurrentUser() user: any) {
+    return this.settingsService.update(user.companyId, user.id, body);
+  }
+
+  // Document Sequences
   @Get(":id")
   @RequirePermission("finance.fiscal_periods.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
@@ -167,20 +181,6 @@ export class FiscalPeriodsController {
   }
 
   // Billing Settings
-  @Get("settings")
-  @RequirePermission("finance.settings.view")
-  async getSettings(@CurrentUser() user: any) {
-    return this.settingsService.get(user.companyId);
-  }
-
-  @Put("settings")
-  @RequirePermission("finance.settings.manage")
-  @ResponseMessage("Billing settings updated")
-  async updateSettings(@Body() body: UpdateBillingSettingsBody, @CurrentUser() user: any) {
-    return this.settingsService.update(user.companyId, user.id, body);
-  }
-
-  // Document Sequences
   @Get("sequences")
   @RequirePermission("finance.sequences.view")
   async listSequences(@CurrentUser() user: any) {

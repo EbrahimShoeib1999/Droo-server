@@ -153,7 +153,7 @@ export class EmployeesService {
           mandatoryGps: data.mandatoryGps ?? false,
         },
         include: { 
-          user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } },
+          user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true, memberships: { select: { role: true, status: true } } } },
           company: true, 
           branch: true, 
           department: true, 
@@ -181,11 +181,12 @@ export class EmployeesService {
     return this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
       include: { 
-        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } },
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true, memberships: { select: { role: true, status: true } } } },
         company: true, 
         branch: true, 
         department: true, 
-        manager: true 
+        manager: true,
+        workLocations: { include: { workLocation: true } }
       },
     });
   }
@@ -194,11 +195,12 @@ export class EmployeesService {
     const employee = await this.prisma.employee.findFirst({
       where: { id, companyId },
       include: { 
-        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } },
+        user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true, memberships: { select: { role: true, status: true } } } },
         company: true, 
         branch: true, 
         department: true, 
-        manager: true 
+        manager: true,
+        workLocations: { include: { workLocation: true } }
       },
     });
     if (!employee || employee.deletedAt) {

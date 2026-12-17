@@ -23,11 +23,15 @@ import { DailyReportsController } from "./daily-reports.controller.js";
 import { DailyReportsService } from "./daily-reports.service.js";
 import { AttendanceNotificationsController } from "./attendance-notifications.controller.js";
 import { AttendanceNotificationsService } from "./attendance-notifications.service.js";
+import { PerformanceCyclesController } from "./performance-cycles.controller.js";
+import { AttendanceNotificationsCompatController } from "./attendance-notifications-compat.controller.js";
 
 @Module({
   imports: [EntitlementsModule, AuditModule],
   controllers: [
     HrCompatController,
+    AttendanceNotificationsCompatController,
+    PerformanceCyclesController,
     EmployeesController,
     AttendanceController,
     LeaveRequestsController,

@@ -183,6 +183,7 @@ export class PlatformJobsService implements OnModuleInit {
           enabled: this.isEnabled(job.key),
           lastRunAt: lastRun?.startedAt?.toISOString() ?? null,
           nextRunAt: this.isEnabled(job.key) ? new Date(now + job.everySec * 1000).toISOString() : null,
+          nextRun: this.isEnabled(job.key) ? new Date(now + job.everySec * 1000).toISOString() : null,
           lastStatus: lastRun?.status ?? null,
           totalRuns,
           lockedBy: null,

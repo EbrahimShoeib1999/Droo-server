@@ -3573,3 +3573,66 @@ enum InvoiceStatus {
   OVERDUE
   CANCELLED
 }
+
+/// Performance cycles (annual / semi-annual / quarterly review rounds) and the
+/// per-employee appraisal inside each one. The people screens read and write
+/// these two tables; no relation to Company so the schema stays additive.
+model PerformanceCycle {
+  id         String   @id @default(cuid())
+  companyId  String
+  name       String
+  type       String   @default("annual")
+  start      DateTime
+  end        DateTime
+  status     String   @default("draft")
+  createdBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  appraisals PerformanceAppraisal[]
+
+  @@index([companyId, start])
+  @@index([companyId, status])
+}
+
+model PerformanceAppraisal {
+  id         String   @id @default(cuid())
+  companyId  String
+  cycleId    String
+  employeeId String
+  grade      String?
+  points     Int?
+  updatedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  cycle PerformanceCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@unique([cycleId, employeeId])
+  @@index([companyId, employeeId])
+}
+
+/// One row per attendance event the HR screens surface as a notification.
+model AttendanceNotification {
+  id               String   @id @default(cuid())
+  companyId        String
+  employeeId       String
+  employeeName     String   @default("")
+  type             String
+  message          String
+  severity         String   @default("medium")
+  attendanceDate   DateTime
+  checkInTime      String?
+  checkOutTime     String?
+  expectedCheckIn  String?
+  expectedCheckOut String?
+  lateMinutes      Int?
+  isRead           Boolean  @default(false)
+  readAt           DateTime?
+  createdBy        String?
+  createdAt        DateTime @default(now())
+
+  @@index([companyId, isRead])
+  @@index([companyId, employeeId, createdAt])
+  @@index([companyId, type])
+}

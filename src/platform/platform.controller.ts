@@ -15,7 +15,7 @@ import {
   ForbiddenException,
   Request,
 } from "@nestjs/common";
-import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, Max, IsUrl, IsDateString, MinLength, MaxLength, Length, IsObject } from "class-validator";
+import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, Max, IsUrl, IsDateString, MinLength, MaxLength, Length, IsObject, IsEmail, Matches, IsIn } from "class-validator";
 import {
   ApiTags,
   ApiBearerAuth,
@@ -35,6 +35,7 @@ import {
   PaginatedApiSuccessEnvelopeDto,
   ApiErrorResponseDto,
 } from "../common/dto/api-response.dto.js";
+import { v4 as uuidv4 } from "uuid";
 import { RoleSlug } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
@@ -52,7 +53,7 @@ import { PlatformOpsService } from "./platform-ops.service.js";
 import { PlatformJobsService } from "./platform-jobs.service.js";
 import { PlatformPermissionGuard } from "./platform-permission.guard.js";
 import { RequirePlatformPermission } from "./platform-permission.decorator.js";
-import { PLATFORM_ROLES, ROLE_PERMISSIONS, PLATFORM_PERMISSIONS } from "./platform-permissions.js";
+import { PLATFORM_ROLES, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS, PLATFORM_PERMISSIONS, resolvePlatformRole } from "./platform-permissions.js";
 import { randomBytes } from "crypto";
 
 // ---------------------------------------------------------------------------
@@ -97,6 +98,81 @@ export class CreateCompanyPlatformDto {
   @IsOptional()
   @IsString()
   planCode?: string;
+
+  @ApiPropertyOptional({ description: "Company slug / public code (unique).", example: "acme-corp" })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z0-9]+(-[a-z0-9]+)*$/, { message: "code must be lowercase letters, digits and single hyphens" })
+  @MaxLength(64)
+  code?: string;
+
+  @ApiPropertyOptional({ description: "Email of the user who will own the company.", example: "owner@acme.com" })
+  @IsOptional()
+  @IsEmail()
+  ownerEmail?: string;
+
+  @ApiPropertyOptional({ description: "Trial length in days (0 = no trial, subscription starts ACTIVE).", example: 14 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(365)
+  trialDays?: number;
+}
+
+export class ChangeCompanyPlanDto {
+  @ApiProperty({ description: "Target plan code.", example: "PRO" })
+  @IsString()
+  planCode!: string;
+
+  @ApiPropertyOptional({ description: "Reason recorded in subscription history.", example: "Upgrade request from account manager" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+
+  @ApiPropertyOptional({ description: "Disable modules the target plan does not include instead of refusing.", example: true })
+  @IsOptional()
+  @IsBoolean()
+  disableUnincluded?: boolean;
+}
+
+export class CreatePlatformNotificationDto {
+  @ApiProperty({ description: "Notification title.", example: "Scheduled maintenance" })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  title!: string;
+
+  @ApiProperty({ description: "Notification body.", example: "The platform will be read-only between 02:00 and 03:00." })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  message!: string;
+
+  @ApiPropertyOptional({ description: "Severity.", enum: ["info", "warning", "critical"], example: "info" })
+  @IsOptional()
+  @IsIn(["info", "warning", "critical"])
+  severity?: string;
+
+  @ApiPropertyOptional({ description: "Category label.", example: "SYSTEM" })
+  @IsOptional()
+  @IsString()
+  category?: string;
+
+  @ApiPropertyOptional({ description: "Deep link shown with the notification.", example: "/platform/health" })
+  @IsOptional()
+  @IsString()
+  link?: string;
+
+  @ApiPropertyOptional({ description: "Audience: PLATFORM staff inbox, or COMPANY tenant users.", enum: ["PLATFORM", "COMPANY"], example: "PLATFORM" })
+  @IsOptional()
+  @IsIn(["PLATFORM", "COMPANY"])
+  audience?: string;
+
+  @ApiPropertyOptional({ description: "Company id, required when audience is COMPANY.", example: "cmp_abc123" })
+  @IsOptional()
+  @IsString()
+  companyId?: string;
 }
 
 export class CreatePlanDto {
@@ -508,6 +584,7 @@ export class ChangeStaffRoleDto {
     example: "SUPPORT",
   })
   @IsString()
+  @IsIn([...PLATFORM_ROLES])
   role!: string;
 }
 
@@ -653,9 +730,29 @@ export class PlatformController {
   @Post("companies")
   async createCompany(@Request() req: any, @Body() body: CreateCompanyPlatformDto) {
     const actor = actorOf(req);
+    const code = body.code?.trim() ? body.code.trim().toLowerCase() : null;
+    if (code) {
+      const existing = await this.prisma.company.findFirst({ where: { code } });
+      if (existing) throw new ConflictException(`Company code "${code}" is already in use`);
+    }
+    const plan = body.planCode
+      ? await this.prisma.subscriptionPlan.findUnique({ where: { code: body.planCode } })
+      : null;
+    if (body.planCode && !plan) throw new BadRequestException(`Unknown plan code ${body.planCode}`);
+    let ownerId: string | null = null;
+    if (body.ownerEmail) {
+      const owner = await this.prisma.user.findFirst({
+        where: { email: body.ownerEmail.trim().toLowerCase(), deletedAt: null },
+      });
+      if (!owner) throw new BadRequestException(`No user found with email ${body.ownerEmail}`);
+      ownerId = owner.id;
+    }
     const company = await this.prisma.company.create({
       data: {
+        id: uuidv4(),
         name: body.name,
+        code,
+        ownerId,
         primaryActivity: body.primaryActivity ?? null,
         defaultCurrency: body.defaultCurrency ?? "SAR",
         settings: (body.settings ?? Prisma.DbNull) as any,
@@ -664,16 +761,18 @@ export class PlatformController {
     });
 
     // Provision subscription and modules if planCode provided
-    if (body.planCode) {
-      const plan = await this.prisma.subscriptionPlan.findUnique({ where: { code: body.planCode } });
-      if (plan) {
-        const subscription = await this.prisma.subscription.create({
+    if (plan) {
+      const trialDays = body.trialDays ?? 0;
+      const periodStart = new Date();
+      const periodEnd = new Date(periodStart.getTime() + (trialDays > 0 ? trialDays : 365) * 24 * 60 * 60 * 1000);
+      {
+        await this.prisma.subscription.create({
           data: {
             companyId: company.id,
             planId: plan.id,
-            status: "ACTIVE",
-            currentPeriodStart: new Date(),
-            currentPeriodEnd: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+            status: trialDays > 0 ? "TRIALING" : "ACTIVE",
+            currentPeriodStart: periodStart,
+            currentPeriodEnd: periodEnd,
           },
         });
         // Provision core modules (category = CORE)
@@ -685,6 +784,16 @@ export class PlatformController {
             update: { isEnabled: true },
           });
         }
+      }
+    }
+
+    // Make the owner a member of the new company (userId is unique: only if they have no membership yet)
+    if (ownerId) {
+      const existingMembership = await this.prisma.companyMembership.findUnique({ where: { userId: ownerId } });
+      if (!existingMembership) {
+        await this.prisma.companyMembership.create({
+          data: { userId: ownerId, companyId: company.id, role: "SUPER_ADMIN", status: "ACTIVE" },
+        });
       }
     }
 
@@ -2200,6 +2309,11 @@ export class PlatformController {
       amountPaid: r.amountPaid,
       issueDate: r.issueDate,
       dueDate: r.dueDate,
+      // the console reads these names
+      amount: r.grandTotal,
+      issuedAt: r.issueDate,
+      dueAt: r.dueDate,
+      items: [],
     }));
     return { items, total, page: p, limit: l };
   }
@@ -2227,6 +2341,18 @@ export class PlatformController {
     const actor = actorOf(req);
     if (id === actor.actorId) {
       throw new ForbiddenException("Platform administrators cannot change their own role");
+    }
+    // Guardrail: an actor may not hand out a role whose permission set exceeds their own.
+    {
+      const actorRole = resolvePlatformRole(req.user ?? {});
+      const actorPerms: readonly string[] = (ROLE_PERMISSIONS as any)[actorRole ?? ""] ?? [];
+      const requested: readonly string[] = (ROLE_PERMISSIONS as any)[body.role as string] ?? [];
+      const beyond = requested.filter((perm) => !actorPerms.includes(perm));
+      if (beyond.length > 0) {
+        throw new ForbiddenException(
+          `Cannot assign a role with permissions the acting administrator does not hold: ${beyond.join(", ")}`,
+        );
+      }
     }
     const target = await this.prisma.user.findUnique({ where: { id } });
     if (!target || !target.isPlatformAdmin) throw new NotFoundException("Platform staff not found");
@@ -2281,7 +2407,14 @@ export class PlatformController {
   @Get("roles")
   async listRoles() {
     return {
-      roles: PLATFORM_ROLES.map((role) => ({ role, permissions: ROLE_PERMISSIONS[role] })),
+      roles: PLATFORM_ROLES.map((role) => ({
+        id: role,
+        name: role,
+        description: ROLE_DESCRIPTIONS[role] ?? "",
+        role,
+        permissions: ROLE_PERMISSIONS[role],
+        isSystem: true,
+      })),
       permissions: PLATFORM_PERMISSIONS,
     };
   }
@@ -2464,6 +2597,229 @@ export class PlatformController {
   async markAllNotificationsRead() {
     await this.prisma.platformNotification.updateMany({ where: { read: false }, data: { read: true } });
     return { ok: true };
+  }
+
+
+  @PlatformOnly()
+  @RequirePlatformPermission("companies.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Tenants")
+  @ApiOperation({ summary: "Change a company's subscription plan", description: "Swaps the company's plan, records subscription history and re-provisions the modules the new plan includes. Refuses (409) when the change would silently drop an enabled module unless disableUnincluded=true. Authentication: Bearer JWT (platform staff only). Required permission: companies.write." })
+  @ApiParam({ name: "id", description: "Company (tenant) identifier", type: String })
+  @ApiBody({ type: ChangeCompanyPlanDto, required: true, schema: { example: { planCode: "PRO", reason: "Upgrade request", disableUnincluded: true } } })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Plan change would drop enabled modules", type: ApiErrorResponseDto })
+  @Patch("companies/:id/plan")
+  async changeCompanyPlan(@Request() req: any, @Param("id") id: string, @Body() body: ChangeCompanyPlanDto) {
+    const actor = actorOf(req);
+    const company = await this.prisma.company.findUnique({ where: { id } });
+    if (!company) throw new NotFoundException("Company not found");
+
+    const plan = await this.prisma.subscriptionPlan.findUnique({ where: { code: body.planCode } });
+    if (!plan) throw new NotFoundException(`Unknown plan code ${body.planCode}`);
+
+    const subscription = await this.prisma.subscription.findUnique({
+      where: { companyId: id },
+      include: { plan: true },
+    });
+    if (!subscription) {
+      throw new BadRequestException("This company has no subscription to change. Provision a plan first.");
+    }
+    if (subscription.planId === plan.id) {
+      throw new BadRequestException(`Company is already on plan ${plan.code}`);
+    }
+
+    const entitlements = await this.prisma.planEntitlement.findMany({
+      where: { planId: plan.id, isIncluded: true },
+      select: { moduleKey: true },
+    });
+    const coreModules = await this.prisma.moduleCatalog.findMany({
+      where: { category: "CORE", isActive: true },
+      select: { key: true },
+    });
+    const targetModuleKeys = entitlements.length > 0 ? entitlements.map((e) => e.moduleKey) : coreModules.map((m) => m.key);
+
+    const enabledModules = await this.prisma.companyModule.findMany({
+      where: { companyId: id, isEnabled: true },
+      select: { moduleKey: true },
+    });
+    const droppedModules = enabledModules
+      .map((m) => m.moduleKey)
+      .filter((key) => !targetModuleKeys.includes(key));
+
+    if (droppedModules.length > 0 && !body.disableUnincluded) {
+      throw new ConflictException(
+        `Plan ${plan.code} does not include these enabled modules: ${droppedModules.join(", ")}. Re-send with disableUnincluded=true to disable them explicitly.`,
+      );
+    }
+
+    const updatedSubscription = await this.prisma.$transaction(async (tx) => {
+      if (droppedModules.length > 0) {
+        await tx.companyModule.updateMany({
+          where: { companyId: id, moduleKey: { in: droppedModules } },
+          data: { isEnabled: false, updatedByUserId: actor.actorId },
+        });
+      }
+      for (const moduleKey of targetModuleKeys) {
+        await tx.companyModule.upsert({
+          where: { companyId_moduleKey: { companyId: id, moduleKey } },
+          create: { companyId: id, moduleKey, isEnabled: true, updatedByUserId: actor.actorId },
+          update: { isEnabled: true, updatedByUserId: actor.actorId },
+        });
+      }
+      const next = await tx.subscription.update({
+        where: { companyId: id },
+        data: { planId: plan.id },
+        include: { plan: true },
+      });
+      await tx.subscriptionHistory.create({
+        data: {
+          subscriptionId: subscription.id,
+          companyId: id,
+          oldPlanId: subscription.planId,
+          newPlanId: plan.id,
+          oldStatus: subscription.status,
+          newStatus: next.status,
+          reason: body.reason ?? "",
+          actorUserId: actor.actorId,
+        },
+      });
+      return next;
+    });
+
+    await audit(this.prisma, this.audit, actor, "COMPANY_PLAN_CHANGED", "TENANT_LIFECYCLE", "Company", id, id, {
+      previousPlanId: subscription.planId,
+      previousPlanCode: subscription.plan?.code ?? null,
+      newPlanId: plan.id,
+      newPlanCode: plan.code,
+      provisionedModules: targetModuleKeys,
+      disabledModules: droppedModules,
+    });
+
+    return {
+      subscription: updatedSubscription,
+      previousPlanCode: subscription.plan?.code ?? subscription.planId,
+      planCode: plan.code,
+      provisionedModules: targetModuleKeys,
+      disabledModules: droppedModules,
+    };
+  }
+
+  @PlatformOnly()
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Tenants")
+  @ApiOperation({ summary: "Per-company usage against plan limits", description: "Counts for one company with the limits of its current plan. Authentication: Bearer JWT (platform staff only). Base platform-admin gate only." })
+  @ApiParam({ name: "id", description: "Company (tenant) identifier", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @Get("companies/:id/usage")
+  async getCompanyUsage(@Request() req: any, @Param("id") id: string) {
+    const actor = actorOf(req);
+    const company = await this.prisma.company.findUnique({
+      where: { id },
+      include: { subscription: { include: { plan: true } } },
+    });
+    if (!company) throw new NotFoundException("Company not found");
+
+    const [users, branches, modulesEnabled] = await Promise.all([
+      this.prisma.companyMembership.count({ where: { companyId: id } }),
+      this.prisma.branch.count({ where: { companyId: id } }),
+      this.prisma.companyModule.count({ where: { companyId: id, isEnabled: true } }),
+    ]);
+
+    const plan = company.subscription?.plan ?? null;
+    const limits = {
+      users: plan?.maxUsers ?? null,
+      branches: plan?.maxBranches ?? null,
+      storageBytes: plan ? plan.storageQuotaMb * 1024 * 1024 : null,
+    };
+    // No table records tenant storage usage yet, so it is reported as 0 rather than estimated.
+    const used = { users, branches, storageBytes: 0, modulesEnabled };
+
+    await audit(this.prisma, this.audit, actor, "COMPANY_USAGE_VIEW", "ENTITLEMENT", "Company", id, id, {});
+
+    return {
+      companyId: id,
+      companyName: company.name,
+      planCode: plan?.code ?? null,
+      planName: plan?.name ?? null,
+      subscriptionStatus: company.subscription?.status ?? null,
+      used,
+      limits,
+      overQuota: {
+        users: limits.users !== null && users > limits.users,
+        branches: limits.branches !== null && branches > limits.branches,
+        storage: false,
+      },
+      notes: { storage: "storage usage is not tracked by any table yet; reported as 0" },
+    };
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("users.write")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Notifications")
+  @ApiOperation({ summary: "Create a platform notification", description: "Creates a platform notification for the staff inbox, or for a company's users when audience=COMPANY. Authentication: Bearer JWT (platform staff only). Required permission: users.write." })
+  @ApiBody({ type: CreatePlatformNotificationDto, required: true, schema: { example: { title: "Scheduled maintenance", message: "Read-only between 02:00 and 03:00.", audience: "PLATFORM" } } })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
+  @Post("notifications")
+  async createNotification(@Request() req: any, @Body() body: CreatePlatformNotificationDto) {
+    const actor = actorOf(req);
+    const audience = body.audience ?? "PLATFORM";
+
+    let company: { id: string; name: string; memberships: Array<{ userId: string }> } | null = null;
+    if (audience === "COMPANY") {
+      if (!body.companyId) throw new BadRequestException("companyId is required when audience is COMPANY");
+      company = await this.prisma.company.findUnique({
+        where: { id: body.companyId },
+        include: { memberships: { select: { userId: true } } },
+      });
+      if (!company) throw new NotFoundException("Company not found");
+    }
+
+    const created = await this.prisma.platformNotification.create({
+      data: {
+        title: body.title,
+        message: body.message,
+        severity: body.severity ?? "info",
+        category: body.category ?? (audience === "COMPANY" ? "TENANT" : "SYSTEM"),
+        link: body.link ?? (company ? `company:${company.id}` : null),
+      },
+    });
+
+    let deliveredTo = 0;
+    if (company && company.memberships.length > 0) {
+      const recipients = company.memberships.map((m) => m.userId);
+      await this.prisma.appNotification.createMany({
+        data: recipients.map((userId) => ({
+          companyId: company!.id,
+          userId,
+          title: body.title,
+          message: body.message,
+          type: "platform",
+          link: body.link ?? null,
+        })),
+      });
+      deliveredTo = recipients.length;
+    }
+
+    await audit(this.prisma, this.audit, actor, "PLATFORM_NOTIFICATION_CREATED", "SECURITY", "PlatformNotification", created.id, company?.id ?? null, {
+      audience,
+      companyId: company?.id ?? null,
+      deliveredTo,
+    });
+
+    return { ...created, audience, companyId: company?.id ?? null, deliveredTo };
   }
 
   // =========================================================================

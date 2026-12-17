@@ -1,0 +1,109 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  UseGuards,
+} from "@nestjs/common";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { PrismaService } from "../common/prisma.service.js";
+import { PaymentsService } from "./payments.service.js";
+import { InvoicePaymentsService } from "./invoice-payments.service.js";
+
+/**
+ * Routes the accounting screens call that are mounted elsewhere in the finance
+ * module: payments recorded against an invoice without the invoice in the path,
+ * a payment created without naming its type in the URL, and the two read-only
+ * helpers the reconciliation and document screens use.
+ */
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("finance_core")
+@Controller("finance")
+export class FinanceCompatController {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly payments: PaymentsService,
+    private readonly invoicePayments: InvoicePaymentsService,
+  ) {}
+
+  @Get("invoices/payments")
+  @RequirePermission("finance.payments.view")
+  @ResponseMessage("Invoice payments listed")
+  async listInvoicePayments(
+    @CurrentUser() user: any,
+    @Query("invoiceId") invoiceId?: string,
+  ) {
+    const where: any = { companyId: user.companyId };
+    if (invoiceId) where.invoiceId = invoiceId;
+    return this.prisma.invoicePayment.findMany({
+      where,
+      orderBy: { paidAt: "desc" },
+      take: 200,
+    });
+  }
+
+  @Post("invoices/payments")
+  @RequirePermission("finance.payments.manage")
+  @ResponseMessage("Invoice payment recorded")
+  async createInvoicePayment(@Body() body: any, @CurrentUser() user: any) {
+    return this.invoicePayments.create(body, user.companyId, user.id ?? user.userId);
+  }
+
+  @Post("payments")
+  @RequirePermission("finance.payments.manage")
+  @ResponseMessage("Payment recorded")
+  async createPayment(@Body() body: any, @CurrentUser() user: any) {
+    const actorId = user.id ?? user.userId;
+    if (String(body?.type ?? "").toUpperCase() === "PAYMENT") {
+      return this.payments.createVendorPayment(body, user.companyId, actorId);
+    }
+    return this.payments.createCustomerPayment(body, user.companyId, actorId);
+  }
+
+  @Get("bank-reconciliations/unmatched")
+  @RequirePermission("finance.reconciliation.view")
+  @ResponseMessage("Unmatched statement lines listed")
+  async unmatched(
+    @CurrentUser() user: any,
+    @Query("bankAccountId") bankAccountId?: string,
+    @Query("statementDate") statementDate?: string,
+  ) {
+    // reconciliations that are still open: the screen lists what is left to match
+    const where: any = { companyId: user.companyId };
+    if (bankAccountId) where.bankAccountId = bankAccountId;
+    if (statementDate) {
+      const day = new Date(statementDate);
+      if (!Number.isNaN(day.getTime())) {
+        const next = new Date(day.getTime() + 86400000);
+        where.statementDate = { gte: day, lt: next };
+      }
+    }
+    return this.prisma.bankReconciliation.findMany({ where, take: 200 });
+  }
+
+  @Get("documents/default-accounts")
+  @RequirePermission("finance.reports.view")
+  @ResponseMessage("Default accounts")
+  async defaultAccounts(@CurrentUser() user: any) {
+    // the accounting defaults the document screens prefill from
+    const accounts = await this.prisma.account.findMany({
+      where: { companyId: user.companyId, isActive: true },
+      select: { id: true, code: true, name: true, type: true },
+    });
+    const pick = (type: string) => accounts.find((a) => a.type === type) ?? null;
+    return {
+      receivable: pick("ASSET"),
+      payable: pick("LIABILITY"),
+      revenue: pick("INCOME"),
+      expense: pick("EXPENSE"),
+      tax: pick("LIABILITY"),
+    };
+  }
+}

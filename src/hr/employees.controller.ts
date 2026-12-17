@@ -157,8 +157,32 @@ export class UpdateEmployeeBody {
   address?: string;
 }
 
+/**
+ * The people table reads email, name, nameAr and departmentName off each row.
+ * They live on the linked user and department, so project them here instead of
+ * making every screen join.
+ */
+function withDisplayFields(emp: any) {
+  if (!emp || typeof emp !== "object") return emp;
+  const first = emp.firstName ?? "";
+  const last = emp.lastName ?? "";
+  return {
+    ...emp,
+    email: emp.user?.email ?? emp.email ?? "",
+    name: `${first} ${last}`.trim() || emp.user?.name || "",
+    nameAr: emp.user?.nameAr || `${first} ${last}`.trim() || "",
+    departmentName: emp.department?.name ?? emp.departmentName ?? "",
+    role: emp.user?.memberships?.role ?? emp.user?.platformRole ?? "",
+    status: emp.employmentStatus ?? emp.status ?? "",
+    phoneNumber: emp.phone ?? emp.phoneNumber ?? "",
+    officeLocation: emp.workLocations?.[0]?.workLocation?.name ?? emp.officeLocation ?? "",
+    workLocation: emp.workLocations?.[0]?.workLocation ?? null,
+  };
+}
+
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+
 @Controller("hr/employees")
 export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
@@ -194,13 +218,13 @@ export class EmployeesController {
     const employees = await this.employeesService.findAll(user.companyId);
     const currentUserId = user.userId || user.id;
     if (canManage) {
-      return employees;
+      return employees.map(withDisplayFields);
     }
     return employees.map((emp) => {
       if (emp.userId !== currentUserId) {
-        return { ...emp, salary: null };
+        return { ...withDisplayFields(emp), salary: null };
       }
-      return emp;
+      return withDisplayFields(emp);
     });
   }
 
@@ -211,9 +235,9 @@ export class EmployeesController {
     const employee = await this.employeesService.findOne(id, user.companyId);
     const currentUserId = user.userId || user.id;
     if (!canManage && employee.userId !== currentUserId) {
-      return { ...employee, salary: null };
+      return { ...withDisplayFields(employee), salary: null };
     }
-    return employee;
+    return withDisplayFields(employee);
   }
 
   @Put(":id")
