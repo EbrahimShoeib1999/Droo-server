@@ -167,6 +167,14 @@ export class AccountsService {
       return { account: existing, created: false };
     }
 
+    // a balance only ever comes from the ledger; an opening balance is an
+    // opening journal entry, not a number typed into the account form
+    if (dto.currentBalance !== undefined && dto.currentBalance !== 0) {
+      throw new BadRequestException(
+        "Accounts start at zero; record an opening balance with an opening journal entry",
+      );
+    }
+
     const account = await this.prisma.account.create({
       data: {
         companyId,
@@ -178,7 +186,7 @@ export class AccountsService {
         description: dto.description ?? null,
         isSystemAccount: dto.isSystemAccount ?? false,
         currency: dto.currency ?? (await resolveCompanyCurrency(this.prisma, companyId)),
-        currentBalance: dto.currentBalance ?? 0,
+        currentBalance: 0,
         reconcile: dto.reconcile ?? false,
         allowManualEntries: dto.allowManualEntries ?? true,
       },
