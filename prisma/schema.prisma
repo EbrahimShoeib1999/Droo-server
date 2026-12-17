@@ -5,6 +5,10 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+  // Neon's pooled string cannot carry a migration; this is the direct one, used
+  // by `prisma migrate` only. On Vercel both are set; locally .env points it at
+  // the same database.
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
