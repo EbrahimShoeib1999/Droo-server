@@ -7,6 +7,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, DepreciationMethod } from "@prisma/client";
+import { DocumentSequencesService } from "./fiscal-periods.service.js";
 
 export class CreateFixedAssetDto {
   companyId!: string;
@@ -262,7 +263,11 @@ export class FixedAssetsService {
       data: {
         companyId,
         journalId: journal.id,
-        journalNumber: `PUR-${asset.assetNumber}`,
+        journalNumber: await DocumentSequencesService.nextNumber(
+          tx,
+          companyId,
+          "fixed_asset_purchase",
+        ),
         date: asset.purchaseDate,
         reference: asset.assetNumber,
         memo,
@@ -425,8 +430,38 @@ export class FixedAssetsService {
     return { removed: true };
   }
 
+  /**
+   * One run is one transaction: the purchase entry an old asset is missing, the
+   * depreciation rows, their journal entries and every balance move land
+   * together, or the whole run is rolled back and the caller can simply retry.
+   */
   async runDepreciation(companyId: string, periodStart: Date, periodEnd: Date, actorId?: string) {
-    const assets = await this.prisma.fixedAsset.findMany({
+    const result = await this.prisma.$transaction(
+      (tx) => this.runDepreciationTx(tx, companyId, periodStart, periodEnd, actorId),
+      { timeout: 60000, maxWait: 10000 },
+    );
+    // the audit rows describe a run that has committed, so they are written after
+    // it: a rolled back run leaves no audit trail claiming otherwise
+    for (const row of result.auditTrail) {
+      await this.audit.record(companyId, actorId ?? "system", {
+        action: "FIXED_ASSET_DEPRECIATION_RUN",
+        resourceType: "FixedAsset",
+        resourceId: row.assetId,
+        after: row.after,
+      });
+    }
+    const { auditTrail, ...response } = result;
+    return response;
+  }
+
+  private async runDepreciationTx(
+    client: any,
+    companyId: string,
+    periodStart: Date,
+    periodEnd: Date,
+    actorId?: string,
+  ) {
+    const assets = await client.fixedAsset.findMany({
       where: {
         companyId,
         status: "ACTIVE",
@@ -437,15 +472,15 @@ export class FixedAssetsService {
 
     // the two accounts depreciation moves: expense up, accumulated depreciation up
     const [expenseAccount, accumulatedAccount] = await Promise.all([
-      this.prisma.account.findFirst({ where: { companyId, code: "5201", deletedAt: null } }),
-      this.prisma.account.findFirst({ where: { companyId, code: "1290", deletedAt: null } }),
+      client.account.findFirst({ where: { companyId, code: "5201", deletedAt: null } }),
+      client.account.findFirst({ where: { companyId, code: "1290", deletedAt: null } }),
     ]);
     if (!expenseAccount || !accumulatedAccount) {
       throw new BadRequestException(
         "The chart has no depreciation accounts: add 5201 (مصروف الإهلاك) and 1290 (مجمع إهلاك الأصول الثابتة)",
       );
     }
-    const companyRow = await this.prisma.company.findUnique({
+    const companyRow = await client.company.findUnique({
       where: { id: companyId },
       select: { defaultCurrency: true },
     });
@@ -453,8 +488,8 @@ export class FixedAssetsService {
     // the general journal when the company has one, otherwise any active
     // journal: depreciation must not depend on a chart naming convention
     const journal =
-      (await this.prisma.journal.findFirst({ where: { companyId, code: "GEN", isActive: true } })) ??
-      (await this.prisma.journal.findFirst({
+      (await client.journal.findFirst({ where: { companyId, code: "GEN", isActive: true } })) ??
+      (await client.journal.findFirst({
         where: { companyId, isActive: true },
         orderBy: { code: "asc" },
       }));
@@ -475,10 +510,11 @@ export class FixedAssetsService {
       });
     }
     const accumulatedSoFar = new Map<string, number>(
-      assets.map((asset) => [asset.id, asset.accumulatedDepreciation]),
+      assets.map((asset: any) => [asset.id, asset.accumulatedDepreciation]),
     );
 
     const results = [];
+    const auditTrail: Array<{ assetId: string; after: Record<string, unknown> }> = [];
     for (const month of months) {
     for (const asset of assets) {
       if (asset.purchaseDate > month.end) continue;
@@ -511,7 +547,7 @@ export class FixedAssetsService {
           "OPENING",
           actorId,
         );
-        await this.prisma.fixedAsset.update({
+        await client.fixedAsset.update({
           where: { id: asset.id },
           data: { purchaseJournalEntryId: opening.id },
         });
@@ -519,13 +555,13 @@ export class FixedAssetsService {
 
       // the run is idempotent per period: an asset already depreciated for this
       // month is skipped instead of hitting the unique constraint
-      const already = await this.prisma.fixedAssetDepreciation.findFirst({
+      const already = await client.fixedAssetDepreciation.findFirst({
         where: { assetId: asset.id, periodStart: month.start },
       });
       if (already) continue;
 
-      const entry = await this.prisma.$transaction(async (tx) => {
-        const entry = await tx.fixedAssetDepreciation.create({
+      const entry = await (async () => {
+        const entry = await client.fixedAssetDepreciation.create({
           data: {
             companyId,
             assetId: asset.id,
@@ -537,7 +573,7 @@ export class FixedAssetsService {
           },
         });
 
-        await tx.fixedAsset.update({
+        await client.fixedAsset.update({
           where: { id: asset.id },
           data: {
             accumulatedDepreciation: newAccumulated,
@@ -548,11 +584,15 @@ export class FixedAssetsService {
 
         // one transaction: the depreciation row, the journal entry and both
         // account balances move together or not at all
-        const journalEntry = await tx.journalEntry.create({
+        const journalEntry = await client.journalEntry.create({
           data: {
             companyId,
             journalId: journal.id,
-            journalNumber: `DEP-${asset.assetNumber}-${month.start.toISOString().slice(0, 10)}`,
+            journalNumber: await DocumentSequencesService.nextNumber(
+              client,
+              companyId,
+              "depreciation",
+            ),
             date: month.end,
             reference: asset.assetNumber,
             memo: `ترحيل تلقائي لإهلاك الأصل ${asset.name}`,
@@ -587,31 +627,29 @@ export class FixedAssetsService {
             },
           },
         });
-        await tx.fixedAssetDepreciation.update({
+        await client.fixedAssetDepreciation.update({
           where: { id: entry.id },
           data: { journalEntryId: journalEntry.id },
         });
-        await tx.account.update({
+        await client.account.update({
           where: { id: expenseAccount.id },
           data: { currentBalance: { increment: depreciation } },
         });
         // accumulated depreciation is a contra asset: a credit makes its
         // balance more negative, exactly as the ledger line does
-        await tx.account.update({
+        await client.account.update({
           where: { id: accumulatedAccount.id },
           data: { currentBalance: { decrement: depreciation } },
         });
 
         return { ...entry, journalEntryId: journalEntry.id };
-      });
+      })();
 
       results.push(entry);
       accumulatedSoFar.set(asset.id, newAccumulated);
 
-      await this.audit.record(companyId, actorId ?? "system", {
-        action: "FIXED_ASSET_DEPRECIATION_RUN",
-        resourceType: "FixedAsset",
-        resourceId: asset.id,
+      auditTrail.push({
+        assetId: asset.id,
         after: { depreciation, accumulated: newAccumulated, bookValue: asset.purchaseCost - newAccumulated },
       });
     }
@@ -623,6 +661,6 @@ export class FixedAssetsService {
       );
     }
 
-    return { count: results.length, entries: results };
+    return { count: results.length, entries: results, auditTrail };
   }
 }

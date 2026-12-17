@@ -7,6 +7,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma } from "@prisma/client";
+import { DocumentSequencesService } from "./fiscal-periods.service.js";
 
 export class CreateBankReconciliationDto {
   companyId!: string;
@@ -277,7 +278,7 @@ export class BankReconciliationService {
         data: {
           companyId,
           journalId: journal.id,
-          journalNumber: `REC-${reconciliation.bankAccount.name}-${reconciliation.statementDate.toISOString().slice(0, 10)}`,
+          journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "bank_reconciliation"),
           date: reconciliation.statementDate,
           reference: `REC-${reconciliation.id.slice(0, 8)}`,
           memo: `تسوية بنكية ${reconciliation.bankAccount.name} - فرق ${amount}`,
@@ -446,31 +447,55 @@ export class BankReconciliationService {
     const split = (line: string) =>
       line.split(delimiter).map((cell) => cell.trim().replace(/^"|"$/g, ""));
 
-    let header: string[] | null = null;
-    const first = split(rows[0]).map((c) => c.toLowerCase());
-    const looksLikeHeader = first.some((c) =>
-      ["date", "amount", "value", "reference", "description", "تاريخ", "قيمة", "مبلغ", "مرجع", "وصف", "بيان"].includes(c),
-    );
-    if (looksLikeHeader) header = first;
+    // Arabic headers come with and without the article (التاريخ / تاريخ), and
+    // every bank names the columns a little differently, so the header is
+    // normalised and matched against the usual words instead of exact strings
+    const normalize = (value: string) =>
+      value
+        .trim()
+        .replace(/^"|"$/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .replace(/^ال/, "");
+    const COLUMNS = {
+      date: ["date", "تاريخ", "value date", "تاريخ القيمة", "تاريخ العملية"],
+      amount: ["amount", "قيمة", "مبلغ", "value", "مدين", "دائن", "debit", "credit"],
+      reference: ["reference", "مرجع", "ref", "رقم مرجعي", "مرجع العملية"],
+      description: ["description", "وصف", "بيان", "details", "التفاصيل", "notes"],
+      direction: ["direction", "اتجاه", "type", "نوع", "نوع العملية"],
+    };
+    const headerIndex = (cells: string[], names: string[]) => {
+      const normalized = cells.map(normalize);
+      for (const name of names) {
+        const at = normalized.indexOf(normalize(name));
+        if (at >= 0) return at;
+      }
+      return -1;
+    };
+
+    const first = split(rows[0]);
+    const allNames = Object.values(COLUMNS).flat();
+    const looksLikeHeader = first.some((cell) => headerIndex([cell], allNames) >= 0);
+    const header = looksLikeHeader ? first : null;
 
     const pick = (cells: string[], names: string[], fallbackIndex: number) => {
       if (header) {
-        const at = header.findIndex((h) => names.includes(h));
-        if (at >= 0) return cells[at];
+        const at = headerIndex(header, names);
+        if (at >= 0) return cells[at] ?? "";
       }
-      return cells[fallbackIndex];
+      return fallbackIndex >= 0 ? cells[fallbackIndex] ?? "" : "";
     };
 
     for (const row of header ? rows.slice(1) : rows) {
       const cells = split(row);
       if (cells.length < 2) continue;
-      const dateCell = pick(cells, ["date", "تاريخ", "value date"], 0);
-      const amountCell = pick(cells, ["amount", "قيمة", "مبلغ", "value"], 1);
-      const referenceCell = pick(cells, ["reference", "مرجع", "ref"], 2);
-      const descriptionCell = pick(cells, ["description", "وصف", "بيان", "details"], 3);
+      const dateCell = pick(cells, COLUMNS.date, 0);
+      const amountCell = pick(cells, COLUMNS.amount, 1);
+      const referenceCell = pick(cells, COLUMNS.reference, 2);
+      const descriptionCell = pick(cells, COLUMNS.description, 3);
       const amount = Number(amountCell.replace(/[^0-9.\-]/g, ""));
       if (!Number.isFinite(amount) || amount === 0) continue;
-      const directionCell = pick(cells, ["direction", "اتجاه", "type"], -1);
+      const directionCell = pick(cells, COLUMNS.direction, -1);
       const direction =
         directionCell && /out|debit|سحب|مدين/i.test(directionCell)
           ? "out"
@@ -582,6 +607,16 @@ export class BankReconciliationService {
     companyId: string,
     filters: { bankAccountId?: string; reconciliationId?: string; unmatchedOnly?: boolean } = {},
   ) {
+    // a reconciliation that belongs to another company is not an empty list, it
+    // is a record this caller may not see: 404 before reading its lines
+    if (filters.reconciliationId) {
+      const owned = await this.prisma.bankReconciliation.findFirst({
+        where: { id: filters.reconciliationId, companyId },
+        select: { id: true },
+      });
+      if (!owned) throw new NotFoundException("Bank reconciliation not found");
+    }
+
     const where: any = { companyId };
     if (filters.bankAccountId) where.bankAccountId = filters.bankAccountId;
     if (filters.reconciliationId) where.reconciliationId = filters.reconciliationId;

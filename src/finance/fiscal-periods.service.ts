@@ -314,8 +314,32 @@ export class DocumentSequencesService {
     return updated;
   }
 
+  /**
+   * Draws the next number for a document type. One statement does the read and
+   * the increment, so two callers never get the same number and a transaction
+   * that rolls back does not burn a number twice. Callers inside a transaction
+   * pass their client and the number rolls back with the rest of the work.
+   */
+  static async nextNumber(
+    client: any,
+    companyId: string,
+    type: string,
+  ): Promise<string> {
+    const prefix =
+      DocumentSequencesService.SEQUENCE_PREFIXES[type] ?? `${type.toUpperCase()}-`;
+    const rows: Array<{ used: number; prefix: string; padding: number }> = await client.$queryRaw`
+      INSERT INTO "DocumentSequence" (id, "companyId", type, prefix, "nextNumber", padding, "createdAt", "updatedAt")
+      VALUES (concat('seq-', md5(random()::text || clock_timestamp()::text)), ${companyId}, ${type}, ${prefix}, 2, 4, now(), now())
+      ON CONFLICT ("companyId", type)
+        DO UPDATE SET "nextNumber" = "DocumentSequence"."nextNumber" + 1, "updatedAt" = now()
+      RETURNING ("nextNumber" - 1) AS used, prefix, padding
+    `;
+    const row = rows[0];
+    return `${row.prefix}${String(Number(row.used)).padStart(Number(row.padding), "0")}`;
+  }
+
   /** Default prefixes for the document types the app issues. */
-  private static readonly SEQUENCE_PREFIXES: Record<string, string> = {
+  static readonly SEQUENCE_PREFIXES: Record<string, string> = {
     invoice: "INV-",
     bill: "BILL-",
     credit_note: "CN-",
@@ -323,33 +347,17 @@ export class DocumentSequencesService {
     quotation: "QT-",
     voucher: "VCH-",
     payment: "PAY-",
+    journal_entry: "JE-",
+    journal_reversal: "JE-REV-",
+    fixed_asset_purchase: "PUR-",
+    depreciation: "DEP-",
+    bank_reconciliation: "REC-",
+    payroll: "PAY-",
+    sales_return: "SR-",
   };
 
   async getNextNumber(companyId: string, type: string): Promise<string> {
-    // every document type can draw a number; a type without a sequence row gets
-    // one on first use instead of a 404 that blocks the whole screen
-    const seq =
-      (await this.getByType(companyId, type)) ??
-      (await this.prisma.documentSequence.upsert({
-        where: { companyId_type: { companyId, type } },
-        create: {
-          companyId,
-          type,
-          prefix: DocumentSequencesService.SEQUENCE_PREFIXES[type] ?? `${type.toUpperCase()}-`,
-          nextNumber: 1,
-          padding: 4,
-        },
-        update: {},
-      }));
-
-    const number = seq.nextNumber;
-    const formatted = seq.prefix + number.toString().padStart(seq.padding, "0");
-
-    await this.prisma.documentSequence.update({
-      where: { id: seq.id },
-      data: { nextNumber: { increment: 1 } },
-    });
-
-    return formatted;
+    return DocumentSequencesService.nextNumber(this.prisma, companyId, type);
   }
+
 }

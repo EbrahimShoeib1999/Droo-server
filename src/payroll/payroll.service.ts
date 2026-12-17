@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { DocumentSequencesService } from "../finance/fiscal-periods.service.js";
 
 export interface CreatePayrollPeriodInput {
   name: string;
@@ -495,7 +496,7 @@ export class PayrollService {
           data: {
             companyId,
             journalId: journal.id,
-            journalNumber: `PAY-${run.code}-${Date.now().toString(36).toUpperCase()}`,
+            journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "payroll"),
             date: postDate,
             reference: input.reference ?? run.code,
             memo: `ترحيل تلقائي من مسير رواتب ${run.code}`,
