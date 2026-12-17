@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { dayBound } from "../common/date-bounds.js";
 
 export interface TimeRangeQuery {
   from?: string;
@@ -54,11 +55,15 @@ export class TimeTrackingService {
   }
 
   private range(query: TimeRangeQuery) {
+    // "to=2026-12-17" means the end of the 17th, not its first millisecond:
+    // the page asks for "up to today", so today's sessions have to be inside
     const where: any = {};
-    if (query.from || query.to) {
+    const from = dayBound(query.from, "start");
+    const to = dayBound(query.to, "end");
+    if (from || to) {
       where.date = {};
-      if (query.from) where.date.gte = new Date(query.from);
-      if (query.to) where.date.lte = new Date(query.to);
+      if (from) where.date.gte = from;
+      if (to) where.date.lte = to;
     }
     return where;
   }

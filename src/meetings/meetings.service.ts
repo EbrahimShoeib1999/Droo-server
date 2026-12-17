@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
+import { dayBound } from "../common/date-bounds.js";
 import { AuditService } from "../audit/audit.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 
@@ -46,8 +47,8 @@ export class MeetingsService {
       ...(opts.from || opts.to
         ? {
             startTime: {
-              ...(opts.from ? { gte: new Date(opts.from) } : {}),
-              ...(opts.to ? { lte: new Date(opts.to) } : {}),
+              ...(dayBound(opts.from, "start") ? { gte: dayBound(opts.from, "start")! } : {}),
+              ...(dayBound(opts.to, "end") ? { lte: dayBound(opts.to, "end")! } : {}),
             },
           }
         : {}),
