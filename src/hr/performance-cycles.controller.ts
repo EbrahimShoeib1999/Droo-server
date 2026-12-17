@@ -16,6 +16,7 @@ import { RequirePermission } from "../auth/decorators/require-permission.decorat
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
+import { assertStateValues } from "../common/state-values.js";
 
 /**
  * Performance review rounds. The people screen lists cycles, creates one,
@@ -49,6 +50,7 @@ export class PerformanceCyclesController {
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Performance cycle created")
   async create(@Body() body: any, @CurrentUser() user: any) {
+    assertStateValues("PerformanceCycle", body);
     const start = this.toDate(body?.start);
     const end = this.toDate(body?.end, new Date(start.getTime() + 365 * 86400000));
     return this.prisma.performanceCycle.create({

@@ -7,6 +7,7 @@ import {
 import { LeadStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
 import { IsOptional } from "class-validator";
+import { assertStateValues } from "../common/state-values.js";
 
 export class CreateLeadDto {
   companyId!: string;
@@ -57,6 +58,7 @@ export class LeadsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(data: CreateLeadDto, requestingUserCompanyId: string) {
+    assertStateValues("Lead", data);
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot create a lead in a company you are not a member of");
     }
@@ -148,6 +150,7 @@ export class LeadsService {
   }
 
   async update(id: string, data: Partial<CreateLeadDto>, companyId: string) {
+    assertStateValues("Lead", data);
     const lead = await this.prisma.lead.findFirst({
       where: { id, companyId, deletedAt: null },
     });
