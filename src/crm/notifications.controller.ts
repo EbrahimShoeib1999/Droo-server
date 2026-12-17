@@ -69,13 +69,6 @@ export class NotificationsController {
     return this.notificationsService.findAll(user.companyId, this.actorId(user));
   }
 
-  @Get(":id")
-  @RequirePermission("crm.view")
-  @ResponseMessage("Notification retrieved")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.notificationsService.findOne(user.companyId, this.actorId(user), id);
-  }
-
   @Get("unread-count")
   @RequirePermission("crm.view")
   @ResponseMessage("Unread count retrieved")
@@ -145,4 +138,12 @@ export class NotificationsController {
   async getAdmins(@Query() query: { companyId?: string }, @CurrentUser() user: any) {
     return this.notificationsService.getAdmins(user.companyId, this.actorId(user), query.companyId);
   }
+
+  @Get(":id")
+  @RequirePermission("crm.view")
+  @ResponseMessage("Notification retrieved")
+  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.notificationsService.findOne(user.companyId, this.actorId(user), id);
+  }
+
 }
