@@ -8,6 +8,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { Prisma, BillStatus } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateBillDto {
   companyId!: string;
@@ -65,6 +66,33 @@ export class BillsService {
       throw new NotFoundException("Company not found");
     }
 
+    // every reference the client sends has to live in this company
+    await assertTenantRefs(data.companyId, [
+      { value: data.vendorId, model: this.prisma.fmVendor, label: "vendor" },
+      ...items.map((item: any, index: number) => ({
+        value: item.productId,
+        model: this.prisma.product,
+        label: `product on line ${index + 1}`,
+      })),
+      ...items.map((item: any, index: number) => ({
+        value: item.costCenterId,
+        model: this.prisma.costCenter,
+        label: `cost center on line ${index + 1}`,
+      })),
+    ]);
+
+    // the vendor's own name is the name on the bill: retyping it per document is
+    // how the same supplier ends up spelled three ways in the reports
+    let vendorName = data.vendorName ?? null;
+    if (data.vendorId) {
+      const vendor = await this.prisma.fmVendor.findFirst({
+        where: { id: data.vendorId, companyId: data.companyId },
+        select: { name: true },
+      });
+      if (!vendor) throw new BadRequestException("Vendor not found in your company");
+      vendorName = data.vendorName ?? vendor.name;
+    }
+
     const parsedIssueDate = data.issueDate ? new Date(data.issueDate) : undefined;
     const parsedDueDate = data.dueDate ? new Date(data.dueDate) : undefined;
 
@@ -99,7 +127,7 @@ export class BillsService {
         billNumber: data.billNumber,
         status: (data.status as BillStatus) ?? "DRAFT",
         vendorId: data.vendorId ?? null,
-        vendorName: data.vendorName ?? null,
+        vendorName,
         issueDate: parsedIssueDate ?? new Date(),
         dueDate: parsedDueDate ?? parsedIssueDate ?? new Date(),
         subTotal: calc.subTotal,
@@ -164,7 +192,18 @@ export class BillsService {
       }),
       this.prisma.bill.count({ where }),
     ]);
-    return { records, total, limit, offset };
+    return { records: await this.withVendors(companyId, records), total, limit, offset };
+  }
+
+  /** Bill rows carry their vendor record, not just the id the client has to resolve. */
+  private async withVendors(companyId: string, bills: any[]) {
+    const ids = [...new Set(bills.map((b) => b.vendorId).filter(Boolean))] as string[];
+    if (ids.length === 0) return bills;
+    const vendors = await this.prisma.fmVendor.findMany({
+      where: { companyId, id: { in: ids } },
+    });
+    const byId = new Map(vendors.map((v) => [v.id, v]));
+    return bills.map((bill) => ({ ...bill, vendor: bill.vendorId ? byId.get(bill.vendorId) ?? null : null }));
   }
 
   async findOne(id: string, companyId: string) {
@@ -175,7 +214,8 @@ export class BillsService {
     if (!bill || bill.deletedAt) {
       throw new NotFoundException("Bill not found");
     }
-    return bill;
+    const [withVendor] = await this.withVendors(companyId, [bill]);
+    return withVendor;
   }
 
   async update(id: string, data: Partial<CreateBillDto>, companyId: string, actorId?: string) {

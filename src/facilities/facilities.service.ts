@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { assertStateValues } from "../common/state-values.js";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 const VALID_WO_TRANSITIONS: Record<string, string[]> = {
   requested: ["assigned", "in_progress", "cancelled"],
@@ -80,6 +81,9 @@ export class FacilitiesService {
   }
 
   async createAsset(companyId: string, actorId: string, dto: Record<string, any>) {
+    await assertTenantRefs(companyId, [
+      { value: dto.facilityId, model: this.prisma.fmFacility, label: "facility" },
+    ]);
     const created = await this.prisma.fmAsset.create({
       data: {
         companyId,
@@ -134,6 +138,13 @@ export class FacilitiesService {
   }
 
   async createPmSchedule(companyId: string, dto: Record<string, any>) {
+    await assertTenantRefs(companyId, [
+      { value: dto.assigneeId, model: this.prisma.companyMembership, label: "assignee" },
+    ]);
+    await assertTenantRefs(companyId, [
+      { value: dto.assetId, model: this.prisma.fmAsset, label: "asset" },
+      { value: dto.facilityId, model: this.prisma.fmFacility, label: "facility" },
+    ]);
     const intervalDays = Math.max(1, Number(dto.intervalDays ?? 30));
     const nextDueDate = dto.nextDueDate
       ? new Date(dto.nextDueDate)
@@ -162,6 +173,13 @@ export class FacilitiesService {
 
   async createWorkOrder(companyId: string, actorId: string, dto: Record<string, any>) {
     assertStateValues("FmWorkOrder", dto);
+    await assertTenantRefs(companyId, [
+      { value: dto.facilityId, model: this.prisma.fmFacility, label: "facility" },
+      { value: dto.assetId, model: this.prisma.fmAsset, label: "asset" },
+      { value: dto.vendorId, model: this.prisma.fmVendor, label: "vendor" },
+      { value: dto.scheduleId, model: this.prisma.fmPmSchedule, label: "schedule" },
+      ...(dto.assigneeId ? [{ value: dto.assigneeId, model: this.prisma.companyMembership, label: "assignee" }] : []),
+    ]);
     const created = await this.prisma.$transaction(async (tx) => {
       const count = await tx.fmWorkOrder.count({ where: { companyId } });
       const code = `WO-${String(count + 1).padStart(4, "0")}`;

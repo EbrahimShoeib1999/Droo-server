@@ -13,6 +13,7 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { dayBound } from "../common/date-bounds.js";
 
 export class FinancialReportsQuery {
   @IsOptional()
@@ -53,10 +54,13 @@ export class FinancialReportsController {
     @CurrentUser() user: any,
     @Query() query: FinancialReportsQuery,
   ) {
+    // no date means "everything posted": a screen that opens without a date
+    // must show an entry dated later this month too, otherwise a posting that
+    // just happened (December depreciation dated the 31st) reads as missing
     const asOf = query.asOfDate ?? query.asOf;
     return this.reportsService.getTrialBalance(
       user.companyId,
-      asOf ? new Date(asOf) : new Date(),
+      asOf ? dayBound(asOf, "end")! : undefined,
       query.includeZeroBalance === "true",
     );
   }
@@ -73,8 +77,8 @@ export class FinancialReportsController {
     return this.reportsService.getGeneralLedger(
       user.companyId,
       query.accountId,
-      new Date(query.fromDate),
-      new Date(query.toDate),
+      dayBound(query.fromDate, "start")!,
+      dayBound(query.toDate, "end")!,
     );
   }
 
@@ -89,8 +93,8 @@ export class FinancialReportsController {
     }
     return this.reportsService.getProfitLoss(
       user.companyId,
-      new Date(query.fromDate),
-      new Date(query.toDate),
+      dayBound(query.fromDate, "start")!,
+      dayBound(query.toDate, "end")!,
     );
   }
 
@@ -103,7 +107,7 @@ export class FinancialReportsController {
     const asOf = query.asOfDate ?? query.asOf;
     return this.reportsService.getBalanceSheet(
       user.companyId,
-      asOf ? new Date(asOf) : new Date(),
+      asOf ? dayBound(asOf, "end")! : undefined,
     );
   }
 }

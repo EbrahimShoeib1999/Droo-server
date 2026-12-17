@@ -2,6 +2,18 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { Prisma } from "@prisma/client";
 
+/** Arabic titles for the attendance notification types. */
+const ATTENDANCE_TITLES: Record<string, string> = {
+  ATTENDANCE_LATE_WARNING: "تأخر في الحضور",
+  ATTENDANCE_LATE_ALERT: "تنبيه تأخر موظف",
+  ATTENDANCE_CHECKIN_REMINDER: "تذكير بتسجيل الحضور",
+  ATTENDANCE_CHECKOUT_REMINDER: "تذكير بتسجيل الانصراف",
+  ATTENDANCE_BREAK_REMINDER: "تذكير بالاستراحة",
+  DAILY_REPORT_REMINDER: "تذكير بالتقرير اليومي",
+  ATTENDANCE_CORRECTION: "تعديل سجل الحضور",
+};
+
+
 export interface AttendanceNotificationPreferences {
   checkInReminder: boolean;
   checkOutReminder: boolean;
@@ -91,7 +103,7 @@ export class AttendanceNotificationsService {
         companyId,
         employee.userId,
         "ATTENDANCE_LATE_WARNING",
-        `You checked in ${lateMinutes} minutes late on ${date.toLocaleDateString()}.`,
+        `تأخرت ${lateMinutes} دقيقة في تسجيل الحضور يوم ${date.toLocaleDateString("ar-EG")}.`,
         { employeeId, lateMinutes, date: date.toISOString() }
       );
     }
@@ -104,7 +116,7 @@ export class AttendanceNotificationsService {
           companyId,
           employee.manager.userId,
           "ATTENDANCE_LATE_ALERT",
-          `${employee.user?.name || employee.user?.email} checked in ${lateMinutes} minutes late.`,
+          `${employee.user?.name || employee.user?.email} تأخر ${lateMinutes} دقيقة في تسجيل الحضور.`,
           { employeeId, lateMinutes, date: date.toISOString() }
         );
       }
@@ -126,7 +138,7 @@ export class AttendanceNotificationsService {
         companyId,
         employee.userId,
         "ATTENDANCE_CHECKIN_REMINDER",
-        `Don't forget to check in for ${date.toLocaleDateString()}.`,
+        `لا تنسَ تسجيل الحضور يوم ${date.toLocaleDateString("ar-EG")}.`,
         { employeeId, date: date.toISOString() }
       );
     }
@@ -147,7 +159,7 @@ export class AttendanceNotificationsService {
         companyId,
         employee.userId,
         "ATTENDANCE_CHECKOUT_REMINDER",
-        `Don't forget to check out for ${date.toLocaleDateString()}.`,
+        `لا تنسَ تسجيل الانصراف يوم ${date.toLocaleDateString("ar-EG")}.`,
         { employeeId, date: date.toISOString() }
       );
     }
@@ -168,7 +180,7 @@ export class AttendanceNotificationsService {
         companyId,
         employee.userId,
         "ATTENDANCE_BREAK_REMINDER",
-        "Time for your scheduled break.",
+        "حان وقت الاستراحة المجدولة.",
         { employeeId }
       );
     }
@@ -189,7 +201,7 @@ export class AttendanceNotificationsService {
         companyId,
         employee.userId,
         "DAILY_REPORT_REMINDER",
-        `Submit your daily report for ${date.toLocaleDateString()}.`,
+        `ارفع تقريرك اليومي عن ${date.toLocaleDateString("ar-EG")}.`,
         { employeeId, date: date.toISOString() }
       );
     }
@@ -210,7 +222,7 @@ export class AttendanceNotificationsService {
         companyId,
         employee.userId,
         "ATTENDANCE_CORRECTION",
-        "Your attendance record has been updated by a manager.",
+        "تم تعديل سجل حضورك بواسطة المدير.",
         { employeeId, changes, correctedBy: correctedByUserId }
       );
     }
@@ -221,7 +233,7 @@ export class AttendanceNotificationsService {
       data: {
         companyId,
         userId,
-        title: type.replace(/_/g, " "),
+        title: ATTENDANCE_TITLES[type] ?? "تنبيه حضور",
         message,
         type,
         params: payload,

@@ -101,7 +101,7 @@ model Company {
   onboardingStartedAt       DateTime?
   onboardingCompletedAt     DateTime?
   primaryActivity           String?
-  defaultCurrency           String                     @default("SAR")
+  defaultCurrency           String                     @default("EGP")
   settings                  Json?
   ownerId                   String?
   createdAt                 DateTime                   @default(now())
@@ -1590,6 +1590,8 @@ model JournalEntry {
   bills         Bill[]
   payments      Payment[]
   vouchers      Voucher[]
+  creditNotes   CreditNote[]
+  depreciationEntries FixedAssetDepreciation[]
   generalLedger GeneralLedger[]
 
   @@index([companyId, date])
@@ -1871,12 +1873,15 @@ model CreditNote {
   deletedAt           DateTime?
   company             Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   items               CreditNoteItem[]
+  journalEntryId      String?
+  journalEntry        JournalEntry?   @relation(fields: [journalEntryId], references: [id])
 
   @@unique([companyId, creditNoteNumber])
   @@index([companyId, status])
   @@index([customerId])
   @@index([invoiceId])
   @@index([deletedAt])
+  @@index([journalEntryId])
 }
 
 model CreditNoteItem {
@@ -2005,6 +2010,7 @@ model BankAccount {
   isReconciled    Boolean          @default(false)
   lastReconciledAt DateTime?
   fees            Int              @default(0)
+  statementLines  BankStatementLine[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
@@ -2033,9 +2039,40 @@ model BankReconciliation {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lines             BankStatementLine[]
 
   @@unique([bankAccountId, statementDate])
   @@index([companyId, status])
+}
+
+/// One row of the bank's own statement: the bank says this money moved, and the
+/// books have to explain it. A line is matched to the journal line or payment
+/// that accounts for it, and stays matched once it is.
+model BankStatementLine {
+  id                 String   @id @default(cuid())
+  companyId          String
+  bankAccountId      String
+  bankAccount        BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  reconciliationId   String?
+  reconciliation     BankReconciliation? @relation(fields: [reconciliationId], references: [id], onDelete: SetNull)
+  statementDate      DateTime
+  valueDate          DateTime?
+  amount             Int      // absolute value in minor units
+  direction          String   @default("in") // in (deposit) or out (withdrawal)
+  reference          String?
+  description        String?
+  importedFrom       String?  // csv, json, manual
+  matchJournalEntryId String?
+  matchJournalItemId  String?
+  matchPaymentId      String?
+  matchedAt          DateTime?
+  matchedById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([companyId, bankAccountId, statementDate])
+  @@index([reconciliationId])
+  @@index([companyId, matchedAt])
 }
 
 // ============================================================================
@@ -2063,6 +2100,9 @@ model FixedAsset {
   accumulatedDepreciation Int             @default(0)
   currentValue        Int
   status              String              @default("active") // active, disposed, sold
+  // the entry that brought the asset onto the books, so the balance sheet never
+  // shows accumulated depreciation without the asset it belongs to
+  purchaseJournalEntryId String?
   location            String?
   assignedToId        String?
   assignedTo          User?               @relation(fields: [assignedToId], references: [id])
@@ -2089,11 +2129,14 @@ model FixedAssetDepreciation {
   depreciation  Int
   accumulated   Int
   bookValue     Int
+  journalEntryId String?
+  journalEntry   JournalEntry? @relation(fields: [journalEntryId], references: [id])
   createdAt     DateTime     @default(now())
   company       Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([assetId, periodStart])
   @@index([companyId, periodStart])
+  @@index([journalEntryId])
 }
 
 // ============================================================================
@@ -2383,6 +2426,7 @@ model TaskComment {
 model Sprint {
   id        String           @id @default(cuid())
   companyId String
+  projectId String?
   name      String
   startDate DateTime
   endDate   DateTime
@@ -2393,6 +2437,8 @@ model Sprint {
   updatedAt DateTime         @updatedAt
   deletedAt DateTime?
   tasks     DepartmentTask[]
+
+  @@index([companyId, projectId])
   company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@index([companyId, status])
@@ -2700,15 +2746,24 @@ model Project {
   id          String              @id @default(cuid())
   companyId   String
   name        String
+  slug        String?
   description String              @default("")
   status      String              @default("planning")
   priority    String              @default("medium")
+  category    String?
+  activityType String?
   startDate   DateTime?
   dueDate     DateTime?
   progress    Int                 @default(0)
   ownerId     String?
   createdById String?
   department  String?
+  budget      Int?
+  currency    String?
+  customFields Json?
+  contactId   String?
+  dealId      String?
+  contractId  String?
   tags        Json?
   archivedAt  DateTime?
   deletedAt   DateTime?
@@ -2722,6 +2777,10 @@ model Project {
   @@index([companyId, status])
   @@index([companyId, ownerId])
   @@index([companyId, deletedAt])
+  @@index([companyId, slug])
+  @@index([contactId])
+  @@index([dealId])
+  @@index([contractId])
   @@index([dueDate])
 }
 
@@ -3679,4 +3738,17 @@ model AttendanceNotification {
   @@index([companyId, isRead])
   @@index([companyId, employeeId, createdAt])
   @@index([companyId, type])
+}
+
+// ============================================================================
+// Platform settings
+// ============================================================================
+
+/// Small key/value store for platform-wide defaults (default currency, etc.).
+/// Company creation reads these instead of hardcoding a currency.
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
 }

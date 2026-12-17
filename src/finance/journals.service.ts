@@ -8,6 +8,8 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { resolveCompanyCurrency } from "./company-currency.js";
 import { Prisma, JournalEntryStatus } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
+import { DocumentSequencesService } from "./fiscal-periods.service.js";
 
 export interface CreateJournalDto {
   code: string;
@@ -298,6 +300,14 @@ export class JournalEntriesService {
       throw new NotFoundException("One or more accounts not found or not accessible");
     }
 
+    await assertTenantRefs(companyId, [
+      ...dto.lines.map((line: any, index: number) => ({
+        value: line.costCenterId,
+        model: this.prisma.costCenter,
+        label: `cost center on line ${index + 1}`,
+      })),
+    ]);
+
     for (const line of dto.lines) {
       const account = accounts.find((a) => a.id === line.accountId);
       if (!account) throw new NotFoundException("One or more accounts not found or not accessible");
@@ -323,7 +333,7 @@ export class JournalEntriesService {
         data: {
           companyId,
           journalId: dto.journalId,
-          journalNumber: `JE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
+          journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "journal_entry"),
           date,
           reference: dto.reference ?? "",
           memo: dto.notes ?? "",
@@ -528,7 +538,7 @@ export class JournalEntriesService {
           companyId,
           journalId: original.journalId,
           date: reversalDateToUse,
-          journalNumber: `JE-REV-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
+          journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "journal_reversal"),
           reference: `REV-${original.journalNumber}`,
           memo: `Reversal of ${original.journalNumber}: ${reason}`,
           status: "POSTED",

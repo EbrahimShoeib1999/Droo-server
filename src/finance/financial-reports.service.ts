@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, InternalServerErrorException } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { Prisma, AccountType } from "@prisma/client";
 
@@ -147,7 +147,7 @@ export class FinancialReportsService {
 
   private async getAccountBalances(
     companyId: string,
-    asOfDate: Date,
+    asOfDate?: Date,
     accountIds?: string[],
   ): Promise<Map<string, number>> {
     const totals = await this.aggregate(companyId, { asOf: asOfDate, accountIds });
@@ -170,7 +170,7 @@ export class FinancialReportsService {
 
   async getTrialBalance(
     companyId: string,
-    asOfDate: Date,
+    asOfDate?: Date,
     includeZeroBalance = false,
   ): Promise<TrialBalanceResult> {
     const accounts = await this.prisma.account.findMany({
@@ -204,7 +204,7 @@ export class FinancialReportsService {
     // `records` is the key the accounting screen reads; `accounts` stays for
     // the callers that already used it. Amounts are minor units.
     return {
-      asOfDate: asOfDate.toISOString().split("T")[0],
+      asOfDate: (asOfDate ?? new Date()).toISOString().split("T")[0],
       currency,
       records: result,
       rows: result,
@@ -329,11 +329,13 @@ export class FinancialReportsService {
       const balance = balances.get(account.id) ?? 0;
       if (balance === 0) continue;
 
+      // income is signed, not absolute: a contra account (sales returns) holds
+      // a debit balance and must reduce revenue, not add to it
       const entry = {
         accountId: account.id,
         accountCode: account.code,
         accountName: account.name,
-        amount: Math.abs(balance),
+        amount: account.type === AccountType.INCOME ? -balance : Math.abs(balance),
       };
 
       // An account without a subType is treated as the ordinary case for its
@@ -390,7 +392,7 @@ export class FinancialReportsService {
 
   async getBalanceSheet(
     companyId: string,
-    asOfDate: Date,
+    asOfDate?: Date,
   ): Promise<any> {
     const accounts = await this.prisma.account.findMany({
       where: {
@@ -413,28 +415,32 @@ export class FinancialReportsService {
       const balance = balances.get(account.id) ?? 0;
       if (balance === 0) continue;
 
-      const absBalance = Math.abs(balance);
-      const entry = { accountId: account.id, accountCode: account.code, accountName: account.name, amount: absBalance };
+      // Signed, not absolute: an asset account holding a credit balance (a bank
+      // overdrawn after paying a bill before any money came in) reduces assets
+      // instead of adding to them. Liabilities and equity hold credits, so their
+      // sign is flipped to read as positive amounts.
+      const amount = account.type === AccountType.ASSET ? balance : -balance;
+      const entry = { accountId: account.id, accountCode: account.code, accountName: account.name, amount };
 
       if (account.type === AccountType.ASSET) {
         if (account.subType === "current") {
           assets.current.push(entry);
-          assets.totalCurrent += absBalance;
+          assets.totalCurrent += amount;
         } else {
           assets.nonCurrent.push(entry);
-          assets.totalNonCurrent += absBalance;
+          assets.totalNonCurrent += amount;
         }
       } else if (account.type === AccountType.LIABILITY) {
         if (account.subType === "current") {
           liabilities.current.push(entry);
-          liabilities.totalCurrent += absBalance;
+          liabilities.totalCurrent += amount;
         } else {
           liabilities.nonCurrent.push(entry);
-          liabilities.totalNonCurrent += absBalance;
+          liabilities.totalNonCurrent += amount;
         }
       } else if (account.type === AccountType.EQUITY) {
         equity.push(entry);
-        totalEquity += absBalance;
+        totalEquity += amount;
       }
     }
 
@@ -462,8 +468,8 @@ export class FinancialReportsService {
     const currency = await this.currencyOf(companyId);
 
     // flat totals for the screen, sectioned detail for anything deeper
-    return {
-      asOfDate: asOfDate.toISOString().split("T")[0],
+    const result = {
+      asOfDate: (asOfDate ?? new Date()).toISOString().split("T")[0],
       currency,
       assets: assets.totalAssets,
       liabilities: liabilities.totalLiabilities,
@@ -477,5 +483,24 @@ export class FinancialReportsService {
       equityDetail: equity,
       isBalanced: assets.totalAssets === liabilities.totalLiabilities + totalEquity + netIncome,
     };
+
+    // A balance sheet that does not balance is a defect in the books, not a
+    // report that politely says "false": the caller gets an error carrying the
+    // numbers instead of a page nobody can trust.
+    if (!result.isBalanced) {
+      throw new InternalServerErrorException({
+        code: "BALANCE_SHEET_UNBALANCED",
+        message: "The balance sheet does not balance; the ledger needs review",
+        details: {
+          totalAssets: result.totalAssets,
+          totalLiabilities: result.totalLiabilities,
+          totalEquity: result.totalEquity,
+          netIncome: result.netIncome,
+          difference:
+            result.totalAssets - (result.totalLiabilities + result.totalEquity + result.netIncome),
+        },
+      });
+    }
+    return result;
   }
 }

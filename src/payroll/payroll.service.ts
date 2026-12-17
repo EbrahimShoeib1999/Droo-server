@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { DocumentSequencesService } from "../finance/fiscal-periods.service.js";
 
 export interface CreatePayrollPeriodInput {
   name: string;
@@ -185,7 +186,11 @@ export class PayrollService {
     if (!period) throw new NotFoundException("Payroll period not found");
     if (period.isClosed) throw new BadRequestException("Payroll period is closed");
 
-    const currency = input.currency ?? "SAR";
+    const companyRow = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    const currency = input.currency ?? companyRow?.defaultCurrency ?? "SAR";
     const overtimeByEmployeeId = input.overtimeByEmployeeId ?? {};
     for (const [employeeId, amount] of Object.entries(overtimeByEmployeeId)) {
       assertNonNegativeInt(amount, `overtimeByEmployeeId.${employeeId}`);
@@ -307,14 +312,71 @@ export class PayrollService {
       netTotal,
       currency,
     });
-    return { run, payslipCount: payslipRows.length, skippedEmployeeIds };
+    // the run comes back with its own totals and currency, so the screen that
+    // just generated it does not have to re-read the list to show them
+    const enriched = await this.enrichRun(companyId, run);
+    return { ...enriched, run: enriched, currency: enriched.currency ?? currency, payslipCount: payslipRows.length, skippedEmployeeIds };
+  }
+
+
+  /**
+   * A payroll run's totals come from its payslips, which are the record of what
+   * each person was paid. The stored totals are only a cache: a run generated
+   * before payslips were written shows zeros there, and a screen that reads them
+   * shows a payroll of nothing. The currency is the run's own, falling back to
+   * the company's when the row still holds the schema default.
+   */
+  private async enrichRuns<T extends {
+    id: string;
+    currency: string;
+    grossTotal: number;
+    deductionsTotal: number;
+    netTotal: number;
+    employeeCount: number;
+  }>(companyId: string, runs: T[]) {
+    if (runs.length === 0) return [] as any[];
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    const companyCurrency = company?.defaultCurrency ?? "SAR";
+    const grouped = await this.prisma.payrollPayslip.groupBy({
+      by: ["runId"],
+      where: { companyId, runId: { in: runs.map((run) => run.id) } },
+      _sum: { grossTotal: true, deductionsTotal: true, netTotal: true },
+      _count: { _all: true },
+    });
+    const byRun = new Map(grouped.map((row) => [row.runId, row]));
+
+    return runs.map((run) => {
+      const agg = byRun.get(run.id);
+      const payslips = agg?._count?._all ?? 0;
+      const currency =
+        run.currency === "SAR" && companyCurrency !== "SAR" ? companyCurrency : run.currency;
+      return {
+        ...run,
+        currency,
+        companyCurrency,
+        grossTotal: payslips > 0 ? agg?._sum.grossTotal ?? 0 : run.grossTotal,
+        deductionsTotal: payslips > 0 ? agg?._sum.deductionsTotal ?? 0 : run.deductionsTotal,
+        netTotal: payslips > 0 ? agg?._sum.netTotal ?? 0 : run.netTotal,
+        employeeCount: payslips > 0 ? payslips : run.employeeCount,
+        payslipCount: payslips,
+      };
+    });
+  }
+
+  private async enrichRun(companyId: string, run: any) {
+    const [enriched] = await this.enrichRuns(companyId, [run]);
+    return enriched;
   }
 
   async listRuns(companyId: string, status?: string) {
-    return this.prisma.payrollRun.findMany({
+    const runs = await this.prisma.payrollRun.findMany({
       where: { companyId, deletedAt: null, ...(status ? { status: status as never } : {}) },
       orderBy: { createdAt: "desc" },
     });
+    return this.enrichRuns(companyId, runs);
   }
 
   async getRun(companyId: string, runId: string) {
@@ -323,7 +385,7 @@ export class PayrollService {
       include: { payslips: { orderBy: { employeeNumber: "asc" } } },
     });
     if (!run) throw new NotFoundException("Payroll run not found");
-    return run;
+    return this.enrichRun(companyId, run);
   }
 
   async listPayslips(companyId: string, runId: string) {
@@ -361,7 +423,7 @@ export class PayrollService {
       data: { status: "APPROVED", approvedById: actorId, approvedAt: new Date() },
     });
     await this.auditRecord(companyId, actorId, "PAYROLL_RUN_APPROVED", run.id, { code: run.code, netTotal: run.netTotal });
-    return updated;
+    return this.enrichRun(companyId, updated);
   }
 
   async cancelRun(companyId: string, actorId: string, runId: string) {
@@ -370,23 +432,29 @@ export class PayrollService {
     if (run.status === "POSTED") {
       throw new BadRequestException("Posted payroll runs cannot be cancelled; reverse the journal entry in Finance instead");
     }
-    if (run.status === "CANCELLED") return run;
+    if (run.status === "CANCELLED") return this.enrichRun(companyId, run);
     const updated = await this.prisma.payrollRun.update({
       where: { id: run.id },
       data: { status: "CANCELLED" },
     });
     await this.auditRecord(companyId, actorId, "PAYROLL_RUN_CANCELLED", run.id, { code: run.code });
-    return updated;
+    return this.enrichRun(companyId, updated);
   }
 
   async postRun(companyId: string, actorId: string, runId: string, input: PostPayrollRunInput) {
     const run = await this.prisma.payrollRun.findFirst({ where: { id: runId, companyId, deletedAt: null } });
     if (!run) throw new NotFoundException("Payroll run not found");
-    if (run.status === "POSTED") return run;
+    if (run.status === "POSTED") return this.enrichRun(companyId, run);
     if (run.status !== "APPROVED") {
       throw new ConflictException(`Only APPROVED runs can be posted (current: ${run.status})`);
     }
-    if (run.netTotal < 0) {
+    // the amount that reaches the ledger is the payslips' own total: a run whose
+    // stored total never got written would otherwise post a payroll of zero
+    const enrichedRun = await this.enrichRun(companyId, run);
+    const netTotal = enrichedRun.netTotal ?? run.netTotal;
+    const currency = enrichedRun.currency ?? run.currency;
+
+    if (netTotal < 0) {
       throw new BadRequestException("Cannot post a payroll run with a negative net total");
     }
     if (input.expenseAccountId === input.payableAccountId) {
@@ -423,22 +491,22 @@ export class PayrollService {
 
     const posted = await this.prisma.$transaction(async (tx) => {
       let journalEntryId: string | null = null;
-      if (run.netTotal > 0) {
+      if (netTotal > 0) {
         const entry = await tx.journalEntry.create({
           data: {
             companyId,
             journalId: journal.id,
-            journalNumber: `PAY-${run.code}-${Date.now().toString(36).toUpperCase()}`,
+            journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "payroll"),
             date: postDate,
             reference: input.reference ?? run.code,
-            memo: `Payroll run ${run.code}`,
+            memo: `ترحيل تلقائي من مسير رواتب ${run.code}`,
             status: "POSTED",
             createdById: actorId,
             postedById: actorId,
             postedAt: new Date(),
-            totalDebit: run.netTotal,
-            totalCredit: run.netTotal,
-            currency: run.currency,
+            totalDebit: netTotal,
+            totalCredit: netTotal,
+            currency,
             sourceType: "PayrollRun",
             sourceId: run.id,
             items: {
@@ -446,17 +514,17 @@ export class PayrollService {
                 {
                   companyId,
                   account: { connect: { id: expenseAccount.id } },
-                  description: `Payroll ${run.code} salaries`,
-                  debit: run.netTotal,
+                  description: `رواتب مسير ${run.code}`,
+                  debit: netTotal,
                   credit: 0,
                   lineNumber: 1,
                 },
                 {
                   companyId,
                   account: { connect: { id: payableAccount.id } },
-                  description: `Payroll ${run.code} payable`,
+                  description: `مستحقات مسير ${run.code}`,
                   debit: 0,
-                  credit: run.netTotal,
+                  credit: netTotal,
                   lineNumber: 2,
                 },
               ],
@@ -464,6 +532,17 @@ export class PayrollService {
           },
         });
         journalEntryId = entry.id;
+        // the stored account balance has to move with the entry, in the same
+        // transaction: a ledger row without a balance update is how the two
+        // sources of truth drift apart
+        await tx.account.update({
+          where: { id: expenseAccount.id },
+          data: { currentBalance: { increment: netTotal } },
+        });
+        await tx.account.update({
+          where: { id: payableAccount.id },
+          data: { currentBalance: { decrement: netTotal } },
+        });
       }
 
       const payslips = await tx.payrollPayslip.findMany({
@@ -491,10 +570,10 @@ export class PayrollService {
 
     await this.auditRecord(companyId, actorId, "PAYROLL_RUN_POSTED", run.id, {
       code: run.code,
-      netTotal: run.netTotal,
+      netTotal,
       journalEntryId: posted.journalEntryId,
-      currency: run.currency,
+      currency,
     });
-    return posted;
+    return this.enrichRun(companyId, posted);
   }
 }

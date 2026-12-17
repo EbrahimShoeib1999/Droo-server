@@ -11,6 +11,7 @@ import {
 } from "@nestjs/common";
 import { IsString, IsOptional } from "class-validator";
 import { InvoicesService } from "./invoices.service.js";
+import { DocumentAccountingService } from "./document-accounting.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -130,7 +131,10 @@ export class UpdateInvoiceBody {
 @RequireModule("finance")
 @Controller("finance/invoices")
 export class InvoicesController {
-  constructor(private readonly invoicesService: InvoicesService) {}
+  constructor(
+    private readonly invoicesService: InvoicesService,
+    private readonly documentAccounting: DocumentAccountingService,
+  ) {}
 
   @Post()
   @RequirePermission("company.manage")
@@ -145,6 +149,19 @@ export class InvoicesController {
       user.id ?? user.userId,
     );
     return invoice;
+  }
+
+  // posting lives in the document accounting service, and the screen posts to
+  // the invoice it just created: /finance/invoices/:id/post has to exist here,
+  // not only under /finance/documents
+  @Post(":id/post")
+  @RequirePermission("finance.invoices.manage")
+  async post(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.documentAccounting.postInvoice(
+      user.companyId,
+      user.id ?? user.userId,
+      id,
+    );
   }
 
   @Get()

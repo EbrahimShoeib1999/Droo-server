@@ -20,6 +20,7 @@ import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { dayBound } from "../common/date-bounds.js";
 
 export class CreateJournalBody {
   @IsString()
@@ -209,12 +210,6 @@ export class JournalsController {
     return this.journalsService.list(user.companyId, includeInactive === "true");
   }
 
-  @Get(":id")
-  @RequirePermission("finance.journals.view")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.journalsService.get(user.companyId, id);
-  }
-
   @Post()
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Journal created")
@@ -246,8 +241,8 @@ export class JournalsController {
     return this.entriesService.list(user.companyId, {
       journalId,
       status: status as JournalEntryStatus,
-      fromDate: fromDate ? new Date(fromDate) : undefined,
-      toDate: toDate ? new Date(toDate) : undefined,
+      fromDate: dayBound(fromDate, "start"),
+      toDate: dayBound(toDate, "end"),
       sourceType,
       sourceId,
       limit: limit ? Number(limit) : undefined,
@@ -302,5 +297,12 @@ export class JournalsController {
   @ResponseMessage("Journal entry cancelled")
   async cancelEntry(@Param("id") id: string, @CurrentUser() user: any) {
     return this.entriesService.cancel(user.companyId, user.id, id);
+  }
+  // declared last: a ":id" route above "entries" swallowed the entry list and
+  // answered GET /finance/journals/entries with 404 "Journal not found"
+  @Get(":id")
+  @RequirePermission("finance.journals.view")
+  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.journalsService.get(user.companyId, id);
   }
 }

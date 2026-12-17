@@ -22,6 +22,11 @@ export class CreateSprintDto {
   @IsOptional()
   @IsString()
   goal?: string;
+
+  /** the project this sprint belongs to; optional, company-scoped sprints exist too */
+  @IsOptional()
+  @IsString()
+  projectId?: string | null;
 }
 
 export class UpdateSprintDto {
@@ -48,4 +53,8 @@ export class UpdateSprintDto {
   @IsOptional()
   @IsString()
   goal?: string;
+
+  @IsOptional()
+  @IsString()
+  projectId?: string | null;
 }

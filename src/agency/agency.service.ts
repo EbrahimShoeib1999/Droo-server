@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { v4 as uuidv4 } from "uuid";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 const VALID_CAMPAIGN_TRANSITIONS: Record<string, string[]> = {
   draft: ["approved", "cancelled"],
@@ -29,6 +30,10 @@ export class AgencyService {
   }
 
   async createCampaign(companyId: string, actorId: string, dto: Record<string, any>) {
+    await assertTenantRefs(companyId, [
+      { value: dto.clientId, model: this.prisma.customer, label: "client", softDelete: true },
+      { value: dto.contractId, model: this.prisma.crmContract, label: "contract" },
+    ]);
     const created = await this.prisma.$transaction(async (tx) => {
       const count = await tx.mktCampaign.count({ where: { companyId } });
       const code = `CMP-${String(count + 1).padStart(4, "0")}`;

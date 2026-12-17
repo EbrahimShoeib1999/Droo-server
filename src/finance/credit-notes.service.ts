@@ -8,6 +8,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { Prisma, CreditNoteStatus } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateCreditNoteDto {
   companyId!: string;
@@ -47,6 +48,8 @@ export class CreditNotesService {
       creditNoteNumber: cn.creditNoteNumber,
       status: cn.status,
       grandTotal: cn.grandTotal,
+      amountApplied: cn.amountApplied,
+      journalEntryId: cn.journalEntryId ?? null,
       customerId: cn.customerId,
       invoiceId: cn.invoiceId,
     };
@@ -63,6 +66,10 @@ export class CreditNotesService {
     if (!company) {
       throw new NotFoundException("Company not found");
     }
+
+    await assertTenantRefs(data.companyId, [
+      { value: data.invoiceId, model: this.prisma.invoice, label: "invoice" },
+    ]);
 
     if (data.customerId) {
       const customer = await this.prisma.customer.findUnique({
@@ -267,17 +274,21 @@ export class CreditNotesService {
       throw new BadRequestException("Only draft credit notes can be posted");
     }
 
-    const posted = await this.prisma.creditNote.update({
-      where: { id },
-      data: { status: "ISSUED" },
-    });
+    // posting moves revenue, VAT and receivables, so it goes through the same
+    // engine the invoice used; a failure leaves the note in DRAFT
+    const entry = await this.documentAccounting.postCreditNote(companyId, actorId, id);
+    const posted = await this.prisma.creditNote.findFirst({ where: { id, companyId } });
 
     await this.audit.record(companyId, actorId, {
       action: "CREDIT_NOTE_POSTED",
       resourceType: "CreditNote",
       resourceId: id,
       before: this.creditNoteSnapshot(creditNote),
-      after: this.creditNoteSnapshot({ ...creditNote, status: "ISSUED" }),
+      after: {
+        ...this.creditNoteSnapshot({ ...creditNote, status: "ISSUED" }),
+        journalEntryId: entry?.id ?? null,
+        journalNumber: entry?.journalNumber ?? null,
+      },
     });
 
     return posted;
@@ -332,6 +343,11 @@ export class CreditNotesService {
     const creditNote = await this.findOne(id, companyId);
     if (creditNote.status === "APPLIED") {
       throw new BadRequestException("Cannot cancel an applied credit note");
+    }
+    if (creditNote.journalEntryId) {
+      throw new BadRequestException(
+        "This credit note is posted to the ledger; reverse its journal entry instead of cancelling it",
+      );
     }
 
     const cancelled = await this.prisma.creditNote.update({

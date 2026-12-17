@@ -7,6 +7,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { calcInvoice } from "./calc.engine.js";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateInvoiceDto {
   companyId!: string;
@@ -97,6 +98,14 @@ export class InvoicesService {
         `totalDiscount (${data.totalDiscount}) does not match calculated discount (${calc.totalDiscount})`,
       );
     }
+    await assertTenantRefs(data.companyId, [
+      ...items.map((item: any, index: number) => ({
+        value: item.productId,
+        model: this.prisma.product,
+        label: `product on line ${index + 1}`,
+      })),
+    ]);
+
     const clientGrandTotal = data.grandTotal ?? calc.grandTotal;
     if (clientGrandTotal !== calc.grandTotal) {
       throw new BadRequestException(

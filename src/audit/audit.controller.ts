@@ -18,6 +18,7 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { AuditService } from "./audit.service.js";
 import type { AuditListOptions } from "./audit.service.js";
+import { dayBound } from "../common/date-bounds.js";
 
 interface CreateAuditDto {
   action: string;
@@ -95,16 +96,16 @@ function toAuditOptions(options: AuditListQueryDto | Record<string, unknown>): A
     const page = Math.max(1, Math.floor(Number(raw.page)) || 1);
     offset = (page - 1) * Math.min(100, Math.max(1, limit ?? 50));
   }
-  const parseDate = (value?: string, field?: string): Date | undefined => {
+  const parseDate = (value?: string, field?: string, edge: "start" | "end" = "start"): Date | undefined => {
     if (!value) return undefined;
-    const date = new Date(value);
+    const date = dayBound(value, edge)!;
     if (Number.isNaN(date.getTime())) {
       throw new BadRequestException(`Invalid ${field ?? "date"}`);
     }
     return date;
   };
-  const startDate = parseDate(raw.startDate, "startDate");
-  const endDate = parseDate(raw.endDate, "endDate");
+  const startDate = parseDate(raw.startDate, "startDate", "start");
+  const endDate = parseDate(raw.endDate, "endDate", "end");
   if (startDate && endDate && startDate.getTime() > endDate.getTime()) {
     throw new BadRequestException("startDate must be before endDate");
   }

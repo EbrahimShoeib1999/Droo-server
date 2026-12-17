@@ -55,6 +55,8 @@ import { PlatformPermissionGuard } from "./platform-permission.guard.js";
 import { RequirePlatformPermission } from "./platform-permission.decorator.js";
 import { PLATFORM_ROLES, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS, PLATFORM_PERMISSIONS, resolvePlatformRole } from "./platform-permissions.js";
 import { randomBytes } from "crypto";
+import { dayBound } from "../common/date-bounds.js";
+import { ProvisioningService } from "../entitlements/provisioning.service.js";
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -71,6 +73,21 @@ export class ChangeCompanyStatusDto {
   status!: "ACTIVE" | "SUSPENDED" | "ARCHIVED" | "PROVISIONING" | "PENDING_SETUP";
 }
 
+
+/**
+ * Platform-wide default currency: the stored setting first, then the
+ * environment, then the currency most of the existing companies use.
+ */
+export async function resolvePlatformDefaultCurrency(prisma: any): Promise<string> {
+  const stored = await prisma.platformSetting.findUnique({ where: { key: "defaultCurrency" } });
+  if (stored?.value) return stored.value.toUpperCase();
+  const fromEnv = process.env.PLATFORM_DEFAULT_CURRENCY;
+  if (fromEnv) return fromEnv.toUpperCase();
+  const groups = await prisma.company.groupBy({ by: ["defaultCurrency"], _count: { _all: true } });
+  const top = groups.sort((a: any, b: any) => b._count._all - a._count._all)[0];
+  return (top?.defaultCurrency ?? "SAR").toUpperCase();
+}
+
 export class CreateCompanyPlatformDto {
   @ApiProperty({ description: "Company name (unique).", example: "Acme Corp" })
   @IsString()
@@ -83,11 +100,17 @@ export class CreateCompanyPlatformDto {
   @IsString()
   primaryActivity?: string;
 
-  @ApiPropertyOptional({ description: "Default currency (ISO 4217, 3 chars).", example: "SAR" })
+  @ApiPropertyOptional({ description: "Default currency (ISO 4217, 3 chars).", example: "EGP" })
   @IsOptional()
   @IsString()
   @Length(3, 3)
   defaultCurrency?: string;
+
+  @ApiPropertyOptional({ description: "Currency; the dialog's name for defaultCurrency.", example: "EGP" })
+  @IsOptional()
+  @IsString()
+  @Length(3, 3)
+  currency?: string;
 
   @ApiPropertyOptional({ description: "Company settings JSON.", example: {} })
   @IsOptional()
@@ -652,6 +675,7 @@ export class PlatformController {
     private readonly reconciliation: ReconciliationService,
     private readonly ops: PlatformOpsService,
     private readonly jobs: PlatformJobsService,
+    private readonly provisioning: ProvisioningService,
   ) {}
 
   // =========================================================================
@@ -672,8 +696,8 @@ export class PlatformController {
   @Get("analytics")
   async getAnalytics(@Query("from") from?: string, @Query("to") to?: string) {
     return this.analytics.getOverview(
-      from ? new Date(from) : undefined,
-      to ? new Date(to) : undefined,
+      dayBound(from, "start"),
+      dayBound(to, "end"),
     );
   }
 
@@ -747,6 +771,14 @@ export class PlatformController {
       if (!owner) throw new BadRequestException(`No user found with email ${body.ownerEmail}`);
       ownerId = owner.id;
     }
+    // currency: the dialog's field wins, then the platform default, never a
+    // hardcoded SAR
+    const currency = (
+      body.currency ??
+      body.defaultCurrency ??
+      (await resolvePlatformDefaultCurrency(this.prisma))
+    ).toUpperCase();
+
     const company = await this.prisma.company.create({
       data: {
         id: uuidv4(),
@@ -754,36 +786,42 @@ export class PlatformController {
         code,
         ownerId,
         primaryActivity: body.primaryActivity ?? null,
-        defaultCurrency: body.defaultCurrency ?? "SAR",
+        defaultCurrency: currency,
         settings: (body.settings ?? Prisma.DbNull) as any,
         status: "PROVISIONING",
       } as any,
     });
 
-    // Provision subscription and modules if planCode provided
-    if (plan) {
-      const trialDays = body.trialDays ?? 0;
-      const periodStart = new Date();
-      const periodEnd = new Date(periodStart.getTime() + (trialDays > 0 ? trialDays : 365) * 24 * 60 * 60 * 1000);
-      {
-        await this.prisma.subscription.create({
+    // the same provisioning path a self-signup company takes: chart, journals,
+    // open period, subscription and modules. A company without a subscription
+    // is a dead tenant - its users get 403 on every screen - so a missing plan
+    // means a trial of the starter plan, not nothing.
+    const planCode = body.planCode ?? plan?.code ?? "STARTER";
+    const provision = await this.provisioning.provisionCompany(this.prisma as any, company.id, planCode);
+    if (!provision.provisioned && provision.reason === "NO_ACTIVE_PLAN") {
+      throw new BadRequestException(
+        "No subscription plan is configured on the platform; create a plan before creating companies",
+      );
+    }
+
+    // an explicit trial length from the dialog overrides the plan's own
+    if (body.trialDays !== undefined) {
+      const subscription = await this.prisma.subscription.findUnique({
+        where: { companyId: company.id },
+        select: { id: true },
+      });
+      if (subscription) {
+        const start = new Date();
+        await this.prisma.subscription.update({
+          where: { id: subscription.id },
           data: {
-            companyId: company.id,
-            planId: plan.id,
-            status: trialDays > 0 ? "TRIALING" : "ACTIVE",
-            currentPeriodStart: periodStart,
-            currentPeriodEnd: periodEnd,
+            status: body.trialDays > 0 ? "TRIALING" : "ACTIVE",
+            currentPeriodStart: start,
+            currentPeriodEnd: new Date(start.getTime() + (body.trialDays > 0 ? body.trialDays : 365) * 86400000),
+            trialStartedAt: body.trialDays > 0 ? start : null,
+            trialEndsAt: body.trialDays > 0 ? new Date(start.getTime() + body.trialDays * 86400000) : null,
           },
         });
-        // Provision core modules (category = CORE)
-        const coreModules = await this.prisma.moduleCatalog.findMany({ where: { category: "CORE" } });
-        for (const mod of coreModules) {
-          await this.prisma.companyModule.upsert({
-            where: { companyId_moduleKey: { companyId: company.id, moduleKey: mod.key } },
-            create: { companyId: company.id, moduleKey: mod.key, isEnabled: true },
-            update: { isEnabled: true },
-          });
-        }
       }
     }
 
@@ -806,6 +844,42 @@ export class PlatformController {
 
     await audit(this.prisma, this.audit, actor, "COMPANY_CREATED", "PLATFORM_ADMIN", "Company", company.id, company.id, { name: body.name, planCode: body.planCode });
     return updated;
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("companies.write")
+  @ApiTags("Platform", "Settings")
+  @ApiOperation({ summary: "Platform defaults", description: "Platform-wide defaults used when creating companies (default currency)." })
+  @Get("settings")
+  async getPlatformSettings() {
+    const rows = await this.prisma.platformSetting.findMany({ orderBy: { key: "asc" } });
+    return {
+      settings: Object.fromEntries(rows.map((r) => [r.key, r.value])),
+      defaultCurrency: await resolvePlatformDefaultCurrency(this.prisma),
+    };
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("companies.write")
+  @ApiTags("Platform", "Settings")
+  @ApiOperation({ summary: "Update a platform default", description: "Sets a platform-wide default such as defaultCurrency." })
+  @Put("settings/:key")
+  async setPlatformSetting(
+    @Param("key") key: string,
+    @Body() body: { value: string },
+    @Request() req: any,
+  ) {
+    if (!body?.value || typeof body.value !== "string") {
+      throw new BadRequestException("value is required");
+    }
+    const value = key === "defaultCurrency" ? body.value.toUpperCase() : body.value;
+    const row = await this.prisma.platformSetting.upsert({
+      where: { key },
+      create: { key, value },
+      update: { value },
+    });
+    await audit(this.prisma, this.audit, actorOf(req), "PLATFORM_SETTING_UPDATED", "PLATFORM_ADMIN", "PlatformSetting", key, null, { value });
+    return row;
   }
 
   @PlatformOnly()

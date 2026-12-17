@@ -9,6 +9,8 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { resolveCompanyCurrency } from "./company-currency.js";
 import { Prisma, AccountType } from "@prisma/client";
+import { seedCompanyAccounting } from "./default-chart.js";
+import { FinancialReportsService } from "./financial-reports.service.js";
 
 export interface CreateAccountDto {
   code: string;
@@ -42,63 +44,9 @@ export class AccountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly financialReports: FinancialReportsService,
   ) {}
 
-  private readonly DEFAULT_CHART_OF_ACCOUNTS = [
-    { code: "1000", name: "Current Assets", nameAr: "الأصول المتداولة", type: AccountType.ASSET, subType: "current", isSystemAccount: true },
-    { code: "1100", name: "Cash and Cash Equivalents", nameAr: "النقد وما في حكمه", type: AccountType.ASSET, subType: "current", parentCode: "1000", isSystemAccount: true },
-    { code: "1110", name: "Cash on Hand", nameAr: "صندوق النقدية", type: AccountType.ASSET, subType: "current", parentCode: "1100", isSystemAccount: true, allowManualEntries: true },
-    { code: "1120", name: "Bank Accounts", nameAr: "الحسابات البنكية", type: AccountType.ASSET, subType: "current", parentCode: "1100", isSystemAccount: true, allowManualEntries: true },
-    { code: "1200", name: "Accounts Receivable", nameAr: "الحسابات المدينة", type: AccountType.ASSET, subType: "current", parentCode: "1000", isSystemAccount: true },
-    { code: "1210", name: "Trade Receivables", nameAr: "ذمم تجارية", type: AccountType.ASSET, subType: "current", parentCode: "1200", isSystemAccount: true, reconcile: true },
-    { code: "1220", name: "Other Receivables", nameAr: "ذمم أخرى", type: AccountType.ASSET, subType: "current", parentCode: "1200", isSystemAccount: true },
-    { code: "1300", name: "Inventory", nameAr: "المخزون", type: AccountType.ASSET, subType: "current", parentCode: "1000", isSystemAccount: true },
-    { code: "1310", name: "Raw Materials", nameAr: "مواد خام", type: AccountType.ASSET, subType: "current", parentCode: "1300", isSystemAccount: true },
-    { code: "1320", name: "Finished Goods", nameAr: "منتجات تامة", type: AccountType.ASSET, subType: "current", parentCode: "1300", isSystemAccount: true },
-    { code: "1400", name: "Prepaid Expenses", nameAr: "مصروفات مدفوعة مقدماً", type: AccountType.ASSET, subType: "current", parentCode: "1000", isSystemAccount: true },
-    { code: "1500", name: "Non-Current Assets", nameAr: "الأصول غير المتداولة", type: AccountType.ASSET, subType: "non_current", isSystemAccount: true },
-    { code: "1510", name: "Property, Plant & Equipment", nameAr: "الممتلكات والمصانع والمعدات", type: AccountType.ASSET, subType: "non_current", parentCode: "1500", isSystemAccount: true },
-    { code: "1520", name: "Accumulated Depreciation", nameAr: "إهلاك متراكم", type: AccountType.ASSET, subType: "non_current", parentCode: "1500", isSystemAccount: true },
-    { code: "1530", name: "Intangible Assets", nameAr: "أصول غير ملموسة", type: AccountType.ASSET, subType: "non_current", parentCode: "1500", isSystemAccount: true },
-
-    { code: "2000", name: "Current Liabilities", nameAr: "الالتزامات المتداولة", type: AccountType.LIABILITY, subType: "current", isSystemAccount: true },
-    { code: "2100", name: "Accounts Payable", nameAr: "الحسابات الدائنة", type: AccountType.LIABILITY, subType: "current", parentCode: "2000", isSystemAccount: true },
-    { code: "2110", name: "Trade Payables", nameAr: "ذمم تجارية دائنة", type: AccountType.LIABILITY, subType: "current", parentCode: "2100", isSystemAccount: true, reconcile: true },
-    { code: "2120", name: "Other Payables", nameAr: "ذمم أخرى دائنة", type: AccountType.LIABILITY, subType: "current", parentCode: "2100", isSystemAccount: true },
-    { code: "2200", name: "Accrued Expenses", nameAr: "مصروفات مستحقة", type: AccountType.LIABILITY, subType: "current", parentCode: "2000", isSystemAccount: true },
-    { code: "2300", name: "VAT Payable", nameAr: "ضريبة القيمة المضافة مستحقة", type: AccountType.LIABILITY, subType: "current", parentCode: "2000", isSystemAccount: true },
-    { code: "2400", name: "Zakat Payable", nameAr: "الزكاة مستحقة", type: AccountType.LIABILITY, subType: "current", parentCode: "2000", isSystemAccount: true },
-    { code: "2500", name: "Short-term Loans", nameAr: "قروض قصيرة الأجل", type: AccountType.LIABILITY, subType: "current", parentCode: "2000", isSystemAccount: true },
-
-    { code: "3000", name: "Equity", nameAr: "حقوق الملكية", type: AccountType.EQUITY, subType: "equity", isSystemAccount: true },
-    { code: "3100", name: "Share Capital", nameAr: "رأس المال", type: AccountType.EQUITY, subType: "equity", parentCode: "3000", isSystemAccount: true },
-    { code: "3200", name: "Retained Earnings", nameAr: "الأرباح المحتجزة", type: AccountType.EQUITY, subType: "equity", parentCode: "3000", isSystemAccount: true },
-    { code: "3300", name: "Current Year Earnings", nameAr: "أرباح السنة الحالية", type: AccountType.EQUITY, subType: "equity", parentCode: "3000", isSystemAccount: true },
-
-    { code: "4000", name: "Revenue", nameAr: "الإيرادات", type: AccountType.INCOME, subType: "operating", isSystemAccount: true },
-    { code: "4100", name: "Sales Revenue", nameAr: "إيرادات المبيعات", type: AccountType.INCOME, subType: "operating", parentCode: "4000", isSystemAccount: true },
-    { code: "4110", name: "Product Sales", nameAr: "مبيعات منتجات", type: AccountType.INCOME, subType: "operating", parentCode: "4100", isSystemAccount: true },
-    { code: "4120", name: "Service Revenue", nameAr: "إيرادات خدمات", type: AccountType.INCOME, subType: "operating", parentCode: "4100", isSystemAccount: true },
-    { code: "4200", name: "Other Income", nameAr: "إيرادات أخرى", type: AccountType.INCOME, subType: "non_operating", parentCode: "4000", isSystemAccount: true },
-
-    { code: "5000", name: "Cost of Goods Sold", nameAr: "تكلفة البضاعة المباعة", type: AccountType.EXPENSE, subType: "cogs", isSystemAccount: true },
-    { code: "5100", name: "Direct Materials", nameAr: "مواد مباشرة", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
-    { code: "5200", name: "Direct Labor", nameAr: "عمالة مباشرة", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
-    { code: "5300", name: "Manufacturing Overhead", nameAr: "تكاليف تصنيع غير مباشرة", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
-
-    { code: "6000", name: "Operating Expenses", nameAr: "مصروفات تشغيلية", type: AccountType.EXPENSE, subType: "operating", isSystemAccount: true },
-    { code: "6100", name: "Salaries and Wages", nameAr: "الرواتب والأجور", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
-    { code: "6200", name: "Rent Expense", nameAr: "إيجارات", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
-    { code: "6300", name: "Utilities", nameAr: "مرافق", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
-    { code: "6400", name: "Depreciation Expense", nameAr: "مصروف إهلاك", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
-    { code: "6500", name: "Marketing Expense", nameAr: "مصروفات تسويق", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
-    { code: "6600", name: "Professional Fees", nameAr: "أتعاب مهنية", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
-    { code: "6700", name: "Travel Expense", nameAr: "مصروفات سفر", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
-
-    { code: "7000", name: "Finance Costs", nameAr: "تكاليف تمويل", type: AccountType.EXPENSE, subType: "finance", isSystemAccount: true },
-    { code: "7100", name: "Interest Expense", nameAr: "مصروف فوائد", type: AccountType.EXPENSE, subType: "finance", parentCode: "7000", isSystemAccount: true },
-    { code: "7200", name: "Bank Charges", nameAr: "رسوم بنكية", type: AccountType.EXPENSE, subType: "finance", parentCode: "7000", isSystemAccount: true },
-  ];
 
   async list(companyId: string, includeInactive = false) {
     return this.prisma.account.findMany({
@@ -167,6 +115,14 @@ export class AccountsService {
       return { account: existing, created: false };
     }
 
+    // a balance only ever comes from the ledger; an opening balance is an
+    // opening journal entry, not a number typed into the account form
+    if (dto.currentBalance !== undefined && dto.currentBalance !== 0) {
+      throw new BadRequestException(
+        "Accounts start at zero; record an opening balance with an opening journal entry",
+      );
+    }
+
     const account = await this.prisma.account.create({
       data: {
         companyId,
@@ -178,7 +134,7 @@ export class AccountsService {
         description: dto.description ?? null,
         isSystemAccount: dto.isSystemAccount ?? false,
         currency: dto.currency ?? (await resolveCompanyCurrency(this.prisma, companyId)),
-        currentBalance: dto.currentBalance ?? 0,
+        currentBalance: 0,
         reconcile: dto.reconcile ?? false,
         allowManualEntries: dto.allowManualEntries ?? true,
       },
@@ -281,47 +237,106 @@ export class AccountsService {
     return this.update(companyId, actorId, id, { isActive: false });
   }
 
+  /**
+   * The ledger is the source of truth; Account.currentBalance is a cache. This
+   * returns every account where the two disagree, so a fresh environment can be
+   * checked instead of trusted.
+   */
+  async balanceConsistency(companyId: string) {
+    const accounts = await this.prisma.account.findMany({
+      where: { companyId, deletedAt: null },
+      select: { id: true, code: true, name: true, currentBalance: true },
+      orderBy: { code: "asc" },
+    });
+    const items = await this.prisma.journalItem.groupBy({
+      by: ["accountId"],
+      where: { companyId, entry: { status: "POSTED", deletedAt: null } },
+      _sum: { debit: true, credit: true },
+    });
+    const ledger = new Map(
+      items.map((row) => [row.accountId, (row._sum.debit ?? 0) - (row._sum.credit ?? 0)]),
+    );
+    const differences = accounts
+      .map((account) => {
+        const fromLedger = ledger.get(account.id) ?? 0;
+        return {
+          accountId: account.id,
+          code: account.code,
+          name: account.name,
+          stored: account.currentBalance,
+          ledger: fromLedger,
+          difference: account.currentBalance - fromLedger,
+        };
+      })
+      .filter((row) => row.difference !== 0);
+
+    // the reports are a second opinion on the same ledger: a screen showing
+    // less than the books is a defect even when every stored balance agrees, so
+    // the trial balance is recomputed the way the screen asks for it and every
+    // account it reports differently is listed with the entries that explain it
+    const report = await this.financialReports.getTrialBalance(companyId, undefined, true);
+    const reportRows = (report as any).records ?? (report as any).accounts ?? [];
+    const reportByAccount = new Map<string, number>(
+      reportRows.map((row: any) => [row.accountId, row.balance ?? 0]),
+    );
+    const reportDifferences = accounts
+      .map((account) => {
+        const fromLedger = ledger.get(account.id) ?? 0;
+        const fromReport = reportByAccount.get(account.id) ?? 0;
+        return {
+          accountId: account.id,
+          code: account.code,
+          name: account.name,
+          ledger: fromLedger,
+          report: fromReport,
+          difference: fromReport - fromLedger,
+        };
+      })
+      .filter((row) => row.difference !== 0);
+
+    // entries dated after today explain a report that is smaller than the
+    // ledger, and they are listed instead of hidden
+    const today = new Date();
+    const futureEntries = await this.prisma.journalEntry.findMany({
+      where: { companyId, status: "POSTED", deletedAt: null, date: { gt: today } },
+      select: { id: true, journalNumber: true, date: true },
+      orderBy: { date: "asc" },
+      take: 20,
+    });
+
+    return {
+      checked: accounts.length,
+      consistent: differences.length === 0 && reportDifferences.length === 0,
+      differences,
+      reportVsLedger: {
+        checked: accounts.length,
+        consistent: reportDifferences.length === 0,
+        differences: reportDifferences,
+        entriesDatedAfterToday: futureEntries.length,
+        futureEntries,
+      },
+    };
+  }
+
   async seedDefaultChart(companyId: string, actorId: string) {
     const existing = await this.prisma.account.count({ where: { companyId, deletedAt: null } });
     if (existing > 0) {
       return { message: "Chart of accounts already exists", count: existing };
     }
 
-    const accountMap = new Map<string, string>();
-
-    for (const acc of this.DEFAULT_CHART_OF_ACCOUNTS) {
-      let parentId: string | null = null;
-      if (acc.parentCode) {
-        parentId = accountMap.get(acc.parentCode) ?? null;
-      }
-
-      const created = await this.prisma.account.create({
-        data: {
-          companyId,
-          code: acc.code,
-          name: acc.name,
-          type: acc.type,
-          subType: acc.subType ?? "",
-          parentId,
-          description: "",
-          isSystemAccount: acc.isSystemAccount,
-          isActive: true,
-          currency: "SAR",
-          currentBalance: 0,
-          reconcile: acc.reconcile ?? false,
-          allowManualEntries: acc.allowManualEntries ?? true,
-        },
-      });
-      accountMap.set(acc.code, created.id);
-    }
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    const result = await seedCompanyAccounting(this.prisma, companyId, company?.defaultCurrency ?? "SAR");
 
     await this.auditService.record(companyId, actorId, {
       action: "CHART_OF_ACCOUNTS_SEEDED",
       resourceType: "Account",
       resourceId: companyId,
-      after: { count: this.DEFAULT_CHART_OF_ACCOUNTS.length },
+      after: { count: result.chart.created },
     });
 
-    return { message: "Default chart of accounts seeded", count: this.DEFAULT_CHART_OF_ACCOUNTS.length };
+    return { message: "Default chart of accounts seeded", count: result.chart.created };
   }
 }

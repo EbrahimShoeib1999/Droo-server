@@ -8,6 +8,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { resolveCompanyCurrency } from "./company-currency.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, AccountType, JournalEntryStatus } from "@prisma/client";
+import { DocumentSequencesService } from "./fiscal-periods.service.js";
 
 export interface JournalLineInput {
   accountId: string;
@@ -207,7 +208,7 @@ export class AccountingEngineService {
         data: {
           companyId,
           journalId: input.journalId,
-          journalNumber: `JE-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
+          journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "journal_entry"),
           date,
           reference: input.reference ?? "",
           memo: input.notes ?? "",
@@ -424,7 +425,7 @@ export class AccountingEngineService {
           companyId,
           journalId: original.journalId,
           date: reversalDateToUse,
-          journalNumber: `JE-REV-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
+          journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "journal_reversal"),
           reference: `REV-${original.journalNumber}`,
           memo: `Reversal of ${original.journalNumber}: ${reason}`,
           status: "POSTED",

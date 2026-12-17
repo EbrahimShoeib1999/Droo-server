@@ -113,8 +113,8 @@ export class MeetingsService {
           this.notifications.create({
             companyId,
             userId: uid,
-            title: `Meeting scheduled: ${created.title}`,
-            message: `${created.startTime.toISOString()} (${created.durationMinutes} min)`,
+            title: `اجتماع مجدول: ${created.title}`,
+            message: `${created.startTime.toISOString()} (${created.durationMinutes} دقيقة)`,
             type: "reminder",
             link: `/meetings/${created.id}`,
           }),

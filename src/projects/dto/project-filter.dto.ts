@@ -29,6 +29,20 @@ export class ProjectFilterDto {
   @Max(100)
   limit?: number = 50;
 
+  /** page/pageSize are the usual paging names; accepted as aliases. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
+
   @IsOptional()
   @Type(() => Number)
   @IsInt()

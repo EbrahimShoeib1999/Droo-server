@@ -191,6 +191,26 @@ export class LeaveRequestsService {
     return presentLeaveRequest(leaveRequest);
   }
 
+  /** Is there anyone else in the company who could approve a leave request? */
+  private async hasOtherApprover(companyId: string, callerUserId: string): Promise<boolean> {
+    const others = await this.prisma.companyMembership.findMany({
+      where: { companyId, status: "ACTIVE", userId: { not: callerUserId } },
+      select: { role: true, customPermissions: true },
+    });
+    if (others.length === 0) return false;
+    const roles = [...new Set(others.map((m) => m.role))];
+    const roleAtoms = await this.prisma.rolePermission.findMany({
+      where: { role: { in: roles as any }, atom: "people.approve_leave" },
+      select: { role: true },
+    });
+    const rolesWithPermission = new Set(roleAtoms.map((r) => r.role));
+    return others.some(
+      (m) =>
+        rolesWithPermission.has(m.role) ||
+        (m.customPermissions ?? []).includes("people.approve_leave"),
+    );
+  }
+
   async update(id: string, data: UpdateLeaveRequestDto, approvedByUserId: string, companyId: string) {
     const leaveRequest = await this.prisma.leaveRequest.findFirst({
       where: { id, companyId },
@@ -200,9 +220,17 @@ export class LeaveRequestsService {
       throw new NotFoundException("Leave request not found");
     }
 
-    // Invariant: Self-approval prevention
+    // Self-approval is refused when somebody else could approve instead. In a
+    // one-person company nobody else can, and refusing would leave leave
+    // requests permanently stuck - so the sole approver approves their own,
+    // and the audit says so.
+    let selfApproval = false;
     if (leaveRequest.employee && leaveRequest.employee.userId === approvedByUserId) {
-      throw new ForbiddenException("Cannot approve or reject your own leave request");
+      const otherApprover = await this.hasOtherApprover(companyId, approvedByUserId);
+      if (otherApprover) {
+        throw new ForbiddenException("Cannot approve or reject your own leave request");
+      }
+      selfApproval = true;
     }
 
     const oldStatus = leaveRequest.status as LeaveStatus;
@@ -261,7 +289,13 @@ export class LeaveRequestsService {
       resourceType: "LeaveRequest",
       resourceId: id,
       before: { status: oldStatus },
-      after: { status: newStatus },
+      after: {
+        status: newStatus,
+        ...(selfApproval && {
+          selfApproval: true,
+          reason: "sole approver in the company: nobody else holds people.approve_leave",
+        }),
+      },
     });
 
     return result;

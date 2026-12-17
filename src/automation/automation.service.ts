@@ -139,8 +139,8 @@ export class AutomationService {
           entityId: inv.id,
           period: "day",
           recipientUserIds: adminIds,
-          title: `Invoice overdue: ${inv.invoiceNumber}`,
-          message: `Invoice ${inv.invoiceNumber} passed due date.`,
+          title: `فاتورة متأخرة: ${inv.invoiceNumber}`,
+          message: `الفاتورة ${inv.invoiceNumber} تجاوزت تاريخ الاستحقاق.`,
           link: `/finance/invoices/${inv.id}`,
         });
         results.push(ev as Record<string, unknown>);

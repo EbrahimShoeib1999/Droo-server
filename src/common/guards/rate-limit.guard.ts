@@ -5,7 +5,8 @@ import {
   Injectable,
   CanActivate,
   ExecutionContext,
-  ForbiddenException,
+  HttpException,
+  HttpStatus,
   Logger,
   Optional,
 } from "@nestjs/common";
@@ -14,12 +15,21 @@ import { Reflector } from "@nestjs/core";
 export const RATE_LIMIT_KEY = "rate-limit";
 
 export interface RateLimitConfig {
-  /** Maximum number of requests allowed in the window. */
+  /** Maximum number of requests allowed in the window for the primary key. */
   max: number;
   /** Window duration in seconds. */
   windowSeconds: number;
-  /** Optional key generator override (default: request IP). */
+  /**
+   * Primary key. Defaults to the request IP. A route that identifies a person
+   * (login) keys on IP + account instead, so one office behind a single NAT
+   * address does not share one bucket.
+   */
   keyGenerator?: (req: any) => string;
+  /**
+   * Optional second, wider bucket keyed by IP alone. It stops one address from
+   * spraying many accounts without punishing a shared office address.
+   */
+  ipMax?: number;
 }
 
 function isRateLimitDisabled(): boolean {
@@ -102,11 +112,14 @@ export class RateLimitGuard implements CanActivate {
     const request = context.switchToHttp().getRequest();
     const route = request.route?.path || request.routePath || request.path || request.originalUrl || "";
     const ip = request.ip || request.headers?.["x-forwarded-for"] || "127.0.0.1";
-    const key = (config.keyGenerator ? config.keyGenerator(request) : ip) + ":" + route;
+    const primaryKey = (config.keyGenerator ? config.keyGenerator(request) : ip) + ":" + route;
+    const result = store.increment(primaryKey, config.max, config.windowSeconds);
 
-    const result = store.increment(key, config.max, config.windowSeconds);
+    // A wider per-address bucket, when the route asks for one.
+    const ipResult = config.ipMax
+      ? store.increment("ip:" + ip + ":" + route, config.ipMax, config.windowSeconds)
+      : undefined;
 
-    // Set rate limit headers
     const response = context.switchToHttp().getResponse();
     if (response?.setHeader) {
       response.setHeader("X-RateLimit-Limit", config.max);
@@ -114,8 +127,25 @@ export class RateLimitGuard implements CanActivate {
       response.setHeader("X-RateLimit-Reset", Math.ceil(result.resetAt / 1000));
     }
 
-    if (!result.allowed) {
-      throw new ForbiddenException("Too many requests. Please try again later.");
+    const blocked = !result.allowed ? result : ipResult && !ipResult.allowed ? ipResult : undefined;
+    if (blocked) {
+      // 429, not 403: "slow down for a moment" must be distinguishable from
+      // "you are not allowed", and the client needs to know when to retry.
+      const retryAfter = Math.max(1, Math.ceil((blocked.resetAt - Date.now()) / 1000));
+      if (response?.setHeader) {
+        response.setHeader("Retry-After", retryAfter);
+        response.setHeader("X-RateLimit-Reset", Math.ceil(blocked.resetAt / 1000));
+        response.setHeader("X-RateLimit-Remaining", 0);
+      }
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          error: "Too Many Requests",
+          message: `Too many requests. Try again in ${retryAfter} seconds.`,
+          retryAfter,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
     }
 
     return true;

@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   Put,
+  Patch,
   Query,
   UseGuards,
 } from "@nestjs/common";
@@ -72,6 +73,16 @@ export class TasksController {
       id,
       dto
     );
+  }
+
+  @Patch(":id")
+  @ResponseMessage("Task updated successfully")
+  async patch(
+    @CurrentUser() user: any,
+    @Param("id") id: string,
+    @Body() dto: UpdateTaskDto
+  ) {
+    return this.tasksService.update(user.companyId, user.id, id, dto);
   }
 
   @Delete(":id")

@@ -231,6 +231,15 @@ export class ChatService {
     const preview = body || (dto.attachments?.[0]?.name ? `Attachment: ${dto.attachments[0].name}` : "Attachment");
 
     const message = await this.prisma.$transaction(async (tx) => {
+      if (dto.parentMessageId) {
+        const parent = await tx.chatMessage.findFirst({
+          where: { id: dto.parentMessageId, conversationId },
+          select: { id: true },
+        });
+        if (!parent) {
+          throw new BadRequestException("The message you are replying to is not in this conversation");
+        }
+      }
       const created = await tx.chatMessage.create({
         data: {
           conversationId,
@@ -277,7 +286,7 @@ export class ChatService {
           .create({
             companyId,
             userId: targetId,
-            title: "New mention in chat",
+            title: "إشارة جديدة في المحادثة",
             message: preview.slice(0, 140),
             type: "chat_mention",
             link: `/chat/${conversationId}`,

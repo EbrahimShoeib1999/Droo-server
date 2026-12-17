@@ -67,19 +67,20 @@ export class DocumentAccountingService {
     { key: "salesRevenue", label: "sales revenue (إيراد المبيعات)", codes: ["4110", "4101", "4100"], types: [AccountType.INCOME], match: /sales|مبيعات/i },
     { key: "serviceRevenue", label: "service revenue (إيراد الخدمات)", codes: ["4120", "4102"], types: [AccountType.INCOME], match: /service|خدمات/i },
     { key: "otherIncome", label: "other income (إيرادات أخرى)", codes: ["4200"], types: [AccountType.INCOME], match: /other income|أخرى/i },
-    { key: "tradeReceivables", label: "trade receivables (العملاء والمدينون)", codes: ["1210", "1201"], types: [AccountType.ASSET], match: /receiv|مدينون|العملاء/i },
+    { key: "tradeReceivables", label: "trade receivables (العملاء والمدينون)", codes: ["1210", "1201"], types: [AccountType.ASSET], match: /receiv|مدينون|العملاء|ذمم|مدينة/i },
     { key: "otherReceivables", label: "other receivables (ذمم مدينة أخرى)", codes: ["1220", "1202"], types: [AccountType.ASSET], match: /receiv/i },
-    { key: "tradePayables", label: "trade payables (الموردون والدائنون)", codes: ["2110", "2101"], types: [AccountType.LIABILITY], match: /payab|دائنون|الموردون/i },
+    { key: "tradePayables", label: "trade payables (الموردون والدائنون)", codes: ["2110", "2101"], types: [AccountType.LIABILITY], match: /payab|دائنون|الموردون|دائنة/i },
     { key: "otherPayables", label: "other payables (ذمم دائنة أخرى)", codes: ["2120"], types: [AccountType.LIABILITY], match: /payab/i },
     { key: "vatPayable", label: "VAT payable (ضريبة القيمة المضافة)", codes: ["2300", "2102"], types: [AccountType.LIABILITY], match: /vat|ضريبة/i },
     { key: "zakatPayable", label: "zakat payable (الزكاة)", codes: ["2400"], types: [AccountType.LIABILITY], match: /zakat|زكاة/i },
     { key: "cashOnHand", label: "cash on hand (النقدية بالصندوق)", codes: ["1110", "1101"], types: [AccountType.ASSET], match: /cash|نقدية/i },
     { key: "bankAccounts", label: "bank account (البنك)", codes: ["1120", "1102"], types: [AccountType.ASSET], match: /bank|بنك/i },
     { key: "inventory", label: "inventory (المخزون)", codes: ["1300", "1301"], types: [AccountType.ASSET], match: /inventory|مخزون/i },
-    { key: "cogs", label: "cost of goods sold (تكلفة المبيعات)", codes: ["5000", "5100"], types: [AccountType.EXPENSE], match: /cost of goods|cogs|تكلفة المبيعات/i },
+    { key: "cogs", label: "cost of goods sold (تكلفة المبيعات)", codes: ["5000", "5100"], types: [AccountType.EXPENSE], match: /cost of goods|cogs|تكلفة المبيعات|تكلفة البضاعة/i },
     { key: "vatExpense", label: "VAT expense (ضريبة القيمة المضافة - مصروف)", codes: ["7200"], types: [AccountType.EXPENSE], match: /vat|ضريبة/i },
     { key: "operatingExpenses", label: "operating expense (مصروف تشغيلي)", codes: ["5100", "5101", "5200"], types: [AccountType.EXPENSE], match: /expense|مصروف/i },
-    { key: "bankCharges", label: "bank charges (مصاريف بنكية)", codes: ["7200", "5200"], types: [AccountType.EXPENSE], match: /bank charge|مصاريف بنك|عمول/i },
+    { key: "bankCharges", label: "bank charges (مصاريف بنكية)", codes: ["7200", "5200"], types: [AccountType.EXPENSE], match: /bank charge|مصاريف بنك|عمول|رسوم بنك/i },
+    { key: "salesReturns", label: "sales returns (مرتجع المبيعات)", codes: ["4103"], types: [AccountType.INCOME], match: /returns|مرتجع|مردودات/i },
     { key: "salesDiscounts", label: "sales discounts (خصم مسموح به)", codes: ["4110"], types: [AccountType.EXPENSE, AccountType.INCOME], match: /discount|خصم/i },
     { key: "purchaseDiscounts", label: "purchase discounts (خصم مكتسب)", codes: ["5000"], types: [AccountType.INCOME, AccountType.EXPENSE], match: /discount|خصم/i },
   ];
@@ -165,7 +166,7 @@ export class DocumentAccountingService {
     if (invoice.subTotal > 0) {
       lines.push({
         accountId: mapping.salesRevenue!,
-        description: `Revenue from ${invoice.invoiceNumber}`,
+        description: `إيراد فاتورة ${invoice.invoiceNumber}`,
         debit: 0,
         credit: invoice.subTotal,
         partnerId: invoice.customerId,
@@ -176,7 +177,7 @@ export class DocumentAccountingService {
     if (invoice.totalTax > 0) {
       lines.push({
         accountId: mapping.vatPayable!,
-        description: `VAT on ${invoice.invoiceNumber}`,
+        description: `ضريبة قيمة مضافة على ${invoice.invoiceNumber}`,
         debit: 0,
         credit: invoice.totalTax,
         partnerId: invoice.customerId,
@@ -187,7 +188,7 @@ export class DocumentAccountingService {
     if (invoice.totalDiscount > 0) {
       lines.push({
         accountId: mapping.salesDiscounts!,
-        description: `Discount on ${invoice.invoiceNumber}`,
+        description: `خصم على ${invoice.invoiceNumber}`,
         debit: invoice.totalDiscount,
         credit: 0,
         partnerId: invoice.customerId,
@@ -197,7 +198,7 @@ export class DocumentAccountingService {
     // Receivable line
     lines.push({
       accountId: mapping.tradeReceivables!,
-      description: `Customer ${invoice.customerName} - ${invoice.invoiceNumber}`,
+      description: `العميل ${invoice.customerName} - ${invoice.invoiceNumber}`,
       debit: invoice.grandTotal,
       credit: 0,
       partnerId: invoice.customerId,
@@ -212,14 +213,14 @@ export class DocumentAccountingService {
         if (product?.trackInventory && product.costCenterId) {
           lines.push({
             accountId: mapping.costOfGoodsAccountId!,
-            description: `COGS for ${item.description}`,
+            description: `تكلفة مبيعات ${item.description}`,
             debit: item.unitPrice * item.quantity,
             credit: 0,
             costCenterId: product.costCenterId,
           });
           lines.push({
             accountId: mapping.inventoryAccountId!,
-            description: `Inventory reduction for ${item.description}`,
+            description: `تخفيض مخزون ${item.description}`,
             debit: 0,
             credit: item.unitPrice * item.quantity,
             costCenterId: product.costCenterId,
@@ -234,41 +235,39 @@ export class DocumentAccountingService {
   private buildBillLines(bill: any, mapping: any): any[] {
     const lines = [];
 
-    // Expense lines
+    // Expense lines carry the net of each line: the item total already includes
+    // its tax, so debiting the total and crediting the tax again would count the
+    // tax twice and leave the entry unbalanced.
     for (const item of bill.items) {
+      const gross = item.quantity * item.unitPrice;
+      const discount = (gross * (item.discount ?? 0)) / 100;
+      const tax = ((gross - discount) * (item.taxRate ?? 0)) / 100;
+      const net = item.total - Math.round(tax);
       lines.push({
         accountId: mapping.expenseAccountId!,
         description: item.description,
-        debit: item.total,
+        debit: net,
         credit: 0,
         costCenterId: item.costCenterId ?? undefined,
       });
     }
 
-    // Tax line
+    // Input VAT on a purchase is a debit: it reduces what the company owes on
+    // its VAT account, the mirror of the credit a sales invoice makes.
     if (bill.totalTax > 0) {
       lines.push({
         accountId: mapping.vatPayable!,
-        description: `VAT on ${bill.billNumber}`,
-        debit: 0,
-        credit: bill.totalTax,
+        description: `ضريبة قيمة مضافة على ${bill.billNumber}`,
+        debit: bill.totalTax,
+        credit: 0,
       });
     }
 
-    // Discount line
-    if (bill.totalDiscount > 0) {
-      lines.push({
-        accountId: mapping.purchaseDiscounts!,
-        description: `Discount on ${bill.billNumber}`,
-        debit: 0,
-        credit: bill.totalDiscount,
-      });
-    }
-
-    // Payable line
+    // Payable line: the grand total is what the vendor is owed, and it is the
+    // only credit, so debits (net + tax) and credits meet exactly.
     lines.push({
       accountId: mapping.tradePayables!,
-      description: `Vendor ${bill.vendorName} - ${bill.billNumber}`,
+      description: `المورد ${bill.vendorName} - ${bill.billNumber}`,
       debit: 0,
       credit: bill.grandTotal,
     });
@@ -283,14 +282,14 @@ export class DocumentAccountingService {
       // Customer payment - debit bank, credit receivable
       lines.push({
         accountId: mapping.bankAccount!,
-        description: `Receipt ${payment.paymentNumber} - ${payment.reference ?? ""}`,
+        description: `تحصيل ${payment.paymentNumber} - ${payment.reference ?? ""}`,
         debit: payment.amount,
         credit: 0,
         partnerId: payment.invoiceId ? undefined : payment.reference,
       });
       lines.push({
         accountId: mapping.receivableAccountId!,
-        description: `Payment received ${payment.paymentNumber}`,
+        description: `دفعة مستلمة ${payment.paymentNumber}`,
         debit: 0,
         credit: payment.amount,
       });
@@ -298,13 +297,13 @@ export class DocumentAccountingService {
       // Vendor payment - debit payable, credit bank
       lines.push({
         accountId: mapping.payableAccountId!,
-        description: `Payment made ${payment.paymentNumber} - ${payment.reference ?? ""}`,
+        description: `دفعة مدفوعة ${payment.paymentNumber} - ${payment.reference ?? ""}`,
         debit: payment.amount,
         credit: 0,
       });
       lines.push({
         accountId: mapping.bankAccount!,
-        description: `Payment paid ${payment.paymentNumber}`,
+        description: `دفعة مسددة ${payment.paymentNumber}`,
         debit: 0,
         credit: payment.amount,
       });
@@ -312,13 +311,13 @@ export class DocumentAccountingService {
       // Internal transfer
       lines.push({
         accountId: mapping.bankAccount!,
-        description: `Transfer out ${payment.paymentNumber}`,
+        description: `تحويل صادر ${payment.paymentNumber}`,
         debit: 0,
         credit: payment.amount,
       });
       lines.push({
         accountId: mapping.bankAccount!,
-        description: `Transfer in ${payment.paymentNumber}`,
+        description: `تحويل وارد ${payment.paymentNumber}`,
         debit: payment.amount,
         credit: 0,
       });
@@ -332,7 +331,7 @@ export class DocumentAccountingService {
       if (bankAccount && bankAccount.fees > 0) {
         lines.push({
           accountId: mapping.bankCharges!,
-          description: `Bank fees for ${payment.paymentNumber}`,
+          description: `مصاريف بنكية ${payment.paymentNumber}`,
           debit: bankAccount.fees,
           credit: 0,
         });
@@ -393,7 +392,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: invoice.issueDate,
       reference: invoice.invoiceNumber,
-      notes: `Auto-posted from invoice ${invoice.invoiceNumber}`,
+      notes: `ترحيل تلقائي من فاتورة ${invoice.invoiceNumber}`,
       lines,
       currency: invoice.currency,
       sourceType: "invoice",
@@ -417,6 +416,101 @@ export class DocumentAccountingService {
     });
 
     return { ...(posted ?? entry), posting };
+  }
+
+  /**
+   * A credit note reduces what the customer owes, so it has to move the ledger
+   * the same way the invoice moved it - in reverse: revenue down, VAT down,
+   * receivables down. The entry is posted before the status changes, so a
+   * failure leaves the note in DRAFT with no entry behind it.
+   */
+  async postCreditNote(
+    companyId: string,
+    actorId: string,
+    creditNoteId: string,
+    customMapping?: Record<string, string | undefined>,
+  ) {
+    const creditNote = await this.prisma.creditNote.findFirst({
+      where: { id: creditNoteId, companyId, deletedAt: null },
+      include: { items: true },
+    });
+    if (!creditNote) throw new NotFoundException("Credit note not found");
+    if (creditNote.status === "CANCELLED") {
+      throw new BadRequestException("Cannot post a cancelled credit note");
+    }
+    if (creditNote.status !== "DRAFT") {
+      throw new BadRequestException("Only draft credit notes can be posted");
+    }
+    if (creditNote.journalEntryId) {
+      throw new BadRequestException("Credit note already posted");
+    }
+
+    const defaultAccounts = await this.getDefaultAccounts(companyId);
+    const mapping: Record<string, string | undefined> = { ...defaultAccounts, ...customMapping };
+    // a chart with no dedicated returns account debits sales revenue directly,
+    // which is how the note was described: 4101 debit / 1201 credit
+    if (!mapping.salesReturns) mapping.salesReturns = mapping.salesRevenue;
+    const required = ["salesReturns", "tradeReceivables"];
+    if ((creditNote.totalTax ?? 0) > 0) required.push("vatPayable");
+    await this.assertMapping(companyId, mapping, required, `credit note ${creditNote.creditNoteNumber}`);
+
+    const netRevenue = creditNote.subTotal - creditNote.totalDiscount;
+    const lines: any[] = [];
+    if (netRevenue > 0) {
+      lines.push({
+        accountId: mapping.salesReturns,
+        description: `إشعار دائن ${creditNote.creditNoteNumber} - مرتجع مبيعات`,
+        debit: netRevenue,
+        credit: 0,
+      });
+    }
+    if ((creditNote.totalTax ?? 0) > 0) {
+      lines.push({
+        accountId: mapping.vatPayable,
+        description: `إشعار دائن ${creditNote.creditNoteNumber} - ضريبة قيمة مضافة`,
+        debit: creditNote.totalTax,
+        credit: 0,
+      });
+    }
+    lines.push({
+      accountId: mapping.tradeReceivables,
+      description: `إشعار دائن ${creditNote.creditNoteNumber} - العميل ${creditNote.customerName ?? ""}`.trim(),
+      debit: 0,
+      credit: creditNote.grandTotal,
+    });
+
+    const journal = await this.prisma.journal.findFirst({ where: { companyId, code: "SAL" } });
+    if (!journal) throw new BadRequestException("Sales journal not configured");
+
+    const entry = await this.accountingEngine.createDraft(companyId, actorId, {
+      journalId: journal.id,
+      date: creditNote.issueDate,
+      reference: creditNote.creditNoteNumber,
+      notes: `ترحيل تلقائي من إشعار دائن ${creditNote.creditNoteNumber}`,
+      lines,
+      currency: creditNote.currency,
+      sourceType: "credit_note",
+      sourceId: creditNote.id,
+    });
+
+    try {
+      await this.accountingEngine.post(companyId, actorId, entry.id);
+    } catch (error) {
+      // the draft must not outlive the failure; the note stays DRAFT
+      await this.prisma.journalEntry.delete({ where: { id: entry.id } }).catch(() => undefined);
+      throw error;
+    }
+
+    await this.prisma.creditNote.update({
+      where: { id: creditNoteId },
+      data: { journalEntryId: entry.id, status: "ISSUED" },
+    });
+
+    const posted = await this.prisma.journalEntry.findUnique({
+      where: { id: entry.id },
+      include: { items: { include: { account: true } }, journal: true },
+    });
+    return posted ?? entry;
   }
 
   async postBill(
@@ -453,7 +547,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: bill.issueDate,
       reference: bill.billNumber,
-      notes: `Auto-posted from bill ${bill.billNumber}`,
+      notes: `ترحيل تلقائي من فاتورة مشتريات ${bill.billNumber}`,
       lines,
       currency: bill.currency,
       sourceType: "bill",
@@ -505,7 +599,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: payment.paidAt,
       reference: payment.paymentNumber,
-      notes: `Auto-posted from payment ${payment.paymentNumber}`,
+      notes: `ترحيل تلقائي من دفعة ${payment.paymentNumber}`,
       lines,
       currency: payment.currency,
       sourceType: "payment",
@@ -557,7 +651,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: voucher.date,
       reference: voucher.voucherNumber,
-      notes: `Auto-posted from voucher ${voucher.voucherNumber}`,
+      notes: `ترحيل تلقائي من سند ${voucher.voucherNumber}`,
       lines,
       sourceType: "voucher",
       sourceId: voucher.id,

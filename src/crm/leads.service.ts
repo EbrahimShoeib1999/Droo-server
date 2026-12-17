@@ -41,6 +41,30 @@ export class ConvertLeadBody {
   contactPhone?: string;
 }
 
+/**
+ * The database keeps the enum members (NEW, CLOSED_WON, ...) and they are not
+ * changing. The API speaks the client's vocabulary instead: one source of truth
+ * for the contract, and the database is never rewritten to match a screen.
+ */
+const LEAD_STATUS_OUT: Record<string, string> = {
+  NEW: "new",
+  CONTACTED: "contacted",
+  QUALIFIED: "qualified",
+  PROPOSAL: "proposal_sent",
+  NEGOTIATION: "negotiation",
+  CLOSED_WON: "won",
+  CLOSED_LOST: "lost",
+};
+
+export function leadStatusOut(status?: string | null): string | null {
+  if (!status) return null;
+  return LEAD_STATUS_OUT[status] ?? status.toLowerCase();
+}
+
+function mapLead(lead: any) {
+  return lead ? { ...lead, status: leadStatusOut(lead.status) } : lead;
+}
+
 export function normalizeBackendStatus(status?: string): LeadStatus {
   if (!status) return LeadStatus.NEW;
   const s = status.toUpperCase();
@@ -100,7 +124,7 @@ export class LeadsService {
       assignedToId = assignedUser.id;
     }
 
-    return this.prisma.lead.create({
+    const created = await this.prisma.lead.create({
       data: {
         companyId: data.companyId,
         name: data.name,
@@ -122,10 +146,11 @@ export class LeadsService {
         contact: { select: { id: true, firstName: true, lastName: true, accountName: true } },
       },
     });
+    return mapLead(created);
   }
 
   async findAll(companyId: string) {
-    return this.prisma.lead.findMany({
+    const rows = await this.prisma.lead.findMany({
       where: { companyId, deletedAt: null },
       include: {
         assignedTo: { select: { id: true, name: true, email: true } },
@@ -133,6 +158,7 @@ export class LeadsService {
       },
       orderBy: { createdAt: "desc" },
     });
+    return rows.map(mapLead);
   }
 
   async findOne(id: string, companyId: string) {
@@ -146,7 +172,7 @@ export class LeadsService {
     if (!lead) {
       throw new NotFoundException("Lead not found");
     }
-    return lead;
+    return mapLead(lead);
   }
 
   async update(id: string, data: Partial<CreateLeadDto>, companyId: string) {
@@ -194,7 +220,7 @@ export class LeadsService {
       }
     }
 
-    return this.prisma.lead.update({
+    const updated = await this.prisma.lead.update({
       where: { id },
       data: {
         ...(data.name !== undefined && { name: data.name }),
@@ -216,6 +242,7 @@ export class LeadsService {
         contact: { select: { id: true, firstName: true, lastName: true, accountName: true } },
       },
     });
+    return mapLead(updated);
   }
 
   async remove(id: string, companyId: string) {

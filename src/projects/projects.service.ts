@@ -25,24 +25,47 @@ function toIso(value: Date | string | null | undefined): string | null {
   return value instanceof Date ? value.toISOString() : value;
 }
 
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
 function mapProject(project: any) {
   return {
     id: project.id,
     name: project.name,
+    slug: project.slug ?? null,
     description: project.description ?? "",
     status: project.status,
     priority: project.priority,
+    category: project.category ?? null,
+    activityType: project.activityType ?? null,
     startDate: toIso(project.startDate),
+    // the screen calls the end of the plan endDate; the column is dueDate
     dueDate: toIso(project.dueDate),
+    endDate: toIso(project.dueDate),
+    budget: project.budget ?? null,
+    currency: project.currency ?? null,
+    customFields: project.customFields && typeof project.customFields === "object" ? project.customFields : {},
+    contactId: project.contactId ?? null,
+    dealId: project.dealId ?? null,
+    contractId: project.contractId ?? null,
     progress: project.progress ?? 0,
     ownerId: project.ownerId ?? null,
     createdById: project.createdById ?? null,
+    createdBy: project.createdById ?? null,
     department: project.department ?? null,
     tags: Array.isArray(project.tags) ? project.tags : [],
     archivedAt: toIso(project.archivedAt),
     createdAt: toIso(project.createdAt),
     updatedAt: toIso(project.updatedAt),
-    membersCount: project._count?.members ?? 0,
+    members: Array.isArray(project.members)
+      ? project.members.map((m: any) => m.userId)
+      : [],
+    membersCount: project._count?.members ?? project.members?.length ?? 0,
     milestonesCount: project._count?.milestones ?? 0,
   };
 }
@@ -109,19 +132,46 @@ export class ProjectsService {
       }
     }
 
+    const endDate = dto.dueDate ?? dto.endDate ?? null;
+    if (dto.startDate && endDate && new Date(endDate) < new Date(dto.startDate)) {
+      throw new BadRequestException("endDate must not be before startDate");
+    }
+    const memberIds = await this.validateMembers(companyId, dto.members ?? []);
+    if (dto.ownerId) {
+      const owners = await this.validateMembers(companyId, [dto.ownerId]);
+      if (owners.length === 0) {
+        throw new BadRequestException("ownerId must be a member of this company");
+      }
+    }
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    await this.assertLinksBelongToCompany(companyId, dto);
+
     const project = await this.prisma.$transaction(async (tx) => {
       const created = await tx.project.create({
         data: {
           companyId,
           name: dto.name,
+          slug: dto.slug ? slugify(dto.slug) : slugify(dto.name),
           description: dto.description ?? "",
           status: dto.status ?? "planning",
           priority: dto.priority ?? "medium",
+          category: dto.category ?? null,
+          activityType: dto.activityType ?? null,
           startDate: dto.startDate ? new Date(dto.startDate) : null,
-          dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
+          dueDate: endDate ? new Date(endDate) : null,
           ownerId: dto.ownerId ?? userId,
+          // the creator is the authenticated caller, never a body field
           createdById: userId,
           department: dto.department ?? null,
+          budget: dto.budget === null || dto.budget === undefined ? null : Math.trunc(dto.budget),
+          currency: dto.currency ?? company?.defaultCurrency ?? "SAR",
+          customFields: (dto.customFields ?? {}) as Prisma.InputJsonValue,
+          contactId: dto.contactId ?? null,
+          dealId: dto.dealId ?? null,
+          contractId: dto.contractId ?? null,
           tags: (dto.tags ?? []) as Prisma.InputJsonValue,
         },
       });
@@ -130,6 +180,12 @@ export class ProjectsService {
       await tx.projectMember.create({
         data: { companyId, projectId: created.id, userId, role: "owner" },
       });
+      for (const memberId of memberIds) {
+        if (memberId === userId) continue;
+        await tx.projectMember.create({
+          data: { companyId, projectId: created.id, userId: memberId, role: "member" },
+        });
+      }
 
       return created;
     });
@@ -142,6 +198,39 @@ export class ProjectsService {
     });
 
     return mapProject({ ...project, _count: { members: 1, milestones: 0 } });
+  }
+
+  /** Members must be users in the same company; anything else is a bad request. */
+  private async validateMembers(companyId: string, userIds: string[]): Promise<string[]> {
+    const unique = [...new Set(userIds.filter(Boolean))];
+    if (unique.length === 0) return [];
+    const memberships = await this.prisma.companyMembership.findMany({
+      where: { companyId, userId: { in: unique }, status: "ACTIVE" },
+      select: { userId: true },
+    });
+    const allowed = new Set(memberships.map((m) => m.userId));
+    const rejected = unique.filter((id) => !allowed.has(id));
+    if (rejected.length > 0) {
+      throw new BadRequestException(
+        `These users are not members of this company: ${rejected.join(", ")}`,
+      );
+    }
+    return unique;
+  }
+
+  /** A contact, deal or contract may only be linked when it belongs to the company. */
+  private async assertLinksBelongToCompany(companyId: string, dto: any) {
+    const checks: Array<[string, string, any]> = [
+      ["contactId", "customer", this.prisma.customer],
+      ["dealId", "deal", this.prisma.deal],
+      ["contractId", "contract", this.prisma.crmContract],
+    ];
+    for (const [field, label, model] of checks) {
+      const id = dto[field];
+      if (!id) continue;
+      const row = await model.findFirst({ where: { id, companyId }, select: { id: true } });
+      if (!row) throw new NotFoundException(`${label} ${id} not found in this company`);
+    }
   }
 
   async findAll(companyId: string, filter: ProjectFilterDto) {
@@ -160,8 +249,12 @@ export class ProjectsService {
       ];
     }
 
-    const limit = filter.limit ?? 50;
-    const offset = filter.offset ?? 0;
+    // limit/offset are the canonical names; page/pageSize are accepted too so a
+    // caller that pages the usual way gets a page, not a 400
+    const pageSize = filter.pageSize ?? filter.limit ?? 50;
+    const limit = Math.min(Math.max(pageSize, 1), 100);
+    const offset =
+      filter.offset ?? (filter.page ? Math.max(0, (filter.page - 1) * limit) : 0);
 
     const [records, total] = await Promise.all([
       this.prisma.project.findMany({
@@ -169,7 +262,12 @@ export class ProjectsService {
         orderBy: { createdAt: "desc" },
         skip: offset,
         take: limit,
-        include: { _count: { select: { members: true, milestones: true } } },
+        include: {
+          _count: { select: { members: true, milestones: true } },
+          // the list screen shows the team, so it needs the members, not just
+          // a count
+          members: { select: { userId: true, role: true } },
+        },
       }),
       this.prisma.project.count({ where }),
     ]);
@@ -230,6 +328,22 @@ export class ProjectsService {
       ...(dto.dueDate !== undefined && {
         dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
       }),
+      ...(dto.dueDate === undefined && dto.endDate !== undefined && {
+        dueDate: dto.endDate ? new Date(dto.endDate) : null,
+      }),
+      ...(dto.slug !== undefined && { slug: dto.slug ? slugify(dto.slug) : null }),
+      ...(dto.category !== undefined && { category: dto.category }),
+      ...(dto.activityType !== undefined && { activityType: dto.activityType }),
+      ...(dto.budget !== undefined && {
+        budget: dto.budget === null ? null : Math.trunc(dto.budget),
+      }),
+      ...(dto.currency !== undefined && { currency: dto.currency }),
+      ...(dto.customFields !== undefined && {
+        customFields: (dto.customFields ?? {}) as Prisma.InputJsonValue,
+      }),
+      ...(dto.contactId !== undefined && { contactId: dto.contactId }),
+      ...(dto.dealId !== undefined && { dealId: dto.dealId }),
+      ...(dto.contractId !== undefined && { contractId: dto.contractId }),
       ...(dto.ownerId !== undefined && { ownerId: dto.ownerId }),
       ...(dto.department !== undefined && { department: dto.department }),
       ...(dto.tags !== undefined && { tags: dto.tags as Prisma.InputJsonValue }),
@@ -237,6 +351,17 @@ export class ProjectsService {
         archivedAt: dto.archivedAt ? new Date(dto.archivedAt) : null,
       }),
     };
+
+    if (dto.members) {
+      const memberIds = await this.validateMembers(companyId, dto.members);
+      for (const memberId of memberIds) {
+        await this.prisma.projectMember.upsert({
+          where: { projectId_userId: { projectId, userId: memberId } },
+          create: { companyId, projectId, userId: memberId, role: "member" },
+          update: {},
+        });
+      }
+    }
 
     // progress is server-derived and never taken from the client payload.
     const updated = await this.prisma.project.update({
@@ -442,6 +567,19 @@ export class ProjectsService {
         assigneeId: true,
         dueDate: true,
       },
+    });
+  }
+
+  /**
+   * A project's sprints are the sprints that carry its id. Nothing else: a
+   * sprint planned in another project, or one attached to no project at all,
+   * does not belong on this screen.
+   */
+  async listSprints(companyId: string, projectId: string) {
+    await this.loadOwned(companyId, projectId);
+    return this.prisma.sprint.findMany({
+      where: { companyId, projectId, deletedAt: null },
+      orderBy: { startDate: "desc" },
     });
   }
 

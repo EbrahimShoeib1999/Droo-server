@@ -21,6 +21,26 @@ export class CreateDealDto {
   assignedTo?: string | null;
 }
 
+/** The client's stage vocabulary; the enum members stay in the database. */
+const DEAL_STAGE_OUT: Record<string, string> = {
+  PROSPECTING: "lead",
+  QUALIFICATION: "contacted",
+  NEEDS_ANALYSIS: "qualified",
+  VALUE_PROPOSAL: "proposal_sent",
+  NEGOTIATION: "negotiation",
+  CLOSED_WON: "won",
+  CLOSED_LOST: "lost",
+};
+
+export function dealStageOut(stage?: string | null): string | null {
+  if (!stage) return null;
+  return DEAL_STAGE_OUT[stage] ?? stage.toLowerCase();
+}
+
+function mapDeal(deal: any) {
+  return deal ? { ...deal, stage: dealStageOut(deal.stage) } : deal;
+}
+
 export function mapStageToPrisma(stage?: string | null): DealStage {
   if (!stage) return DealStage.PROSPECTING;
   const s = stage.trim().toLowerCase();
@@ -126,7 +146,7 @@ export class DealsService {
       }
     }
 
-    return this.prisma.deal.create({
+    const created = await this.prisma.deal.create({
       data: {
         companyId,
         title: data.title,
@@ -145,10 +165,11 @@ export class DealsService {
         lead: { select: { id: true, name: true, companyName: true } },
       },
     });
+    return mapDeal(created);
   }
 
   async findAll(companyId: string) {
-    return this.prisma.deal.findMany({
+    const rows = await this.prisma.deal.findMany({
       where: { companyId, deletedAt: null },
       include: {
         assignedTo: { select: { id: true, name: true, email: true } },
@@ -157,6 +178,7 @@ export class DealsService {
       },
       orderBy: { createdAt: "desc" },
     });
+    return rows.map(mapDeal);
   }
 
   async findOne(id: string, companyId: string) {
@@ -171,7 +193,7 @@ export class DealsService {
     if (!deal) {
       throw new NotFoundException("Deal not found");
     }
-    return deal;
+    return mapDeal(deal);
   }
 
   async update(id: string, data: Partial<CreateDealDto>, companyId: string) {
@@ -245,7 +267,7 @@ export class DealsService {
       }
     }
 
-    return this.prisma.deal.update({
+    const saved = await this.prisma.deal.update({
       where: { id },
       data: {
         ...(data.title !== undefined && { title: data.title }),
@@ -266,6 +288,7 @@ export class DealsService {
         lead: { select: { id: true, name: true, companyName: true } },
       },
     });
+    return mapDeal(saved);
   }
 
   async remove(id: string, companyId: string) {
@@ -276,9 +299,10 @@ export class DealsService {
       throw new NotFoundException("Deal not found");
     }
 
-    return this.prisma.deal.update({
+    const saved = await this.prisma.deal.update({
       where: { id },
       data: { deletedAt: new Date() },
     });
+    return mapDeal(saved);
   }
 }
