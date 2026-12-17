@@ -20,6 +20,7 @@ import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { dayBound } from "../common/date-bounds.js";
 
 export class CreateJournalBody {
   @IsString()
@@ -240,8 +241,8 @@ export class JournalsController {
     return this.entriesService.list(user.companyId, {
       journalId,
       status: status as JournalEntryStatus,
-      fromDate: fromDate ? new Date(fromDate) : undefined,
-      toDate: toDate ? new Date(toDate) : undefined,
+      fromDate: dayBound(fromDate, "start"),
+      toDate: dayBound(toDate, "end"),
       sourceType,
       sourceId,
       limit: limit ? Number(limit) : undefined,

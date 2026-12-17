@@ -17,6 +17,7 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { assertStateValues } from "../common/state-values.js";
+import { dayBound } from "../common/date-bounds.js";
 
 /**
  * Performance review rounds. The people screen lists cycles, creates one,
@@ -28,10 +29,10 @@ import { assertStateValues } from "../common/state-values.js";
 export class PerformanceCyclesController {
   constructor(private readonly prisma: PrismaService) {}
 
-  private toDate(value: any, fallback?: Date): Date {
+  private toDate(value: any, fallback?: Date, edge: "start" | "end" = "start"): Date {
     if (value) {
-      const d = new Date(String(value));
-      if (!Number.isNaN(d.getTime())) return d;
+      const d = dayBound(String(value), edge);
+      if (d && !Number.isNaN(d.getTime())) return d;
     }
     return fallback ?? new Date();
   }
@@ -52,7 +53,7 @@ export class PerformanceCyclesController {
   async create(@Body() body: any, @CurrentUser() user: any) {
     assertStateValues("PerformanceCycle", body);
     const start = this.toDate(body?.start);
-    const end = this.toDate(body?.end, new Date(start.getTime() + 365 * 86400000));
+    const end = this.toDate(body?.end, new Date(start.getTime() + 365 * 86400000), "end");
     return this.prisma.performanceCycle.create({
       data: {
         companyId: user.companyId,

@@ -55,6 +55,7 @@ import { PlatformPermissionGuard } from "./platform-permission.guard.js";
 import { RequirePlatformPermission } from "./platform-permission.decorator.js";
 import { PLATFORM_ROLES, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS, PLATFORM_PERMISSIONS, resolvePlatformRole } from "./platform-permissions.js";
 import { randomBytes } from "crypto";
+import { dayBound } from "../common/date-bounds.js";
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -672,8 +673,8 @@ export class PlatformController {
   @Get("analytics")
   async getAnalytics(@Query("from") from?: string, @Query("to") to?: string) {
     return this.analytics.getOverview(
-      from ? new Date(from) : undefined,
-      to ? new Date(to) : undefined,
+      dayBound(from, "start"),
+      dayBound(to, "end"),
     );
   }
 

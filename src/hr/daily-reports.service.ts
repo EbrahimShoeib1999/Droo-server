@@ -7,6 +7,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, DailyReportStatus } from "@prisma/client";
+import { dayBound } from "../common/date-bounds.js";
 
 export interface TaskSummaryRefDto {
   id: string;
@@ -84,8 +85,8 @@ export class DailyReportsService {
     if (filters.employeeId) where.employeeId = filters.employeeId;
     if (filters.startDate || filters.endDate) {
       where.date = {};
-      if (filters.startDate) where.date.gte = new Date(filters.startDate);
-      if (filters.endDate) where.date.lte = new Date(filters.endDate);
+      if (filters.startDate) where.date.gte = dayBound(filters.startDate, "start");
+      if (filters.endDate) where.date.lte = dayBound(filters.endDate, "end");
     }
     if (filters.status) where.status = filters.status;
     if (filters.hasBlockers) where.blockers = { not: { equals: "" } };
