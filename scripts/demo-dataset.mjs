@@ -269,6 +269,21 @@ await section('journals', async () => {
   return rows.length;
 });
 
+await section('fiscal periods', async () => {
+  const periods = [
+    ['السنة المالية 2026', new Date('2026-01-01'), new Date('2026-12-31'), false],
+    ['السنة المالية 2025', new Date('2025-01-01'), new Date('2025-12-31'), true],
+  ];
+  for (const [name, startDate, endDate, isClosed] of periods) {
+    await prisma.fiscalPeriod.upsert({
+      where: { companyId_name: { companyId: COMPANY, name } },
+      update: { isClosed },
+      create: { companyId: COMPANY, name, startDate, endDate, isClosed },
+    });
+  }
+  return periods.length;
+});
+
 await section('journal entries', async () => {
   let n = 0;
   for (let i = 0; i < 5; i++) {

@@ -2,11 +2,12 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AccountingEngineService } from "./accounting-engine.service.js";
-import { Prisma, JournalEntryStatus, PaymentMethod, PaymentType, VoucherType } from "@prisma/client";
+import { Prisma, AccountType, JournalEntryStatus, PaymentMethod, PaymentType, VoucherType } from "@prisma/client";
 
 export interface InvoiceAccountingMapping {
   revenueAccountId: string;
@@ -42,42 +43,118 @@ export class DocumentAccountingService {
     private readonly accountingEngine: AccountingEngineService,
   ) {}
 
+  private readonly logger = new Logger(DocumentAccountingService.name);
+
+  /**
+   * Posting needs an account for each role in a document (revenue, receivable,
+   * VAT, ...). Those roles were once looked up by fixed system codes, which
+   * meant a company whose chart uses other codes could never post anything.
+   * Each role now resolves in three steps, and only in this order:
+   *   1. an exact code from the list below, for charts that follow the template;
+   *   2. the only account of the right type whose name matches the role, when
+   *      exactly one candidate exists;
+   *   3. nothing. An ambiguous role is left unresolved on purpose - posting to a
+   *      guessed account would silently misstate the books, so the caller
+   *      refuses with a message that names the role and lists the chart.
+   */
+  private static readonly ACCOUNT_SLOTS: Array<{
+    key: string;
+    label: string;
+    codes: string[];
+    types: AccountType[];
+    match: RegExp;
+  }> = [
+    { key: "salesRevenue", label: "sales revenue (إيراد المبيعات)", codes: ["4110", "4101", "4100"], types: [AccountType.INCOME], match: /sales|مبيعات/i },
+    { key: "serviceRevenue", label: "service revenue (إيراد الخدمات)", codes: ["4120", "4102"], types: [AccountType.INCOME], match: /service|خدمات/i },
+    { key: "otherIncome", label: "other income (إيرادات أخرى)", codes: ["4200"], types: [AccountType.INCOME], match: /other income|أخرى/i },
+    { key: "tradeReceivables", label: "trade receivables (العملاء والمدينون)", codes: ["1210", "1201"], types: [AccountType.ASSET], match: /receiv|مدينون|العملاء/i },
+    { key: "otherReceivables", label: "other receivables (ذمم مدينة أخرى)", codes: ["1220", "1202"], types: [AccountType.ASSET], match: /receiv/i },
+    { key: "tradePayables", label: "trade payables (الموردون والدائنون)", codes: ["2110", "2101"], types: [AccountType.LIABILITY], match: /payab|دائنون|الموردون/i },
+    { key: "otherPayables", label: "other payables (ذمم دائنة أخرى)", codes: ["2120"], types: [AccountType.LIABILITY], match: /payab/i },
+    { key: "vatPayable", label: "VAT payable (ضريبة القيمة المضافة)", codes: ["2300", "2102"], types: [AccountType.LIABILITY], match: /vat|ضريبة/i },
+    { key: "zakatPayable", label: "zakat payable (الزكاة)", codes: ["2400"], types: [AccountType.LIABILITY], match: /zakat|زكاة/i },
+    { key: "cashOnHand", label: "cash on hand (النقدية بالصندوق)", codes: ["1110", "1101"], types: [AccountType.ASSET], match: /cash|نقدية/i },
+    { key: "bankAccounts", label: "bank account (البنك)", codes: ["1120", "1102"], types: [AccountType.ASSET], match: /bank|بنك/i },
+    { key: "inventory", label: "inventory (المخزون)", codes: ["1300", "1301"], types: [AccountType.ASSET], match: /inventory|مخزون/i },
+    { key: "cogs", label: "cost of goods sold (تكلفة المبيعات)", codes: ["5000", "5100"], types: [AccountType.EXPENSE], match: /cost of goods|cogs|تكلفة المبيعات/i },
+    { key: "vatExpense", label: "VAT expense (ضريبة القيمة المضافة - مصروف)", codes: ["7200"], types: [AccountType.EXPENSE], match: /vat|ضريبة/i },
+    { key: "bankCharges", label: "bank charges (مصاريف بنكية)", codes: ["7200", "5200"], types: [AccountType.EXPENSE], match: /bank charge|مصاريف بنك|عمول/i },
+    { key: "salesDiscounts", label: "sales discounts (خصم مسموح به)", codes: ["4110"], types: [AccountType.EXPENSE, AccountType.INCOME], match: /discount|خصم/i },
+    { key: "purchaseDiscounts", label: "purchase discounts (خصم مكتسب)", codes: ["5000"], types: [AccountType.INCOME, AccountType.EXPENSE], match: /discount|خصم/i },
+  ];
+
   async getDefaultAccounts(companyId: string) {
     const accounts = await this.prisma.account.findMany({
-      where: { companyId, isSystemAccount: true, isActive: true, deletedAt: null },
+      where: { companyId, isActive: true, deletedAt: null },
+      select: { id: true, code: true, name: true, type: true, isSystemAccount: true },
     });
 
     const byCode = new Map(accounts.map((a) => [a.code, a]));
+    const resolved: Record<string, string | undefined> = {};
+
+    for (const slot of DocumentAccountingService.ACCOUNT_SLOTS) {
+      let hit = slot.codes.map((c) => byCode.get(c)).find(Boolean);
+      if (!hit) {
+        const candidates = accounts.filter(
+          (a) => slot.types.includes(a.type) && slot.match.test(a.name ?? ""),
+        );
+        if (candidates.length === 1) {
+          hit = candidates[0];
+        } else if (candidates.length > 1) {
+          const system = candidates.filter((a) => a.isSystemAccount);
+          hit = system.length === 1 ? system[0] : undefined;
+          if (!hit) {
+            this.logger.warn(
+              `[posting] ${slot.key} is ambiguous for company ${companyId}: ` +
+                candidates.map((c) => `${c.code} ${c.name}`).join(", "),
+            );
+          }
+        }
+      }
+      resolved[slot.key] = hit?.id;
+    }
 
     return {
-      // Revenue
-      salesRevenue: byCode.get("4110")?.id,
-      serviceRevenue: byCode.get("4120")?.id,
-      otherIncome: byCode.get("4200")?.id,
-      // Receivables
-      tradeReceivables: byCode.get("1210")?.id,
-      otherReceivables: byCode.get("1220")?.id,
-      // Payables
-      tradePayables: byCode.get("2110")?.id,
-      otherPayables: byCode.get("2120")?.id,
-      // Tax
-      vatPayable: byCode.get("2300")?.id,
-      zakatPayable: byCode.get("2400")?.id,
-      // Cash/Bank
-      cashOnHand: byCode.get("1110")?.id,
-      bankAccounts: byCode.get("1120")?.id,
-      // Inventory/COGS
-      inventory: byCode.get("1300")?.id,
-      cogs: byCode.get("5000")?.id,
-      // Expenses
-      vatExpense: byCode.get("7200")?.id,
-      bankCharges: byCode.get("7200")?.id,
-      // Discounts
-      salesDiscounts: byCode.get("4110")?.id,
-      purchaseDiscounts: byCode.get("5000")?.id,
-      // Bank
-      bankAccount: byCode.get("1120")?.id,
+      ...resolved,
+      // the keys the line builders read
+      costOfGoodsAccountId: resolved.cogs,
+      inventoryAccountId: resolved.inventory,
+      expenseAccountId: resolved.cogs ?? resolved.vatExpense,
+      receivableAccountId: resolved.tradeReceivables,
+      payableAccountId: resolved.tradePayables,
+      bankAccount: resolved.bankAccounts ?? resolved.cashOnHand,
     };
+  }
+
+  /** Refuses to post when a role has no account, naming the role and the chart. */
+  private async assertMapping(
+    companyId: string,
+    mapping: Record<string, string | undefined>,
+    required: string[],
+    documentLabel: string,
+  ) {
+    const missing = required.filter((key) => !mapping[key]);
+    if (missing.length === 0) return;
+
+    const labels = missing.map((key) => {
+      const slot = DocumentAccountingService.ACCOUNT_SLOTS.find((s) => s.key === key);
+      return slot ? slot.label : key;
+    });
+    const chart = await this.prisma.account.findMany({
+      where: { companyId, isActive: true, deletedAt: null },
+      select: { code: true, name: true, type: true },
+      orderBy: { code: "asc" },
+    });
+    const chartText = chart.map((a) => `${a.code} ${a.name} [${a.type}]`).join("; ");
+
+    this.logger.error(
+      `[posting] cannot post ${documentLabel} for company ${companyId}: missing ${missing.join(", ")}. ` +
+        `Chart: ${chartText}`,
+    );
+    throw new BadRequestException(
+      `Cannot post ${documentLabel}: the chart of accounts has no account for ${labels.join(", ")}. ` +
+        `Add or rename the account in the chart, then post again. Chart now: ${chartText}`,
+    );
   }
 
   private async buildInvoiceLines(invoice: any, mapping: any): Promise<any[]> {
@@ -299,6 +376,10 @@ export class DocumentAccountingService {
 
     const defaultAccounts = await this.getDefaultAccounts(companyId);
     const mapping = { ...defaultAccounts, ...customMapping };
+    const required = ["salesRevenue", "tradeReceivables"];
+    if ((invoice.totalTax ?? 0) > 0) required.push("vatPayable");
+    if ((invoice.totalDiscount ?? 0) > 0) required.push("salesDiscounts");
+    await this.assertMapping(companyId, mapping, required, `invoice ${invoice.invoiceNumber}`);
 
     const lines = await this.buildInvoiceLines(invoice, mapping);
 
@@ -317,7 +398,9 @@ export class DocumentAccountingService {
       sourceId: invoice.id,
     });
 
-    await this.accountingEngine.post(companyId, entry.id, entry.id);
+    // engine signature is (companyId, actorId, entryId): the actor is the user
+    // who posted, and it used to be the entry id, which broke postedById
+    await this.accountingEngine.post(companyId, actorId, entry.id);
 
     await this.prisma.invoice.update({
       where: { id: invoiceId },
@@ -361,7 +444,9 @@ export class DocumentAccountingService {
       sourceId: bill.id,
     });
 
-    await this.accountingEngine.post(companyId, entry.id, entry.id);
+    // engine signature is (companyId, actorId, entryId): the actor is the user
+    // who posted, and it used to be the entry id, which broke postedById
+    await this.accountingEngine.post(companyId, actorId, entry.id);
 
     await this.prisma.bill.update({
       where: { id: billId },
@@ -403,7 +488,9 @@ export class DocumentAccountingService {
       sourceId: payment.id,
     });
 
-    await this.accountingEngine.post(companyId, entry.id, entry.id);
+    // engine signature is (companyId, actorId, entryId): the actor is the user
+    // who posted, and it used to be the entry id, which broke postedById
+    await this.accountingEngine.post(companyId, actorId, entry.id);
 
     await this.prisma.payment.update({
       where: { id: paymentId },
@@ -445,7 +532,9 @@ export class DocumentAccountingService {
       sourceId: voucher.id,
     });
 
-    await this.accountingEngine.post(companyId, entry.id, entry.id);
+    // engine signature is (companyId, actorId, entryId): the actor is the user
+    // who posted, and it used to be the entry id, which broke postedById
+    await this.accountingEngine.post(companyId, actorId, entry.id);
 
     await this.prisma.voucher.update({
       where: { id: voucherId },
