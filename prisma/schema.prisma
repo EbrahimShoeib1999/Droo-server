@@ -1486,6 +1486,11 @@ model Invoice {
   qrIssuedAt         DateTime?
   sellerName         String?
   sellerVatNumber    String?
+  // the readable identity the paper needs next to the QR: the buyer sees the
+  // address and the commercial register, and both come from the company row
+  // the QR was made from
+  sellerAddress      String?
+  sellerCrNumber     String?
   notes              String?
   termsAndConditions String?
   journalEntryId     String?

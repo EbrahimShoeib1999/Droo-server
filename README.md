@@ -49,6 +49,13 @@ npm run start                 # or: npm run dev
   2 seller VAT number, 3 issue timestamp (`2022-02-21T12:13:57Z`), 4 invoice
   total including VAT, 5 VAT total. Amounts carry two decimals. Tags 6-9 belong
   to phase 2 and are not produced.
+- The readable seller identity travels with the invoice: `sellerName`,
+  `sellerVatNumber`, `sellerAddress`, `sellerCrNumber`. They are snapshotted on
+  the row when it is issued, from the same company row the QR was made from, and
+  returned by `GET /finance/invoices/:id`, the list, and the post response. A
+  draft shows the company's current values instead.
+- Posting is refused when the company has no address: the printed tax invoice
+  has to show one.
 - `npm run check:date-bounds` and the QR helpers live in
   `src/finance/zatca-qr.ts`; `encodeZatcaQr`/`decodeZatcaQr` are what the tests
   and the demo seed use.

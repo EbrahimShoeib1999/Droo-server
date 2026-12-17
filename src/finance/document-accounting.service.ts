@@ -385,12 +385,24 @@ export class DocumentAccountingService {
     // the document is refused here rather than printed with a blank identity.
     const company = await this.prisma.company.findFirst({
       where: { id: companyId, deletedAt: null },
-      select: { name: true, nameAr: true, vatNumber: true, commercialRegister: true },
+      select: {
+        name: true,
+        nameAr: true,
+        address: true,
+        vatNumber: true,
+        commercialRegister: true,
+      },
     });
     if (!company) throw new NotFoundException("Company not found");
     const sellerName = (company.nameAr?.trim() || company.name?.trim() || "").trim();
     const sellerVatNumber = assertSaudiVatNumber(company.vatNumber, "Company VAT number");
-    assertSellerRegistration(company.commercialRegister);
+    const sellerCrNumber = assertSellerRegistration(company.commercialRegister);
+    const sellerAddress = (company.address ?? "").trim();
+    if (!sellerAddress) {
+      throw new BadRequestException(
+        "Company address is required before a tax invoice can be issued",
+      );
+    }
 
     // A standard tax invoice names the buyer's VAT number; a buyer without one
     // gets a simplified invoice. A screen that asked for the standard document
@@ -466,6 +478,8 @@ export class DocumentAccountingService {
           qrIssuedAt,
           sellerName,
           sellerVatNumber,
+          sellerAddress,
+          sellerCrNumber,
         },
       });
       return issued;
@@ -494,6 +508,8 @@ export class DocumentAccountingService {
       qrIssuedAt: issued.qrIssuedAt,
       sellerName: issued.sellerName,
       sellerVatNumber: issued.sellerVatNumber,
+      sellerAddress: issued.sellerAddress,
+      sellerCrNumber: issued.sellerCrNumber,
       grandTotal: issued.grandTotal,
       totalTax: issued.totalTax,
       currency: issued.currency,

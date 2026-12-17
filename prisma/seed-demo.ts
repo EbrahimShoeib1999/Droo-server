@@ -28,6 +28,8 @@ const COMPANY_NAME = "شركة رمال للتجارة";
 const COMPANY_VAT = "300000000000003";
 // commercial register: 10 digits
 const COMPANY_CR = "1010123456";
+// the address printed on every tax invoice
+const COMPANY_ADDRESS = "طريق الملك فهد، حي العليا، الرياض 12211، المملكة العربية السعودية";
 const PASSWORD = "Demo!Pass#2026";
 const YEAR = new Date().getFullYear();
 
@@ -104,6 +106,7 @@ async function main() {
       timezone: TIMEZONE,
       vatNumber: COMPANY_VAT,
       commercialRegister: COMPANY_CR,
+      address: COMPANY_ADDRESS,
       ownerId,
     },
     create: {
@@ -113,6 +116,7 @@ async function main() {
       timezone: TIMEZONE,
       vatNumber: COMPANY_VAT,
       commercialRegister: COMPANY_CR,
+      address: COMPANY_ADDRESS,
       ownerId,
       status: "ACTIVE",
       settings: {},
@@ -409,7 +413,17 @@ async function main() {
 
     const savedInvoice = await prisma.invoice.upsert({
       where: { companyId_invoiceNumber: { companyId: COMPANY_ID, invoiceNumber: invoice.number } },
-      update: { journalEntryId: entry.id, grandTotal, subTotal, totalTax, qrCode, qrIssuedAt, invoiceType },
+      update: {
+        journalEntryId: entry.id,
+        grandTotal,
+        subTotal,
+        totalTax,
+        qrCode,
+        qrIssuedAt,
+        invoiceType,
+        sellerAddress: COMPANY_ADDRESS,
+        sellerCrNumber: COMPANY_CR,
+      },
       create: {
         companyId: COMPANY_ID,
         invoiceNumber: invoice.number,
@@ -419,6 +433,8 @@ async function main() {
         qrIssuedAt,
         sellerName: COMPANY_NAME,
         sellerVatNumber: COMPANY_VAT,
+        sellerAddress: COMPANY_ADDRESS,
+        sellerCrNumber: COMPANY_CR,
         customerId: invoice.customerId,
         customerName: CUSTOMERS.find((c) => c.id === invoice.customerId)?.name,
         issueDate: new Date(`${YEAR}-03-15T00:00:00.000Z`),
@@ -443,6 +459,13 @@ async function main() {
       },
     });
   }
+
+  // the seller identity on the seeded invoices is refreshed even when the
+  // invoice itself was already written by an earlier run
+  await prisma.invoice.updateMany({
+    where: { companyId: COMPANY_ID, invoiceNumber: { startsWith: "RML-" } },
+    data: { sellerAddress: COMPANY_ADDRESS, sellerCrNumber: COMPANY_CR },
+  });
 
   // one payroll run for the current month, posted with a balanced entry
   const month = `${YEAR}-12`;

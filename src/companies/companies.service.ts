@@ -21,6 +21,8 @@ export class CreateCompanyDto {
   vatNumber?: string;
   /** Commercial register (10 digits) or a Baladi licence number. */
   commercialRegister?: string;
+  /** Printed on every tax invoice, so it is required before one can be issued. */
+  address?: string;
   settings?: Record<string, unknown>;
 }
 
@@ -30,6 +32,7 @@ export class UpdateCompanyDto {
   defaultCurrency?: string;
   vatNumber?: string;
   commercialRegister?: string;
+  address?: string;
   settings?: Record<string, unknown>;
 }
 
@@ -218,6 +221,7 @@ export class CompaniesService {
             timezone: timeZoneForCurrency(defaultCurrency),
             vatNumber: data.vatNumber?.trim() || null,
             commercialRegister: data.commercialRegister?.trim() || null,
+            address: data.address?.trim() || null,
             settings: (data.settings ?? {}) as Prisma.InputJsonValue,
             ownerId: ownerUserId,
             status: "ACTIVE",
@@ -340,6 +344,7 @@ export class CompaniesService {
         ...(data.commercialRegister !== undefined && {
           commercialRegister: data.commercialRegister.trim() || null,
         }),
+        ...(data.address !== undefined && { address: data.address.trim() || null }),
         ...(data.settings !== undefined && { settings: data.settings as Prisma.InputJsonValue }),
       },
     });

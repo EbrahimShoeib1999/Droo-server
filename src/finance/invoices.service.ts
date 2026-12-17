@@ -265,6 +265,8 @@ export class InvoicesService {
     qrIssuedAt: string | null;
     sellerName: string | null;
     sellerVatNumber: string | null;
+    sellerAddress: string | null;
+    sellerCrNumber: string | null;
     tags: (ZatcaQrTag & { name: string })[];
     verified: boolean;
   }> {
@@ -299,6 +301,8 @@ export class InvoicesService {
       qrIssuedAt: invoice.qrIssuedAt.toISOString(),
       sellerName: invoice.sellerName,
       sellerVatNumber: invoice.sellerVatNumber,
+      sellerAddress: invoice.sellerAddress,
+      sellerCrNumber: invoice.sellerCrNumber,
       tags: tags.map((t) => ({ ...t, name: names[t.tag] ?? `tag${t.tag}` })),
       verified: valid,
     };
@@ -320,7 +324,36 @@ export class InvoicesService {
     if (!invoice || invoice.deletedAt) {
       throw new NotFoundException("Invoice not found");
     }
-    return invoice;
+    // An issued invoice carries the seller identity it was made from; a draft
+    // shows the company's current one so the screen can render the document it
+    // is about to issue. Either way the seller fields come from the company row,
+    // never from the screen, so the paper and the QR cannot disagree.
+    if (
+      invoice.sellerName &&
+      invoice.sellerVatNumber &&
+      invoice.sellerAddress &&
+      invoice.sellerCrNumber
+    ) {
+      return invoice;
+    }
+    const company = await this.prisma.company.findFirst({
+      where: { id: companyId, deletedAt: null },
+      select: {
+        name: true,
+        nameAr: true,
+        address: true,
+        vatNumber: true,
+        commercialRegister: true,
+      },
+    });
+    if (!company) return invoice;
+    return {
+      ...invoice,
+      sellerName: invoice.sellerName ?? (company.nameAr?.trim() || company.name),
+      sellerVatNumber: invoice.sellerVatNumber ?? company.vatNumber,
+      sellerAddress: invoice.sellerAddress ?? company.address,
+      sellerCrNumber: invoice.sellerCrNumber ?? company.commercialRegister,
+    };
   }
 
   async update(id: string, data: Partial<CreateInvoiceDto>, companyId: string, actorId?: string) {
