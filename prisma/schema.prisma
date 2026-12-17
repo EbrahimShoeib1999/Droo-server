@@ -2010,6 +2010,7 @@ model BankAccount {
   isReconciled    Boolean          @default(false)
   lastReconciledAt DateTime?
   fees            Int              @default(0)
+  statementLines  BankStatementLine[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
   deletedAt       DateTime?
@@ -2038,9 +2039,40 @@ model BankReconciliation {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
   company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lines             BankStatementLine[]
 
   @@unique([bankAccountId, statementDate])
   @@index([companyId, status])
+}
+
+/// One row of the bank's own statement: the bank says this money moved, and the
+/// books have to explain it. A line is matched to the journal line or payment
+/// that accounts for it, and stays matched once it is.
+model BankStatementLine {
+  id                 String   @id @default(cuid())
+  companyId          String
+  bankAccountId      String
+  bankAccount        BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Cascade)
+  reconciliationId   String?
+  reconciliation     BankReconciliation? @relation(fields: [reconciliationId], references: [id], onDelete: SetNull)
+  statementDate      DateTime
+  valueDate          DateTime?
+  amount             Int      // absolute value in minor units
+  direction          String   @default("in") // in (deposit) or out (withdrawal)
+  reference          String?
+  description        String?
+  importedFrom       String?  // csv, json, manual
+  matchJournalEntryId String?
+  matchJournalItemId  String?
+  matchPaymentId      String?
+  matchedAt          DateTime?
+  matchedById        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([companyId, bankAccountId, statementDate])
+  @@index([reconciliationId])
+  @@index([companyId, matchedAt])
 }
 
 // ============================================================================

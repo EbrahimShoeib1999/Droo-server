@@ -11,7 +11,11 @@ import {
 } from "@nestjs/common";
 import { IsEnum, IsNumber, IsOptional, IsString, IsDateString, ValidateNested, Min } from "class-validator";
 import { Type } from "class-transformer";
-import { BankReconciliationService } from "./bank-reconciliation.service.js";
+import {
+  BankReconciliationService,
+  ImportStatementDto,
+  MatchStatementLineDto,
+} from "./bank-reconciliation.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -69,6 +73,51 @@ export class UpdateBankReconciliationBody {
   reconciledById?: string;
 }
 
+export class ImportStatementBody {
+  @IsString()
+  bankAccountId!: string;
+
+  @IsDateString()
+  statementDate!: string;
+
+  @IsOptional()
+  @IsString()
+  format?: string;
+
+  // the CSV text of the statement, or lines[] as JSON
+  @IsOptional()
+  @IsString()
+  content?: string;
+
+  @IsOptional()
+  lines?: any[];
+
+  @IsOptional()
+  @IsNumber()
+  statementBalance?: number;
+}
+
+export class MatchStatementLineBody {
+  @IsOptional()
+  @IsString()
+  journalItemId?: string;
+
+  @IsOptional()
+  @IsString()
+  journalEntryId?: string;
+
+  @IsOptional()
+  @IsString()
+  paymentId?: string;
+}
+
+export class CompleteReconciliationBody {
+  // where a difference between the statement and the books is posted
+  @IsOptional()
+  @IsString()
+  differenceAccountId?: string;
+}
+
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
 @Controller("finance/bank-reconciliations")
@@ -94,6 +143,75 @@ export class BankReconciliationController {
       limit: limit ? Number(limit) : undefined,
       offset: offset ? Number(offset) : undefined,
     });
+  }
+
+  // declared before ":id", or the static path would be read as an id
+  @Get("lines")
+  @RequirePermission("finance.bank.reconcile")
+  @ResponseMessage("Bank statement lines listed")
+  async listLines(
+    @CurrentUser() user: any,
+    @Query("bankAccountId") bankAccountId?: string,
+    @Query("reconciliationId") reconciliationId?: string,
+    @Query("unmatched") unmatched?: string,
+  ) {
+    return this.reconciliationService.listLines(user.companyId, {
+      bankAccountId,
+      reconciliationId,
+      unmatchedOnly: unmatched === "true" || unmatched === "1",
+    });
+  }
+
+  @Post("import")
+  @RequirePermission("finance.bank.reconcile")
+  @ResponseMessage("Bank statement imported")
+  async importStatement(@Body() body: ImportStatementBody, @CurrentUser() user: any) {
+    return this.reconciliationService.importStatement(
+      user.companyId,
+      user.id ?? user.userId,
+      body as ImportStatementDto,
+    );
+  }
+
+  @Get(":id/lines")
+  @RequirePermission("finance.bank.reconcile")
+  @ResponseMessage("Bank statement lines listed")
+  async linesOf(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.reconciliationService.listLines(user.companyId, { reconciliationId: id });
+  }
+
+  @Post(":id/lines/:lineId/match")
+  @RequirePermission("finance.bank.reconcile")
+  @ResponseMessage("Statement line matched")
+  async matchLine(
+    @Param("id") id: string,
+    @Param("lineId") lineId: string,
+    @Body() body: MatchStatementLineBody,
+    @CurrentUser() user: any,
+  ) {
+    return this.reconciliationService.matchLine(
+      user.companyId,
+      id,
+      lineId,
+      body as MatchStatementLineDto,
+      user.id ?? user.userId,
+    );
+  }
+
+  @Delete(":id/lines/:lineId/match")
+  @RequirePermission("finance.bank.reconcile")
+  @ResponseMessage("Statement line unmatched")
+  async unmatchLine(
+    @Param("id") id: string,
+    @Param("lineId") lineId: string,
+    @CurrentUser() user: any,
+  ) {
+    return this.reconciliationService.unmatchLine(
+      user.companyId,
+      id,
+      lineId,
+      user.id ?? user.userId,
+    );
   }
 
   @Get(":id")
@@ -137,8 +255,17 @@ export class BankReconciliationController {
   @Post(":id/complete")
   @RequirePermission("finance.bank.reconcile")
   @ResponseMessage("Bank reconciliation completed")
-  async complete(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.reconciliationService.complete(id, user.companyId, user.id ?? user.userId);
+  async complete(
+    @Param("id") id: string,
+    @Body() body: CompleteReconciliationBody,
+    @CurrentUser() user: any,
+  ) {
+    return this.reconciliationService.complete(
+      id,
+      user.companyId,
+      user.id ?? user.userId,
+      body ?? {},
+    );
   }
 
   @Delete(":id")
