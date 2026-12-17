@@ -70,6 +70,14 @@ export class NotificationsService {
     return list.map(mapNotificationToResponse);
   }
 
+  async findOne(companyId: string, userId: string, id: string) {
+    const row = await this.prisma.crmNotification.findFirst({
+      where: { id, companyId, userId },
+    });
+    if (!row) throw new NotFoundException("Notification not found");
+    return mapNotificationToResponse(row);
+  }
+
   async getUnreadCount(companyId: string, userId: string) {
     const count = await this.prisma.crmNotification.count({
       where: {

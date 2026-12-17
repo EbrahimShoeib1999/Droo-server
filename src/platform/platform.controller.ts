@@ -1528,11 +1528,13 @@ export class PlatformController {
   @Get("modules")
   async listModules(@Query("isActive") isActive?: string) {
     const where = isActive !== undefined ? { isActive: isActive === "true" } : {};
-    return this.prisma.moduleCatalog.findMany({
+    const rows = await this.prisma.moduleCatalog.findMany({
       where,
       include: { planEntitlements: true, companyModules: { take: 5 } },
       orderBy: { key: "asc" },
     });
+    // the platform screen binds `enabled`; the column is isActive
+    return rows.map((row) => ({ ...row, enabled: row.isActive, version: "1.0.0" }));
   }
 
   @PlatformOnly()
@@ -1663,10 +1665,28 @@ export class PlatformController {
     if (!company) {
       throw new NotFoundException("Company not found");
     }
-    return this.prisma.companyModule.findMany({
+    const rows = await this.prisma.companyModule.findMany({
       where: { companyId },
       include: { module: true },
       orderBy: { moduleKey: "asc" },
+    });
+    // the screen binds `enabled` plus who/when last overrode the module
+    const overrides = await this.prisma.platformModuleOverride.findMany({
+      where: { companyId },
+      orderBy: { createdAt: "desc" },
+      select: { moduleKey: true, overrideType: true, actorUserId: true, createdAt: true },
+    });
+    const latest = new Map<string, (typeof overrides)[number]>();
+    for (const o of overrides) if (!latest.has(o.moduleKey)) latest.set(o.moduleKey, o);
+    return rows.map((row) => {
+      const o = latest.get(row.moduleKey);
+      return {
+        ...row,
+        enabled: row.isEnabled,
+        overriddenAt: o?.createdAt ?? null,
+        overriddenBy: o?.actorUserId ?? null,
+        overrideType: o?.overrideType ?? null,
+      };
     });
   }
 
