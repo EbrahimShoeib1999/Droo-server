@@ -24,7 +24,8 @@
     "test:platform": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-platform.json --runInBand --forceExit",
     "test:platform:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --forceExit --testPathPatterns=platform",
     "swagger:check": "node scripts/swagger-check.mjs",
-    "check:security": "node scripts/check-no-obfuscated-loader.mjs"
+    "check:security": "node scripts/check-no-obfuscated-loader.mjs",
+    "seed:demo": "tsx prisma/seed-demo.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.4.2",
