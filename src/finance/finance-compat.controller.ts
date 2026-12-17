@@ -16,6 +16,7 @@ import { ResponseMessage } from "../common/decorators/response-message.decorator
 import { PrismaService } from "../common/prisma.service.js";
 import { PaymentsService } from "./payments.service.js";
 import { InvoicePaymentsService } from "./invoice-payments.service.js";
+import { DocumentAccountingService } from "./document-accounting.service.js";
 
 /**
  * Routes the accounting screens call that are mounted elsewhere in the finance
@@ -31,6 +32,7 @@ export class FinanceCompatController {
     private readonly prisma: PrismaService,
     private readonly payments: PaymentsService,
     private readonly invoicePayments: InvoicePaymentsService,
+    private readonly documentAccounting: DocumentAccountingService,
   ) {}
 
   @Get("invoices/payments")
@@ -92,18 +94,32 @@ export class FinanceCompatController {
   @RequirePermission("finance.reports.view")
   @ResponseMessage("Default accounts")
   async defaultAccounts(@CurrentUser() user: any) {
-    // the accounting defaults the document screens prefill from
-    const accounts = await this.prisma.account.findMany({
-      where: { companyId: user.companyId, isActive: true },
-      select: { id: true, code: true, name: true, type: true },
-    });
-    const pick = (type: string) => accounts.find((a) => a.type === type) ?? null;
+    // The document screens prefill from this, so it has to answer with the same
+    // accounts the posting engine books to. Picking the first account of each
+    // type returned cash as "receivable" and VAT as "payable", which would have
+    // posted every document against the wrong accounts.
+    const defaults = (await this.documentAccounting.getDefaultAccounts(user.companyId)) as Record<
+      string,
+      string | undefined
+    >;
+    const ids = [...new Set(Object.values(defaults).filter((v): v is string => typeof v === "string"))];
+    const accounts = ids.length
+      ? await this.prisma.account.findMany({
+          where: { id: { in: ids }, companyId: user.companyId },
+          select: { id: true, code: true, name: true, type: true },
+        })
+      : [];
+    const byId = new Map(accounts.map((a) => [a.id, a]));
+    const pick = (slot: string) => {
+      const id = defaults[slot];
+      return id ? byId.get(id) ?? null : null;
+    };
     return {
-      receivable: pick("ASSET"),
-      payable: pick("LIABILITY"),
-      revenue: pick("INCOME"),
-      expense: pick("EXPENSE"),
-      tax: pick("LIABILITY"),
+      receivable: pick("tradeReceivables"),
+      payable: pick("tradePayables"),
+      revenue: pick("salesRevenue"),
+      expense: pick("expenseAccountId"),
+      tax: pick("vatPayable"),
     };
   }
 }
