@@ -7,6 +7,7 @@ import {
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 @Injectable()
 export class RealEstateService {
@@ -170,6 +171,10 @@ export class RealEstateService {
 
   async createUnit(companyId: string, actorId: string, dto: Record<string, any>) {
     await this.getProperty(companyId, dto.propertyId);
+    await assertTenantRefs(companyId, [
+      { value: dto.buildingId, model: this.prisma.remBuilding, label: "building" },
+      // floorId is a free-form label: there is no floor table to check against
+    ]);
     const created = await this.prisma.$transaction(async (tx) => {
       const code = dto.code ?? (await this.nextCode(tx, companyId, "UNT", "remUnit"));
       return tx.remUnit.create({

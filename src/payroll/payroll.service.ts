@@ -185,7 +185,11 @@ export class PayrollService {
     if (!period) throw new NotFoundException("Payroll period not found");
     if (period.isClosed) throw new BadRequestException("Payroll period is closed");
 
-    const currency = input.currency ?? "SAR";
+    const companyRow = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    const currency = input.currency ?? companyRow?.defaultCurrency ?? "SAR";
     const overtimeByEmployeeId = input.overtimeByEmployeeId ?? {};
     for (const [employeeId, amount] of Object.entries(overtimeByEmployeeId)) {
       assertNonNegativeInt(amount, `overtimeByEmployeeId.${employeeId}`);

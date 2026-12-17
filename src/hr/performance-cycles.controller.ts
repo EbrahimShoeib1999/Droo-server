@@ -18,6 +18,7 @@ import { ResponseMessage } from "../common/decorators/response-message.decorator
 import { PrismaService } from "../common/prisma.service.js";
 import { assertStateValues } from "../common/state-values.js";
 import { dayBound } from "../common/date-bounds.js";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 /**
  * Performance review rounds. The people screen lists cycles, creates one,
@@ -121,6 +122,9 @@ export class PerformanceCyclesController {
       where: { id, companyId: user.companyId },
     });
     if (!cycle) throw new NotFoundException("Performance cycle not found");
+    await assertTenantRefs(user.companyId, [
+      { value: employeeId, model: this.prisma.employee, label: "employee", softDelete: true },
+    ]);
     const points = body?.points === undefined || body?.points === null ? null : Number(body.points);
     return this.prisma.performanceAppraisal.upsert({
       where: { cycleId_employeeId: { cycleId: id, employeeId } },

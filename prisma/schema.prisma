@@ -101,7 +101,7 @@ model Company {
   onboardingStartedAt       DateTime?
   onboardingCompletedAt     DateTime?
   primaryActivity           String?
-  defaultCurrency           String                     @default("SAR")
+  defaultCurrency           String                     @default("EGP")
   settings                  Json?
   ownerId                   String?
   createdAt                 DateTime                   @default(now())

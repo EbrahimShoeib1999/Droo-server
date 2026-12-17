@@ -8,6 +8,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { Prisma, VoucherType } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateVoucherItemDto {
   accountId!: string;
@@ -98,6 +99,28 @@ export class VouchersService {
     const accounts = await this.prisma.account.findMany({
       where: { id: { in: accountIds }, companyId: data.companyId, deletedAt: null },
     });
+    // partyId is polymorphic: the party type decides which table has to own it
+    const partyModels: Record<string, any> = {
+      customer: this.prisma.customer,
+      vendor: this.prisma.fmVendor,
+      employee: this.prisma.employee,
+    };
+    await assertTenantRefs(
+      data.companyId,
+      items.map((item: any, index: number) => ({
+        value: item.partyId,
+        model: partyModels[String(item.partyType ?? "").toLowerCase()],
+        label: `party on line ${index + 1}`,
+      })).filter((ref: any) => ref.model),
+    );
+    for (const item of items as any[]) {
+      if (item.partyId && !partyModels[String(item.partyType ?? "").toLowerCase()]) {
+        throw new BadRequestException(
+          `Line ${item.partyId}: partyType must be customer, vendor or employee`,
+        );
+      }
+    }
+
     if (accounts.length !== accountIds.length) {
       throw new NotFoundException("One or more accounts not found or not accessible");
     }

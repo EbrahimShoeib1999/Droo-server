@@ -249,8 +249,12 @@ export class ProjectsService {
       ];
     }
 
-    const limit = filter.limit ?? 50;
-    const offset = filter.offset ?? 0;
+    // limit/offset are the canonical names; page/pageSize are accepted too so a
+    // caller that pages the usual way gets a page, not a 400
+    const pageSize = filter.pageSize ?? filter.limit ?? 50;
+    const limit = Math.min(Math.max(pageSize, 1), 100);
+    const offset =
+      filter.offset ?? (filter.page ? Math.max(0, (filter.page - 1) * limit) : 0);
 
     const [records, total] = await Promise.all([
       this.prisma.project.findMany({
@@ -563,6 +567,25 @@ export class ProjectsService {
         assigneeId: true,
         dueDate: true,
       },
+    });
+  }
+
+  /**
+   * Sprints belong to the company and tasks point at them, so a project's
+   * sprints are the ones its own tasks are planned in.
+   */
+  async listSprints(companyId: string, projectId: string) {
+    await this.loadOwned(companyId, projectId);
+    const rows = await this.prisma.departmentTask.findMany({
+      where: { companyId, projectId, deletedAt: null, sprintId: { not: null } },
+      select: { sprintId: true },
+      distinct: ["sprintId"],
+    });
+    const sprintIds = rows.map((r) => r.sprintId!).filter(Boolean);
+    if (sprintIds.length === 0) return [];
+    return this.prisma.sprint.findMany({
+      where: { companyId, id: { in: sprintIds }, deletedAt: null },
+      orderBy: { startDate: "desc" },
     });
   }
 

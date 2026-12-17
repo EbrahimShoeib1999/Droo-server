@@ -9,6 +9,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { PERMISSION_ATOMS } from "../permissions/manifest.js";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateEmployeeDto {
   userId!: string;
@@ -259,6 +260,11 @@ export class EmployeesService {
     if (existingByUser) {
       throw new BadRequestException("An employee record already exists for this user");
     }
+
+    await assertTenantRefs(data.companyId, [
+      { value: data.departmentId, model: this.prisma.department, label: "department", softDelete: true },
+      { value: data.workLocationId, model: this.prisma.workLocation, label: "work location" },
+    ]);
 
     if (data.branchId) {
       const branch = await this.prisma.branch.findUnique({

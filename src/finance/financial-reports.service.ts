@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, InternalServerErrorException } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { Prisma, AccountType } from "@prisma/client";
 
@@ -415,28 +415,32 @@ export class FinancialReportsService {
       const balance = balances.get(account.id) ?? 0;
       if (balance === 0) continue;
 
-      const absBalance = Math.abs(balance);
-      const entry = { accountId: account.id, accountCode: account.code, accountName: account.name, amount: absBalance };
+      // Signed, not absolute: an asset account holding a credit balance (a bank
+      // overdrawn after paying a bill before any money came in) reduces assets
+      // instead of adding to them. Liabilities and equity hold credits, so their
+      // sign is flipped to read as positive amounts.
+      const amount = account.type === AccountType.ASSET ? balance : -balance;
+      const entry = { accountId: account.id, accountCode: account.code, accountName: account.name, amount };
 
       if (account.type === AccountType.ASSET) {
         if (account.subType === "current") {
           assets.current.push(entry);
-          assets.totalCurrent += absBalance;
+          assets.totalCurrent += amount;
         } else {
           assets.nonCurrent.push(entry);
-          assets.totalNonCurrent += absBalance;
+          assets.totalNonCurrent += amount;
         }
       } else if (account.type === AccountType.LIABILITY) {
         if (account.subType === "current") {
           liabilities.current.push(entry);
-          liabilities.totalCurrent += absBalance;
+          liabilities.totalCurrent += amount;
         } else {
           liabilities.nonCurrent.push(entry);
-          liabilities.totalNonCurrent += absBalance;
+          liabilities.totalNonCurrent += amount;
         }
       } else if (account.type === AccountType.EQUITY) {
         equity.push(entry);
-        totalEquity += absBalance;
+        totalEquity += amount;
       }
     }
 
@@ -464,7 +468,7 @@ export class FinancialReportsService {
     const currency = await this.currencyOf(companyId);
 
     // flat totals for the screen, sectioned detail for anything deeper
-    return {
+    const result = {
       asOfDate: asOfDate.toISOString().split("T")[0],
       currency,
       assets: assets.totalAssets,
@@ -479,5 +483,24 @@ export class FinancialReportsService {
       equityDetail: equity,
       isBalanced: assets.totalAssets === liabilities.totalLiabilities + totalEquity + netIncome,
     };
+
+    // A balance sheet that does not balance is a defect in the books, not a
+    // report that politely says "false": the caller gets an error carrying the
+    // numbers instead of a page nobody can trust.
+    if (!result.isBalanced) {
+      throw new InternalServerErrorException({
+        code: "BALANCE_SHEET_UNBALANCED",
+        message: "The balance sheet does not balance; the ledger needs review",
+        details: {
+          totalAssets: result.totalAssets,
+          totalLiabilities: result.totalLiabilities,
+          totalEquity: result.totalEquity,
+          netIncome: result.netIncome,
+          difference:
+            result.totalAssets - (result.totalLiabilities + result.totalEquity + result.netIncome),
+        },
+      });
+    }
+    return result;
   }
 }

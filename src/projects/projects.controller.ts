@@ -155,6 +155,13 @@ export class ProjectsController {
     return this.projectsService.listTasks(user.companyId, id);
   }
 
+  @Get(":id/sprints")
+  @RequirePermission("projects.view")
+  @ResponseMessage("Project sprints listed")
+  async listSprints(@CurrentUser() user: any, @Param("id") id: string) {
+    return this.projectsService.listSprints(user.companyId, id);
+  }
+
   @Get(":id/stats")
   @RequirePermission("projects.view")
   @ResponseMessage("Project stats retrieved")

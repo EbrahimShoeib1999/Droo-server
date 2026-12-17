@@ -6,6 +6,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, ScheduleMode, ThresholdMode, ThresholdActionKind } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 interface ScheduleValues {
   startTime: string;
@@ -384,6 +385,10 @@ export class ScheduleAssignmentsService {
     if (dto.scope === "group" && !dto.department) {
       throw new BadRequestException("department is required for group scope");
     }
+
+    await assertTenantRefs(companyId, [
+      { value: dto.employeeId, model: this.prisma.employee, label: "employee", softDelete: true },
+    ]);
 
     const template = await this.prisma.scheduleTemplate.findUnique({
       where: { id: dto.templateId, companyId },

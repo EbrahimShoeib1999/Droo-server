@@ -8,6 +8,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { resolveCompanyCurrency } from "./company-currency.js";
 import { Prisma, JournalEntryStatus } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export interface CreateJournalDto {
   code: string;
@@ -297,6 +298,14 @@ export class JournalEntriesService {
     if (accounts.length !== accountIds.length) {
       throw new NotFoundException("One or more accounts not found or not accessible");
     }
+
+    await assertTenantRefs(companyId, [
+      ...dto.lines.map((line: any, index: number) => ({
+        value: line.costCenterId,
+        model: this.prisma.costCenter,
+        label: `cost center on line ${index + 1}`,
+      })),
+    ]);
 
     for (const line of dto.lines) {
       const account = accounts.find((a) => a.id === line.accountId);
