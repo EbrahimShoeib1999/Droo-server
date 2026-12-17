@@ -1,11 +1,5 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
-import { CrmNotificationType } from "@prisma/client";
 
 export class CreateNotificationDto {
   userId!: string;
@@ -15,108 +9,94 @@ export class CreateNotificationDto {
   entityType?: string;
   entityId?: string;
   read?: boolean;
+  params?: Record<string, unknown>;
 }
 
-export function mapNotificationTypeToPrisma(type?: string | null): CrmNotificationType {
-  if (!type) return CrmNotificationType.GENERAL;
-  const t = type.trim().toUpperCase();
-  switch (t) {
-    case "ASSIGNMENT":
-      return CrmNotificationType.ASSIGNMENT;
-    case "DEAL_STAGE":
-      return CrmNotificationType.DEAL_STAGE;
-    case "LEAD_ASSIGNED":
-      return CrmNotificationType.LEAD_ASSIGNED;
-    case "REMINDER":
-      return CrmNotificationType.REMINDER;
-    case "GENERAL":
-      return CrmNotificationType.GENERAL;
-    default:
-      if (Object.values(CrmNotificationType).includes(type as CrmNotificationType)) {
-        return type as CrmNotificationType;
-      }
-      return CrmNotificationType.GENERAL;
-  }
-}
-
-function mapNotificationToResponse(n: any) {
-  return {
-    id: n.id,
-    userId: n.userId,
-    type: n.type ? n.type.toLowerCase() : "general",
-    title: n.title,
-    body: n.body,
-    entityType: n.entityType ?? undefined,
-    entityId: n.entityId ?? undefined,
-    read: n.read,
-    createdAt: n.createdAt instanceof Date ? n.createdAt.toISOString() : n.createdAt,
-    updatedAt: n.updatedAt instanceof Date ? n.updatedAt.toISOString() : n.updatedAt,
-  };
-}
-
+/**
+ * The CRM notification routes are the same inbox as /notifications: one table
+ * (AppNotification), one envelope, the same type/params/keys. The old CRM table
+ * is gone; these methods only translate the CRM screen's field names
+ * (body/read/entityType/entityId) onto the shared row.
+ */
 @Injectable()
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId: string, userId: string) {
-    const list = await this.prisma.crmNotification.findMany({
-      where: {
-        companyId,
-        userId,
-      },
-      orderBy: { createdAt: "desc" },
-    });
+  /** Machine key: a CRM type like DEAL_STAGE becomes deal_stage. */
+  static toTypeKey(type?: string | null): string {
+    if (!type || !type.trim()) return "general";
+    return type.trim().toLowerCase();
+  }
 
-    return list.map(mapNotificationToResponse);
+  private present(row: any) {
+    const params = (row.params ?? {}) as Record<string, unknown>;
+    return {
+      id: row.id,
+      companyId: row.companyId,
+      userId: row.userId,
+      type: row.type,
+      title: row.title,
+      message: row.message,
+      // the CRM screen's own field names, kept so it keeps working
+      body: row.message,
+      read: row.isRead,
+      entityType: (params.entityType as string) ?? null,
+      entityId: (params.entityId as string) ?? null,
+      params,
+      titleKey: row.titleKey,
+      bodyKey: row.bodyKey,
+      link: row.link,
+      isRead: row.isRead,
+      readAt: row.readAt,
+      createdAt: row.createdAt,
+    };
+  }
+
+  async findAll(companyId: string, userId: string, opts: { page?: number; limit?: number; unreadOnly?: boolean; type?: string } = {}) {
+    const page = Math.max(1, opts.page ?? 1);
+    const limit = Math.min(100, Math.max(1, opts.limit ?? 20));
+    const where: any = { companyId, userId };
+    if (opts.unreadOnly) where.isRead = false;
+    if (opts.type) where.type = opts.type;
+    const [rows, total, unreadCount] = await Promise.all([
+      this.prisma.appNotification.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.appNotification.count({ where }),
+      this.prisma.appNotification.count({ where: { companyId, userId, isRead: false } }),
+    ]);
+    return { items: rows.map((row) => this.present(row)), total, page, limit, unreadCount };
   }
 
   async findOne(companyId: string, userId: string, id: string) {
-    const row = await this.prisma.crmNotification.findFirst({
-      where: { id, companyId, userId },
-    });
+    const row = await this.prisma.appNotification.findFirst({ where: { id, companyId, userId } });
     if (!row) throw new NotFoundException("Notification not found");
-    return mapNotificationToResponse(row);
+    return this.present(row);
   }
 
   async getUnreadCount(companyId: string, userId: string) {
-    const count = await this.prisma.crmNotification.count({
-      where: {
-        companyId,
-        userId,
-        read: false,
-      },
-    });
-
-    return { count };
+    const count = await this.prisma.appNotification.count({ where: { companyId, userId, isRead: false } });
+    return { count, unreadCount: count };
   }
 
   async markAsRead(id: string, companyId: string, userId: string) {
-    const existing = await this.prisma.crmNotification.findFirst({
-      where: { id, companyId, userId },
-    });
-
-    if (!existing) {
-      throw new NotFoundException("Notification not found");
-    }
-
-    const updated = await this.prisma.crmNotification.update({
+    const existing = await this.prisma.appNotification.findFirst({ where: { id, companyId, userId } });
+    if (!existing) throw new NotFoundException("Notification not found");
+    const updated = await this.prisma.appNotification.update({
       where: { id },
-      data: { read: true },
+      data: { isRead: true, readAt: new Date() },
     });
-
-    return mapNotificationToResponse(updated);
+    return this.present(updated);
   }
 
   async markAllAsRead(companyId: string, userId: string) {
-    const result = await this.prisma.crmNotification.updateMany({
-      where: {
-        companyId,
-        userId,
-        read: false,
-      },
-      data: { read: true },
+    const result = await this.prisma.appNotification.updateMany({
+      where: { companyId, userId, isRead: false },
+      data: { isRead: true, readAt: new Date() },
     });
-
     return { count: result.count, success: true };
   }
 
@@ -131,141 +111,77 @@ export class NotificationsService {
       throw new BadRequestException("Notification body is required");
     }
 
-    // Verify recipient belongs to the same company
     const member = await this.prisma.companyMembership.findFirst({
-      where: {
-        companyId,
-        userId: data.userId,
-        status: "ACTIVE",
-      },
+      where: { companyId, userId: data.userId, status: "ACTIVE" },
     });
+    if (!member) throw new BadRequestException("Target user does not belong to your company");
 
-    if (!member) {
-      throw new BadRequestException("Target user does not belong to your company");
-    }
-
-    // Verify actor has permission to create notifications (ADMIN, SUPER_ADMIN, or MANAGER)
     const actorMembership = await this.prisma.companyMembership.findFirst({
-      where: {
-        companyId,
-        userId: actorUserId,
-        status: "ACTIVE",
-      },
+      where: { companyId, userId: actorUserId, status: "ACTIVE" },
     });
-
     const allowedRoles = ["ADMIN", "SUPER_ADMIN", "MANAGER"];
     if (!actorMembership || !allowedRoles.includes(actorMembership.role)) {
       throw new ForbiddenException("Insufficient permissions to create notifications");
     }
 
-    const type = mapNotificationTypeToPrisma(data.type);
+    const type = NotificationsService.toTypeKey(data.type);
+    const params: Record<string, unknown> = { ...(data.params ?? {}) };
+    if (data.entityType) params.entityType = data.entityType;
+    if (data.entityId) params.entityId = data.entityId;
 
-    const created = await this.prisma.crmNotification.create({
+    const created = await this.prisma.appNotification.create({
       data: {
         companyId,
         userId: data.userId,
-        type,
         title: data.title.trim(),
-        body: data.body.trim(),
-        entityType: data.entityType ?? null,
-        entityId: data.entityId ?? null,
-        read: data.read ?? false,
+        message: data.body.trim(),
+        type,
+        titleKey: `notifications.${type}.title`,
+        bodyKey: `notifications.${type}.body`,
+        params: Object.keys(params).length > 0 ? (params as any) : undefined,
+        isRead: data.read ?? false,
       },
     });
-
-    return mapNotificationToResponse(created);
+    return this.present(created);
   }
 
   async remove(id: string, companyId: string, userId: string) {
-    const existing = await this.prisma.crmNotification.findFirst({
-      where: { id, companyId, userId },
-    });
-
-    if (!existing) {
-      throw new NotFoundException("Notification not found");
-    }
-
-    await this.prisma.crmNotification.delete({
-      where: { id },
-    });
-
+    const existing = await this.prisma.appNotification.findFirst({ where: { id, companyId, userId } });
+    if (!existing) throw new NotFoundException("Notification not found");
+    await this.prisma.appNotification.delete({ where: { id } });
     return { removed: true };
   }
 
-  /**
-   * WP-10 / Gate A (F-02): Get user info for notification migration.
-   * Authorization is bound to the CALLER's authenticated company:
-   * - callerCompanyId comes from the JWT/membership context, never the client.
-   * - A client-supplied requestedCompanyId must match the caller's company.
-   * - The target must hold an ACTIVE membership in the caller's company.
-   */
-  async getUserInfo(
-    targetUserId: string,
-    callerCompanyId: string | undefined,
-    requestedCompanyId?: string
-  ) {
-    if (!callerCompanyId) {
-      throw new BadRequestException("Company context not found for caller");
-    }
+  /** Who may be notified in this company: the caller's own company, never a client id. */
+  async getUserInfo(targetUserId: string, callerCompanyId: string | undefined, requestedCompanyId?: string) {
+    if (!callerCompanyId) throw new BadRequestException("Company context not found for caller");
     if (requestedCompanyId && requestedCompanyId !== callerCompanyId) {
       throw new BadRequestException("companyId does not match your company context");
     }
     if (!targetUserId || typeof targetUserId !== "string") {
       throw new BadRequestException("Target userId is required");
     }
-
-    // Verify the target user is an ACTIVE member of the CALLER's company
     const member = await this.prisma.companyMembership.findFirst({
-      where: {
-        companyId: callerCompanyId,
-        userId: targetUserId,
-        status: "ACTIVE",
-      },
+      where: { companyId: callerCompanyId, userId: targetUserId, status: "ACTIVE" },
     });
-    if (!member) {
-      throw new BadRequestException("Target user does not belong to your company");
-    }
+    if (!member) throw new BadRequestException("Target user does not belong to your company");
     const userInfo = await this.prisma.user.findUnique({
       where: { id: targetUserId },
       select: { id: true, email: true, name: true },
     });
-    if (!userInfo) {
-      throw new NotFoundException("User not found");
-    }
+    if (!userInfo) throw new NotFoundException("User not found");
     return { user: userInfo };
   }
 
-  /**
-   * WP-10 / Gate A (F-03): Get admin users for notification migration.
-   * Roles and tenant ownership live on CompanyMembership (NOT on User).
-   * The actor must be an ACTIVE member of the caller's own company, and a
-   * client-supplied requestedCompanyId must match that company.
-   * Response contract preserved: { admins: [{ id, email, name, role }] }.
-   */
-  async getAdmins(
-    callerCompanyId: string | undefined,
-    actorUserId: string,
-    requestedCompanyId?: string
-  ) {
-    if (!callerCompanyId) {
-      throw new BadRequestException("Company context not found for caller");
-    }
+  async getAdmins(callerCompanyId: string | undefined, actorUserId: string, requestedCompanyId?: string) {
+    if (!callerCompanyId) throw new BadRequestException("Company context not found for caller");
     if (requestedCompanyId && requestedCompanyId !== callerCompanyId) {
       throw new BadRequestException("companyId does not match your company context");
     }
-
-    // Verify the actor belongs to the caller's company
     const member = await this.prisma.companyMembership.findFirst({
-      where: {
-        companyId: callerCompanyId,
-        userId: actorUserId,
-        status: "ACTIVE",
-      },
+      where: { companyId: callerCompanyId, userId: actorUserId, status: "ACTIVE" },
     });
-    if (!member) {
-      throw new BadRequestException("You do not belong to this company");
-    }
-
+    if (!member) throw new BadRequestException("You do not belong to this company");
     const adminMemberships = await this.prisma.companyMembership.findMany({
       where: {
         companyId: callerCompanyId,
@@ -273,17 +189,10 @@ export class NotificationsService {
         status: "ACTIVE",
         user: { deletedAt: null },
       },
-      include: {
-        user: { select: { id: true, email: true, name: true } },
-      },
+      include: { user: { select: { id: true, email: true, name: true } } },
     });
-
-    const admins = adminMemberships.map((m) => ({
-      id: m.user.id,
-      email: m.user.email,
-      name: m.user.name,
-      role: m.role,
-    }));
-    return { admins };
+    return {
+      admins: adminMemberships.map((m) => ({ id: m.user.id, email: m.user.email, name: m.user.name, role: m.role })),
+    };
   }
 }

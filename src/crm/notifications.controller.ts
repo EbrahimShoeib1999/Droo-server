@@ -45,6 +45,10 @@ export class CreateNotificationBody {
   @IsOptional()
   @IsBoolean()
   read?: boolean;
+
+  // the values the screen needs for its own translation
+  @IsOptional()
+  params?: Record<string, unknown>;
 }
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
@@ -65,8 +69,19 @@ export class NotificationsController {
   @Get()
   @RequirePermission("crm.view")
   @ResponseMessage("Notifications retrieved")
-  async findAll(@CurrentUser() user: any) {
-    return this.notificationsService.findAll(user.companyId, this.actorId(user));
+  async findAll(
+    @CurrentUser() user: any,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string,
+    @Query("unreadOnly") unreadOnly?: string,
+    @Query("type") type?: string,
+  ) {
+    return this.notificationsService.findAll(user.companyId, this.actorId(user), {
+      page: page ? Number(page) : undefined,
+      limit: limit ? Number(limit) : undefined,
+      unreadOnly: unreadOnly === "true" || unreadOnly === "1",
+      type: type || undefined,
+    });
   }
 
   @Get("unread-count")

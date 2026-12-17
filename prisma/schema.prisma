@@ -26,7 +26,6 @@ model User {
   deletedAt             DateTime?
   memberships           CompanyMembership?
   crmActivities         CrmActivity[]
-  crmNotifications      CrmNotification[]
   customers             Customer[]
   deals                 Deal[]
   assignedTasks         DepartmentTask[]       @relation("TaskAssignee")
@@ -127,7 +126,6 @@ model Company {
   crmContactClassifications CrmContactClassification[]
   crmContracts              CrmContract[]
   crmNotes                  CrmNote[]
-  crmNotifications          CrmNotification[]
   crmQuotations             CrmQuotation[]
   crmTasks                  CrmTask[]
   customModuleDefinitions   CustomModuleDefinition[]
@@ -929,25 +927,6 @@ model CrmActivity {
   @@index([companyId, occurredAt])
   @@index([userId])
   @@index([deletedAt])
-}
-
-model CrmNotification {
-  id         String              @id @default(cuid())
-  companyId  String
-  userId     String
-  type       CrmNotificationType @default(GENERAL)
-  title      String
-  body       String
-  entityType String?
-  entityId   String?
-  read       Boolean             @default(false)
-  createdAt  DateTime            @default(now())
-  updatedAt  DateTime            @updatedAt
-  company    Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([companyId, userId, read])
-  @@index([userId, createdAt])
 }
 
 model CrmContract {
@@ -3693,14 +3672,6 @@ enum CrmActivityType {
   MEETING
   NOTE
   OTHER
-}
-
-enum CrmNotificationType {
-  ASSIGNMENT
-  DEAL_STAGE
-  LEAD_ASSIGNED
-  REMINDER
-  GENERAL
 }
 
 enum CallDirection {
