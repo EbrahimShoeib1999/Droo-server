@@ -7,7 +7,48 @@ import {
   Logger,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
+import { Prisma } from "@prisma/client";
+import * as PrismaClient from "@prisma/client";
 import { resolveRequestId } from "../request-id.js";
+
+/**
+ * Turns a Prisma client-side rejection into a 400 the caller can act on.
+ *
+ * An enum value the database does not know (`"annual"` for `"ANNUAL"`) reached
+ * Prisma unvalidated and surfaced as a bare 500. DTOs validate enums up front, so
+ * this is the net for the ones that are not covered yet: it answers 400 and says
+ * which argument was wrong and what was expected.
+ */
+/** The allowed values of a generated Prisma enum, looked up by its type name. */
+function enumValues(name: string): string[] | null {
+  const candidate = (PrismaClient as Record<string, unknown>)[name];
+  if (candidate && typeof candidate === "object") {
+    const values = Object.values(candidate as Record<string, unknown>).filter(
+      (v): v is string => typeof v === "string",
+    );
+    if (values.length > 0) return values;
+  }
+  return null;
+}
+
+function mapPrismaClientError(exception: unknown): HttpException | null {
+  if (exception instanceof Prisma.PrismaClientValidationError) {
+    const text = exception.message;
+    const argument = /Argument `([^`]+)`/.exec(text)?.[1];
+    const expected = /Expected (\w+)/.exec(text)?.[1];
+    const allowed = expected ? enumValues(expected) : null;
+    const detail = argument
+      ? `Invalid value for \`${argument}\`${allowed ? `: expected one of ${allowed.join(", ")}` : expected ? `: expected ${expected}` : ""}`
+      : "Invalid value in the request body";
+    return new HttpException(detail, HttpStatus.BAD_REQUEST);
+  }
+  if (exception instanceof Prisma.PrismaClientKnownRequestError) {
+    if (exception.code === "P2009" || exception.code === "P2023" || exception.code === "P2005") {
+      return new HttpException("Invalid value in the request body", HttpStatus.BAD_REQUEST);
+    }
+  }
+  return null;
+}
 
 /**
  * Maps every error to the frontend's `ApiError` contract exactly:
@@ -34,7 +75,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const httpException =
       exception instanceof HttpException
         ? exception
-        : new HttpException("Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
+        : mapPrismaClientError(exception) ??
+          new HttpException("Internal server error", HttpStatus.INTERNAL_SERVER_ERROR);
 
     const status = httpException.getStatus();
 

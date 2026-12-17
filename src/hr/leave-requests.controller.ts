@@ -9,7 +9,8 @@ import {
   Query,
   ForbiddenException,
 } from "@nestjs/common";
-import { IsString, IsOptional } from "class-validator";
+import { IsEnum, IsString, IsOptional } from "class-validator";
+import { LeaveStatus, LeaveType } from "@prisma/client";
 import { LeaveRequestsService } from "./leave-requests.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
@@ -25,7 +26,7 @@ export class CreateLeaveRequestBody {
   @IsString()
   companyId!: string;
 
-  @IsString()
+  @IsEnum(LeaveType)
   type!: string;
 
   @IsOptional()
@@ -40,7 +41,7 @@ export class CreateLeaveRequestBody {
 
 export class UpdateLeaveRequestBody {
   @IsOptional()
-  @IsString()
+  @IsEnum(LeaveStatus)
   status?: string;
 }
 
