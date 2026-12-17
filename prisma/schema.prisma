@@ -906,6 +906,9 @@ model CrmContract {
   title            String
   status           String           @default("draft")
   form             Json
+  // the currency the contract is written in, from the company when the caller
+  // names none: a contract without one prints whatever the screen defaults to
+  currency         String           @default("SAR")
   contactId        String?
   dealId           String?
   createdBy        String?

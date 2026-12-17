@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { resolveCompanyCurrency } from "../finance/company-currency.js";
 import { assertStateValues } from "../common/state-values.js";
 
 export interface CreateQuotationDto {
@@ -136,7 +137,7 @@ export class QuotationsService {
         status: data.status || "draft",
         form: data.form,
         total,
-        currency: data.currency || "SAR",
+        currency: data.currency || (await resolveCompanyCurrency(this.prisma, companyId)),
         contactId: contactId || null,
         dealId: dealId || null,
         createdBy: userId,

@@ -4,12 +4,14 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { resolveCompanyCurrency } from "../finance/company-currency.js";
 import { assertStateValues } from "../common/state-values.js";
 
 export interface CreateContractDto {
   title?: string;
   status?: string;
   form: any;
+  currency?: string;
   contactId?: string;
   dealId?: string;
   convertedToTasks?: boolean;
@@ -20,6 +22,7 @@ export interface UpdateContractDto {
   title?: string;
   status?: string;
   form?: any;
+  currency?: string;
   contactId?: string;
   dealId?: string;
   convertedToTasks?: boolean;
@@ -32,6 +35,7 @@ function mapContractToResponse(c: any) {
     title: c.title,
     status: c.status || "draft",
     form: c.form,
+    currency: c.currency ?? undefined,
     contactId: c.contactId ?? undefined,
     dealId: c.dealId ?? undefined,
     createdBy: c.createdBy ?? undefined,
@@ -112,6 +116,7 @@ export class ContractsService {
         title,
         status: data.status || "draft",
         form: data.form,
+        currency: data.currency ?? (await resolveCompanyCurrency(this.prisma, companyId)),
         contactId: contactId || null,
         dealId: dealId || null,
         createdBy: userId,

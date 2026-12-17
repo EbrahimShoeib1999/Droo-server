@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { resolveCompanyCurrency } from "../finance/company-currency.js";
 import { DealStage } from "@prisma/client";
 
 export class CreateDealDto {
@@ -151,7 +152,7 @@ export class DealsService {
         companyId,
         title: data.title,
         amount,
-        currency: data.currency ?? "SAR",
+        currency: data.currency ?? (await resolveCompanyCurrency(this.prisma, companyId)),
         stage,
         probability,
         expectedCloseDate: parsedCloseDate,

@@ -35,6 +35,10 @@ export class CreateContractBody {
 
   @IsOptional()
   @IsString()
+  currency?: string;
+
+  @IsOptional()
+  @IsString()
   contactId?: string;
 
   @IsOptional()
