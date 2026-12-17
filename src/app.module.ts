@@ -9,6 +9,7 @@ import { HrModule } from "./hr/hr.module.js";
 import { CrmModule } from "./crm/crm.module.js";
 import { FinanceModule } from "./finance/finance.module.js";
 import { TasksModule } from "./tasks/tasks.module.js";
+import { ImportsModule } from "./imports/imports.module.js";
 import { ProjectsModule } from "./projects/projects.module.js";
 import { UsersModule } from "./users/users.module.js";
 import { AuditModule } from "./audit/audit.module.js";
@@ -41,6 +42,7 @@ import { PayrollModule } from "./payroll/payroll.module.js";
     CrmModule,
     FinanceModule,
     TasksModule,
+    ImportsModule,
     ProjectsModule,
     UsersModule,
     AuditModule,

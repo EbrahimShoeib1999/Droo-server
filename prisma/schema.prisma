@@ -216,6 +216,7 @@ model Company {
   taskComments              TaskComment[]
   taskHistories             TaskHistory[]
   taskTimeLogs              TaskTimeLog[]
+  importJobs                ImportJob[]
   trialClaim                TrialClaim?
   userPresences             UserPresence[]
   workLocations             WorkLocation[]
@@ -2502,6 +2503,26 @@ model Sprint {
 
   @@index([companyId, status])
   @@index([companyId, scope])
+}
+
+model ImportJob {
+  id          String   @id @default(cuid())
+  companyId   String
+  userId      String
+  entity      String // products, customers, opening_balances
+  fileName    String   @default("")
+  status      String   @default("preview") // preview, committed, failed
+  totalRows   Int      @default(0)
+  validRows   Int      @default(0)
+  invalidRows Int      @default(0)
+  // the parsed sheet, kept so a confirm runs on exactly what was previewed
+  rows        Json?
+  result      Json?
+  createdAt   DateTime @default(now())
+  committedAt DateTime?
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
 }
 
 model TaskTimeLog {
