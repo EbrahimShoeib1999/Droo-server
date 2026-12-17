@@ -260,12 +260,32 @@ export class FixedAssetsService {
       }));
     if (!journal) throw new BadRequestException("No active journal is configured for this company");
 
+    // A run covers every month the requested range touches: running a whole
+    // year posts twelve monthly entries, instead of one month's amount wearing
+    // a year's label.
+    const months: { start: Date; end: Date }[] = [];
+    for (
+      let cursor = new Date(Date.UTC(periodStart.getUTCFullYear(), periodStart.getUTCMonth(), 1));
+      cursor.getTime() <= periodEnd.getTime();
+      cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1))
+    ) {
+      months.push({
+        start: cursor,
+        end: new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0, 23, 59, 59, 999)),
+      });
+    }
+    const accumulatedSoFar = new Map<string, number>(
+      assets.map((asset) => [asset.id, asset.accumulatedDepreciation]),
+    );
+
     const results = [];
+    for (const month of months) {
     for (const asset of assets) {
-      if (asset.purchaseDate > periodEnd) continue;
+      if (asset.purchaseDate > month.end) continue;
 
       let depreciation = 0;
       const depreciableAmount = asset.purchaseCost - asset.salvageValue;
+      const accumulatedBefore = accumulatedSoFar.get(asset.id) ?? 0;
 
       if (asset.depreciationMethod === "STRAIGHT_LINE") {
         depreciation = Math.round(depreciableAmount / asset.usefulLifeMonths);
@@ -273,16 +293,17 @@ export class FixedAssetsService {
 
       if (depreciation <= 0) continue;
 
-      const newAccumulated = asset.accumulatedDepreciation + depreciation;
+      let newAccumulated = accumulatedBefore + depreciation;
       if (newAccumulated > depreciableAmount) {
-        depreciation = depreciableAmount - asset.accumulatedDepreciation;
+        depreciation = depreciableAmount - accumulatedBefore;
         if (depreciation <= 0) continue;
+        newAccumulated = depreciableAmount;
       }
 
       // the run is idempotent per period: an asset already depreciated for this
-      // period is skipped instead of hitting the unique constraint
+      // month is skipped instead of hitting the unique constraint
       const already = await this.prisma.fixedAssetDepreciation.findFirst({
-        where: { assetId: asset.id, periodStart },
+        where: { assetId: asset.id, periodStart: month.start },
       });
       if (already) continue;
 
@@ -291,8 +312,8 @@ export class FixedAssetsService {
           data: {
             companyId,
             assetId: asset.id,
-            periodStart,
-            periodEnd,
+            periodStart: month.start,
+            periodEnd: month.end,
             depreciation,
             accumulated: newAccumulated,
             bookValue: asset.purchaseCost - newAccumulated,
@@ -314,8 +335,8 @@ export class FixedAssetsService {
           data: {
             companyId,
             journalId: journal.id,
-            journalNumber: `DEP-${asset.assetNumber}-${periodStart.toISOString().slice(0, 10)}`,
-            date: periodEnd,
+            journalNumber: `DEP-${asset.assetNumber}-${month.start.toISOString().slice(0, 10)}`,
+            date: month.end,
             reference: asset.assetNumber,
             memo: `ترحيل تلقائي لإهلاك الأصل ${asset.name}`,
             status: "POSTED",
@@ -332,7 +353,7 @@ export class FixedAssetsService {
                 {
                   companyId,
                   accountId: expenseAccount.id,
-                  description: `إهلاك ${asset.name} للفترة ${periodStart.toISOString().slice(0, 10)}`,
+                  description: `إهلاك ${asset.name} للفترة ${month.start.toISOString().slice(0, 10)}`,
                   debit: depreciation,
                   credit: 0,
                   lineNumber: 1,
@@ -340,7 +361,7 @@ export class FixedAssetsService {
                 {
                   companyId,
                   accountId: accumulatedAccount.id,
-                  description: `مجمع إهلاك ${asset.name} للفترة ${periodStart.toISOString().slice(0, 10)}`,
+                  description: `مجمع إهلاك ${asset.name} للفترة ${month.start.toISOString().slice(0, 10)}`,
                   debit: 0,
                   credit: depreciation,
                   lineNumber: 2,
@@ -368,6 +389,7 @@ export class FixedAssetsService {
       });
 
       results.push(entry);
+      accumulatedSoFar.set(asset.id, newAccumulated);
 
       await this.audit.record(companyId, actorId ?? "system", {
         action: "FIXED_ASSET_DEPRECIATION_RUN",
@@ -375,6 +397,7 @@ export class FixedAssetsService {
         resourceId: asset.id,
         after: { depreciation, accumulated: newAccumulated, bookValue: asset.purchaseCost - newAccumulated },
       });
+    }
     }
 
     if (results.length === 0 && assets.length > 0) {
