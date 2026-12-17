@@ -89,9 +89,12 @@ export class AutomationService {
         this.notifications.create({
           companyId: params.companyId,
           userId,
+          type: "automation_reminder",
+          titleKey: "notifications.automation_reminder.title",
+          bodyKey: "notifications.automation_reminder.body",
           title: params.title,
           message: params.message,
-          type: "reminder",
+          params: { automationEventId: event.id, ruleId: (event as any).ruleId ?? null },
           link: params.link,
         }),
       ),

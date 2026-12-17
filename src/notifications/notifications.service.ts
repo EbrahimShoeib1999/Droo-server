@@ -5,13 +5,16 @@ import { PrismaService } from "../common/prisma.service.js";
 export interface CreateNotificationInput {
   companyId: string;
   userId: string;
+  /** English fallback the screen can show when it has no translation. */
   title: string;
   message: string;
+  /** Machine key the screen translates, e.g. "bill_needs_approval". */
   type?: string;
   link?: string;
   titleKey?: string;
   bodyKey?: string;
-  params?: Record<string, string>;
+  /** The values the screen needs to build its own sentence. */
+  params?: Record<string, unknown>;
 }
 
 @Injectable()

@@ -173,13 +173,22 @@ export class LeaveRequestsService {
       created.employee?.user?.name || `${created.employee?.firstName ?? ""} ${created.employee?.lastName ?? ""}`.trim();
     const notification = {
       companyId: data.companyId,
-      title: `طلب إجازة بانتظار الموافقة — ${employeeName}`,
-      message: `${employeeName}: ${days} يوم ${data.type} من ${startDate.toISOString().slice(0, 10)} إلى ${endDate
+      type: "leave_needs_approval",
+      titleKey: "notifications.leave_needs_approval.title",
+      bodyKey: "notifications.leave_needs_approval.body",
+      title: `Leave request needs approval — ${employeeName}`,
+      message: `${employeeName} asked for ${days} day(s) of ${data.type} leave from ${startDate
         .toISOString()
-        .slice(0, 10)}`,
-      type: "approval",
+        .slice(0, 10)} to ${endDate.toISOString().slice(0, 10)}.`,
       link: `/hr/leave-requests/${created.id}`,
-      params: { leaveRequestId: created.id },
+      params: {
+        leaveRequestId: created.id,
+        employeeName,
+        leaveType: data.type,
+        days,
+        startDate: startDate.toISOString().slice(0, 10),
+        endDate: endDate.toISOString().slice(0, 10),
+      },
     };
     const managerUserId = (created.employee as any)?.managerId
       ? (await this.prisma.employee.findUnique({

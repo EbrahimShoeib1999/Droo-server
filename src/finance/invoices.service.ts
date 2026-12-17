@@ -163,9 +163,19 @@ export class InvoicesService {
       await this.notifications
         .notifyCompanyAdmins({
           companyId: invoice.companyId,
-          title: `فاتورة جديدة ${invoice.invoiceNumber}`,
-          message: `تم إنشاء فاتورة ${invoice.invoiceNumber} بقيمة ${invoice.grandTotal} ${invoice.currency ?? ""}`.trim(),
-          type: "invoice",
+          // the screen translates from type + params; the text is the fallback
+          type: "invoice_created",
+          titleKey: "notifications.invoice_created.title",
+          bodyKey: "notifications.invoice_created.body",
+          title: `New invoice ${invoice.invoiceNumber}`,
+          message: `Invoice ${invoice.invoiceNumber} was issued for ${((invoice.grandTotal ?? 0) / 100).toFixed(2)} ${invoice.currency ?? ""}.`.trim(),
+          params: {
+            invoiceId: invoice.id,
+            number: invoice.invoiceNumber,
+            amount: invoice.grandTotal,
+            currency: invoice.currency ?? null,
+            customerName: invoice.customerName ?? null,
+          },
           link: `/finance/invoices/${invoice.id}`,
           excludeUserId: actorId,
         })

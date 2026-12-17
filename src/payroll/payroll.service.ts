@@ -675,11 +675,20 @@ export class PayrollService {
     await this.notifications
       .notifyCompanyAdmins({
         companyId,
-        title: `تم ترحيل مسير رواتب ${run.code}`,
-        message: `صافي ${netTotal} ${currency} — ${posted.journalEntryId ? "القيد مرحّل في الدفاتر" : "بدون قيد (صافي صفر)"}`,
-        type: "payroll",
+        type: "payroll_posted",
+        titleKey: "notifications.payroll_posted.title",
+        bodyKey: "notifications.payroll_posted.body",
+        title: `Payroll run posted ${run.code}`,
+        message: `Net ${(netTotal / 100).toFixed(2)} ${currency} was posted to the ledger.`,
         link: `/payroll/runs/${run.id}`,
-        params: { runId: run.id },
+        params: {
+          runId: run.id,
+          code: run.code,
+          netTotal,
+          grossTotal: enrichedRun.grossTotal ?? null,
+          currency,
+          journalEntryId: posted.journalEntryId ?? null,
+        },
         excludeUserId: actorId,
       })
       .catch(() => undefined);

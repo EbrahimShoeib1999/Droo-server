@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { Prisma, BillStatus } from "@prisma/client";
 import { assertTenantRefs } from "../common/tenant-refs.js";
@@ -42,7 +43,31 @@ export class BillsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly documentAccounting: DocumentAccountingService,
+    private readonly notifications: NotificationsService,
   ) {}
+
+  /** A bill in PENDING is waiting on a person: say so, in a form the screen can translate. */
+  private async notifyApprovalNeeded(bill: any, actorId?: string) {
+    await this.notifications
+      .notifyCompanyAdmins({
+        companyId: bill.companyId,
+        type: "bill_needs_approval",
+        titleKey: "notifications.bill_needs_approval.title",
+        bodyKey: "notifications.bill_needs_approval.body",
+        title: `Bill needs approval: ${bill.billNumber}`,
+        message: `Bill ${bill.billNumber}${bill.vendorName ? ` from ${bill.vendorName}` : ""} is waiting for approval (${((bill.grandTotal ?? 0) / 100).toFixed(2)} ${bill.currency ?? ""}).`.trim(),
+        params: {
+          billId: bill.id,
+          number: bill.billNumber,
+          amount: bill.grandTotal,
+          currency: bill.currency ?? null,
+          vendorName: bill.vendorName ?? null,
+        },
+        link: `/finance/bills/${bill.id}`,
+        excludeUserId: actorId,
+      })
+      .catch(() => undefined);
+  }
 
   private billSnapshot(bill: any) {
     return {
@@ -159,6 +184,10 @@ export class BillsService {
       resourceId: bill.id,
       after: this.billSnapshot(bill),
     });
+
+    if (bill.status === "PENDING") {
+      await this.notifyApprovalNeeded(bill, actorId ?? undefined);
+    }
 
     return bill;
   }

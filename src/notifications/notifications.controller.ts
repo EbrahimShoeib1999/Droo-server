@@ -73,6 +73,9 @@ export class NotificationsController {
       title: String(body?.title ?? ""),
       message: String(body?.message ?? body?.body ?? ""),
       type: body?.type ? String(body.type) : undefined,
+      titleKey: body?.titleKey ? String(body.titleKey) : undefined,
+      bodyKey: body?.bodyKey ? String(body.bodyKey) : undefined,
+      params: body?.params && typeof body.params === "object" ? body.params : undefined,
       link: body?.link ? String(body.link) : undefined,
     });
   }
