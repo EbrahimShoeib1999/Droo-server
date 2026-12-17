@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { LeaveEntitlementsService } from "./leave-entitlements.service.js";
 import { LeaveType } from "@prisma/client";
 
 const MINOR = 100; // 1 day = 100 minor units (supports half-days)
@@ -20,7 +21,11 @@ export class UpsertLeaveBalanceDto {
 
 @Injectable()
 export class LeaveBalancesService {
-  constructor(private readonly prisma: PrismaService, private readonly auditService: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+    private readonly entitlements: LeaveEntitlementsService,
+  ) {}
 
   toMinor(days: number): number {
     return Math.round(days * MINOR);
@@ -151,48 +156,40 @@ export class LeaveBalancesService {
   }
 
   /**
-   * The employee's own annual entitlement for a leave type: the allocation they
-   * already hold in the most recent year that has one. null when they have never
-   * been allocated this leave type, which is the only case a request is refused
-   * for a missing allocation.
-   */
-  async resolveEntitlement(
-    employeeId: string,
-    companyId: string,
-    leaveType: LeaveType,
-    year: number,
-  ): Promise<number | null> {
-    const prior = await this.prisma.employeeLeaveBalance.findFirst({
-      where: { employeeId, companyId, leaveType, year: { not: year } },
-      orderBy: { year: "desc" },
-      select: { allocated: true },
-    });
-    return prior ? prior.allocated : null;
-  }
-
-  /**
    * Makes sure the employee holds a balance row for the year before a request is
-   * checked against it, creating it from their entitlement on the first request
-   * of that year. Returns the row, or null when the employee has no entitlement
-   * to seed it from.
+   * checked against it, creating it from their entitlement: their own row for
+   * that leave type if one exists, else the company default.
+   *
+   * Returns null when neither exists (the request is refused), and
+   * `enforced: false` for a leave type that is not capped by a balance.
    */
   async ensureAllocation(
     employeeId: string,
     companyId: string,
     leaveType: LeaveType,
     year: number,
-  ) {
+  ): Promise<{ enforced: boolean } | null> {
+    const resolved = await this.entitlements.resolve(companyId, employeeId, leaveType);
+    if (!resolved) return null;
+    if (resolved.annualAllocatedMinor === null) return { enforced: false };
+
     const existing = await this.prisma.employeeLeaveBalance.findUnique({
       where: { employeeId_leaveType_year: { employeeId, leaveType, year } },
     });
-    if (existing) return existing;
+    if (existing) return { enforced: true };
 
-    const entitlement = await this.resolveEntitlement(employeeId, companyId, leaveType, year);
-    if (entitlement === null) return null;
-
-    return this.prisma.employeeLeaveBalance.create({
-      data: { employeeId, companyId, leaveType, year, allocated: entitlement, used: 0, pending: 0 },
+    await this.prisma.employeeLeaveBalance.create({
+      data: {
+        employeeId,
+        companyId,
+        leaveType,
+        year,
+        allocated: resolved.annualAllocatedMinor,
+        used: 0,
+        pending: 0,
+      },
     });
+    return { enforced: true };
   }
 
   /** Check (and optionally reserve) balance for a new PENDING request. */

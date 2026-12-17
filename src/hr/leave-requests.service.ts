@@ -103,8 +103,9 @@ export class LeaveRequestsService {
     const daysMinor = this.leaveBalances.toMinor(days);
 
     // A request is always checked against a balance. The first request of a year
-    // creates that year's row from the employee's own entitlement; an employee
-    // with no entitlement at all is refused with a message that says so.
+    // creates that year's row from the employee's own entitlement (or the company
+    // default); an employee with neither is refused with a message that says so,
+    // and a leave type that is not capped by a balance skips the check.
     const allocation = await this.leaveBalances.ensureAllocation(
       data.employeeId,
       data.companyId,
@@ -118,13 +119,15 @@ export class LeaveRequestsService {
       );
     }
 
-    await this.leaveBalances.assertSufficient(
-      data.employeeId,
-      data.companyId,
-      leaveType,
-      startDate.getFullYear(),
-      daysMinor,
-    );
+    if (allocation.enforced) {
+      await this.leaveBalances.assertSufficient(
+        data.employeeId,
+        data.companyId,
+        leaveType,
+        startDate.getFullYear(),
+        daysMinor,
+      );
+    }
 
     const created = await this.prisma.$transaction(async (tx) => {
       const created = await tx.leaveRequest.create({

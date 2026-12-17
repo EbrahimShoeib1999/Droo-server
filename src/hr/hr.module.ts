@@ -11,6 +11,8 @@ import { LeaveRequestsController } from "./leave-requests.controller.js";
 import { LeaveRequestsService } from "./leave-requests.service.js";
 import { LeaveBalancesController } from "./leave-balances.controller.js";
 import { LeaveBalancesService } from "./leave-balances.service.js";
+import { LeaveEntitlementsController } from "./leave-entitlements.controller.js";
+import { LeaveEntitlementsService } from "./leave-entitlements.service.js";
 import { AttendanceLatePoliciesController } from "./attendance-late-policies.controller.js";
 import { AttendanceLatePoliciesService } from "./attendance-late-policies.service.js";
 import { WorkLocationsController } from "./work-locations.controller.js";
@@ -36,6 +38,7 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
     AttendanceController,
     LeaveRequestsController,
     LeaveBalancesController,
+    LeaveEntitlementsController,
     AttendanceLatePoliciesController,
     WorkLocationsController,
     SchedulesController,
@@ -57,6 +60,7 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
     DeductionCasesService,
     DailyReportsService,
     AttendanceNotificationsService,
+    LeaveEntitlementsService,
   ],
   exports: [
     EmployeesService,

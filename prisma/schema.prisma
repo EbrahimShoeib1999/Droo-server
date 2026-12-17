@@ -214,6 +214,8 @@ model Company {
   trialClaim                TrialClaim?
   userPresences             UserPresence[]
   workLocations             WorkLocation[]
+  leaveTypePolicies         LeaveTypePolicy[]
+  leaveEntitlements         EmployeeLeaveEntitlement[]
 
   @@index([primaryActivity])
 }
@@ -367,6 +369,7 @@ model Employee {
   directReports         Employee[]             @relation("EmployeeManager")
   user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   leaveBalances         EmployeeLeaveBalance[]
+  leaveEntitlements     EmployeeLeaveEntitlement[]
   payslips              PayrollPayslip[]
   workLocations         EmployeeWorkLocation[]
   leaveRequests         LeaveRequest[]
@@ -471,6 +474,40 @@ model LeaveRequest {
   @@index([employeeId, status])
   @@index([companyId, status])
   @@index([approvedById])
+}
+
+/// Company-wide default entitlement per leave type. A new employee inherits it
+/// without anyone setting anything up; null annualAllocated means the leave type
+/// is not capped by a balance (unpaid leave).
+model LeaveTypePolicy {
+  id                  String    @id @default(cuid())
+  companyId           String
+  leaveType           LeaveType
+  annualAllocated     Int?
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  company             Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, leaveType])
+  @@index([companyId])
+}
+
+/// One employee's own entitlement for one leave type, in minor units (21 days =
+/// 2100). Overrides the company default; null means not capped.
+model EmployeeLeaveEntitlement {
+  id              String    @id @default(cuid())
+  employeeId      String
+  companyId       String
+  leaveType       LeaveType
+  annualAllocated Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  employee        Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, leaveType])
+  @@index([companyId])
 }
 
 model EmployeeLeaveBalance {

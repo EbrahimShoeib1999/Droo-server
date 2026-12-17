@@ -1,0 +1,66 @@
+import { Body, Controller, Get, Put, Query, UseGuards } from "@nestjs/common";
+import { IsNumber, IsOptional, IsString } from "class-validator";
+import { LeaveEntitlementsService } from "./leave-entitlements.service.js";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
+import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+
+export class UpsertLeavePolicyBody {
+  @IsString()
+  leaveType!: string;
+
+  /** Days; send null for a leave type that is not capped by a balance. */
+  @IsOptional()
+  @IsNumber()
+  annualDays!: number | null;
+}
+
+export class UpsertEntitlementBody {
+  @IsString()
+  employeeId!: string;
+
+  @IsString()
+  leaveType!: string;
+
+  @IsOptional()
+  @IsNumber()
+  annualDays!: number | null;
+}
+
+/**
+ * Leave entitlements: the company default per leave type, and the per-employee
+ * override. These are what a new year's balance row is created from.
+ */
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireModule("hr_core")
+@Controller("hr/leave-entitlements")
+export class LeaveEntitlementsController {
+  constructor(private readonly entitlements: LeaveEntitlementsService) {}
+
+  @Get("policies")
+  @RequirePermission("people.view")
+  async policies(@CurrentUser() user: any) {
+    return this.entitlements.listPolicies(user.companyId);
+  }
+
+  @Put("policies")
+  @RequirePermission("people.manage_employees")
+  async setPolicy(@Body() body: UpsertLeavePolicyBody, @CurrentUser() user: any) {
+    return this.entitlements.upsertPolicy(user.companyId, user.userId || user.id, body);
+  }
+
+  @Get()
+  @RequirePermission("people.view")
+  async list(@CurrentUser() user: any, @Query("employeeId") employeeId?: string) {
+    return this.entitlements.listEntitlements(user.companyId, employeeId);
+  }
+
+  @Put()
+  @RequirePermission("people.manage_employees")
+  async setEntitlement(@Body() body: UpsertEntitlementBody, @CurrentUser() user: any) {
+    return this.entitlements.upsertEntitlement(user.companyId, user.userId || user.id, body);
+  }
+}
