@@ -883,6 +883,9 @@ export class TasksService {
     return sprints.map((s) => ({
       id: s.id,
       name: s.name,
+      // the screen groups sprints by project, so the project has to travel with
+      // every row instead of being implied by the call that fetched it
+      projectId: s.projectId ?? null,
       startDate: s.startDate.toISOString(),
       endDate: s.endDate.toISOString(),
       status: s.status as any,

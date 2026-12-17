@@ -571,20 +571,14 @@ export class ProjectsService {
   }
 
   /**
-   * Sprints belong to the company and tasks point at them, so a project's
-   * sprints are the ones its own tasks are planned in.
+   * A project's sprints are the sprints that carry its id. Nothing else: a
+   * sprint planned in another project, or one attached to no project at all,
+   * does not belong on this screen.
    */
   async listSprints(companyId: string, projectId: string) {
     await this.loadOwned(companyId, projectId);
-    const rows = await this.prisma.departmentTask.findMany({
-      where: { companyId, projectId, deletedAt: null, sprintId: { not: null } },
-      select: { sprintId: true },
-      distinct: ["sprintId"],
-    });
-    const sprintIds = rows.map((r) => r.sprintId!).filter(Boolean);
-    if (sprintIds.length === 0) return [];
     return this.prisma.sprint.findMany({
-      where: { companyId, id: { in: sprintIds }, deletedAt: null },
+      where: { companyId, projectId, deletedAt: null },
       orderBy: { startDate: "desc" },
     });
   }

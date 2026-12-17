@@ -235,38 +235,36 @@ export class DocumentAccountingService {
   private buildBillLines(bill: any, mapping: any): any[] {
     const lines = [];
 
-    // Expense lines
+    // Expense lines carry the net of each line: the item total already includes
+    // its tax, so debiting the total and crediting the tax again would count the
+    // tax twice and leave the entry unbalanced.
     for (const item of bill.items) {
+      const gross = item.quantity * item.unitPrice;
+      const discount = (gross * (item.discount ?? 0)) / 100;
+      const tax = ((gross - discount) * (item.taxRate ?? 0)) / 100;
+      const net = item.total - Math.round(tax);
       lines.push({
         accountId: mapping.expenseAccountId!,
         description: item.description,
-        debit: item.total,
+        debit: net,
         credit: 0,
         costCenterId: item.costCenterId ?? undefined,
       });
     }
 
-    // Tax line
+    // Input VAT on a purchase is a debit: it reduces what the company owes on
+    // its VAT account, the mirror of the credit a sales invoice makes.
     if (bill.totalTax > 0) {
       lines.push({
         accountId: mapping.vatPayable!,
         description: `ضريبة قيمة مضافة على ${bill.billNumber}`,
-        debit: 0,
-        credit: bill.totalTax,
+        debit: bill.totalTax,
+        credit: 0,
       });
     }
 
-    // Discount line
-    if (bill.totalDiscount > 0) {
-      lines.push({
-        accountId: mapping.purchaseDiscounts!,
-        description: `خصم على ${bill.billNumber}`,
-        debit: 0,
-        credit: bill.totalDiscount,
-      });
-    }
-
-    // Payable line
+    // Payable line: the grand total is what the vendor is owed, and it is the
+    // only credit, so debits (net + tax) and credits meet exactly.
     lines.push({
       accountId: mapping.tradePayables!,
       description: `المورد ${bill.vendorName} - ${bill.billNumber}`,
