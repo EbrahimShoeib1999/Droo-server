@@ -50,9 +50,11 @@ export class ProvisioningService {
     companyId: string,
     planCode?: string,
   ): Promise<ProvisionResult> {
-    // a new company needs a chart before anything can be posted; this runs
-    // before the subscription check so it happens even when a subscription
-    // already exists
+    // a new company needs a chart, journals and an open period before anything
+    // can be posted; this runs before the subscription check so it happens even
+    // when a subscription already exists. The acceptance list for any change
+    // here is docs/company-provisioning-checklist.md - chart, journals, open
+    // period, an invoice that posts, and a balanced trial balance.
     const company = await tx.company.findUnique({
       where: { id: companyId },
       select: { defaultCurrency: true },
