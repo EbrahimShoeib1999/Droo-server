@@ -81,7 +81,19 @@ if (!apply) {
 }
 
 // one entry, one journal, posted: the reports then read only the new accounts
-const journal = psql(`SELECT id FROM "Journal" WHERE "companyId"='${companyId}' AND code='GEN' LIMIT 1`);
+// the adjustment entry needs a journal: GEN when the tenant has one, the first
+// active journal otherwise, and a GEN journal is created when there is none
+let journal = psql(`SELECT id FROM "Journal" WHERE "companyId"='${companyId}' AND code='GEN' LIMIT 1`);
+if (!journal) journal = psql(`SELECT id FROM "Journal" WHERE "companyId"='${companyId}' AND "isActive" ORDER BY code LIMIT 1`);
+if (!journal) {
+  journal = `jrn-gen-${companyId.slice(0, 8)}`;
+  psql(`INSERT INTO "Journal" (id, "companyId", code, name, description, "isActive", "createdAt", "updatedAt") VALUES ('${journal}', '${companyId}', 'GEN', 'يومية عامة', 'القيود والسندات الأخرى', true, now(), now())`);
+  console.log(`created the missing GEN journal (${journal})`);
+}
+// journal entries carry a real author: the FK is a user, not a name
+const actorId =
+  psql(`SELECT "ownerId" FROM "Company" WHERE id='${companyId}'`) ||
+  psql(`SELECT id FROM "User" WHERE email='harness.owner@droo.local'`);
 const currency = psql(`SELECT "defaultCurrency" FROM "Company" WHERE id='${companyId}'`);
 const entryId = `je-legacy-chart-${Date.now()}`;
 const entryNumber = `LEGACY-CHART-${new Date().toISOString().slice(0, 10)}`;
@@ -91,9 +103,11 @@ let line = 1;
 for (const t of transfers) {
   const debitAccount = t.oldWasDebit ? t.to : t.from;
   const creditAccount = t.oldWasDebit ? t.from : t.to;
+  const debitLine = line++;
+  const creditLine = line++;
   itemRows.push(
-    `('${entryId}-${line++}', '${companyId}', '${debitAccount.id}', 'نقل رصيد إلى كود التمبلت', ${t.amount}, 0, ${line})`,
-    `('${entryId}-${line++}', '${companyId}', '${creditAccount.id}', 'نقل رصيد من الكود القديم', 0, ${t.amount}, ${line})`,
+    `('${entryId}-${debitLine}', '${companyId}', '${entryId}', '${debitAccount.id}', 'نقل رصيد إلى كود التمبلت', ${t.amount}, 0, ${debitLine})`,
+    `('${entryId}-${creditLine}', '${companyId}', '${entryId}', '${creditAccount.id}', 'نقل رصيد من الكود القديم', 0, ${t.amount}, ${creditLine})`,
   );
 }
 
@@ -101,7 +115,7 @@ psql(
   `BEGIN;
    INSERT INTO "JournalEntry" (id, "companyId", "journalId", "journalNumber", date, reference, memo, status, "createdById", "postedById", "postedAt", "totalDebit", "totalCredit", currency, "sourceType", "createdAt", "updatedAt")
    VALUES ('${entryId}', '${companyId}', '${journal}', '${entryNumber}', now(), '${entryNumber}',
-           'نقل أرصدة الشجرة القديمة إلى أكواد التمبلت', 'POSTED', 'system', 'system', now(), ${total}, ${total}, '${currency}', 'ChartMigration', now(), now());
+           'نقل أرصدة الشجرة القديمة إلى أكواد التمبلت', 'POSTED', '${actorId}', '${actorId}', now(), ${total}, ${total}, '${currency}', 'ChartMigration', now(), now());
    INSERT INTO "JournalItem" (id, "companyId", "entryId", "accountId", description, debit, credit, "lineNumber")
    VALUES ${itemRows.join(",")};
    COMMIT;`,

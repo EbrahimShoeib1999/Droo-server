@@ -32,8 +32,9 @@ for (const m of chartSource.matchAll(
 
 const psql = (sql) => execFileSync("psql", [DB, "-tAF", "|", "-c", sql]).toString().trim();
 const esc = (v) => String(v).replace(/'/g, "''");
+// active accounts are what the screens show and the reports read
 const countAccounts = (id) =>
-  Number(psql(`SELECT count(*) FROM "Account" WHERE "companyId"='${id}' AND "deletedAt" IS NULL`));
+  Number(psql(`SELECT count(*) FROM "Account" WHERE "companyId"='${id}' AND "deletedAt" IS NULL AND "isActive"`));
 
 const companies = psql(`SELECT id || '|' || name || '|' || "defaultCurrency" FROM "Company" WHERE "deletedAt" IS NULL ORDER BY "createdAt"`)
   .split("\n")
@@ -46,7 +47,7 @@ let incomplete = 0;
 for (const [id, name, currency] of companies) {
   const before = countAccounts(id);
   const have = new Set(
-    psql(`SELECT code FROM "Account" WHERE "companyId"='${id}' AND "deletedAt" IS NULL`)
+    psql(`SELECT code FROM "Account" WHERE "companyId"='${id}' AND "deletedAt" IS NULL AND "isActive"`)
       .split("\n")
       .filter(Boolean),
   );
