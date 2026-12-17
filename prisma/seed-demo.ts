@@ -3,17 +3,31 @@
  * from the migrations alone. Everything is keyed by a fixed id and written with
  * an upsert, so running it twice changes nothing.
  *
+ * The demo tenant is Saudi: riyals, Riyadh time, 15% VAT, ZATCA VAT numbers and
+ * commercial registers on the company and on its business customers, so the
+ * screens show the product the buyer is actually getting.
+ *
  * Run: npm run seed:demo
  */
 import { PrismaClient, Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { DEFAULT_CHART_OF_ACCOUNTS } from "../src/finance/default-chart.js";
+import { DEFAULT_CHART_OF_ACCOUNTS, seedDefaultTaxRate } from "../src/finance/default-chart.js";
+import { encodeZatcaQr } from "../src/finance/zatca-qr.js";
 
 const prisma = new PrismaClient();
 
-const COMPANY_ID = "cmp-demo-eg";
-const CURRENCY = "EGP";
-const TIMEZONE = "Africa/Cairo";
+const COMPANY_ID = "cmp-demo-sa";
+// the Egyptian demo tenant this replaced, removed on the way in so a database
+// seeded before the move does not keep two demo companies
+const LEGACY_COMPANY_ID = "cmp-demo-eg";
+const CURRENCY = "SAR";
+const TIMEZONE = "Asia/Riyadh";
+const VAT_PERCENT = 15;
+const COMPANY_NAME = "شركة رمال للتجارة";
+// ZATCA: 15 digits, starting and ending with 3
+const COMPANY_VAT = "300000000000003";
+// commercial register: 10 digits
+const COMPANY_CR = "1010123456";
 const PASSWORD = "Demo!Pass#2026";
 const YEAR = new Date().getFullYear();
 
@@ -26,23 +40,26 @@ const JOURNALS = [
 ];
 
 const PEOPLE = [
-  { key: "owner", email: "demo.owner@droo.local", name: "منى عبد الرحمن", role: "ADMIN" as const, title: "المدير المالي", salary: 45_000_00 },
-  { key: "hr", email: "demo.hr@droo.local", name: "سارة كامل", role: "GLOBAL_HR_MANAGER" as const, title: "مدير الموارد البشرية", salary: 32_000_00 },
-  { key: "emp1", email: "demo.ahmed@droo.local", name: "أحمد حسن", role: "EMPLOYEE" as const, title: "محاسب أول", salary: 22_000_00 },
-  { key: "emp2", email: "demo.mona@droo.local", name: "منى عادل", role: "EMPLOYEE" as const, title: "محاسب", salary: 18_000_00 },
-  { key: "emp3", email: "demo.karim@droo.local", name: "كريم فتحي", role: "EMPLOYEE" as const, title: "مسؤول مشتريات", salary: 20_000_00 },
-  { key: "emp4", email: "demo.hala@droo.local", name: "هالة محمود", role: "EMPLOYEE" as const, title: "مسؤول مبيعات", salary: 19_000_00 },
+  { key: "owner", email: "demo.owner@droo.local", name: "نورة العتيبي", role: "ADMIN" as const, title: "المدير المالي", salary: 18_000_00 },
+  { key: "hr", email: "demo.hr@droo.local", name: "هند القحطاني", role: "GLOBAL_HR_MANAGER" as const, title: "مدير الموارد البشرية", salary: 14_000_00 },
+  { key: "emp1", email: "demo.ahmed@droo.local", name: "فهد الشمري", role: "EMPLOYEE" as const, title: "محاسب أول", salary: 9_500_00 },
+  { key: "emp2", email: "demo.mona@droo.local", name: "لمى الدوسري", role: "EMPLOYEE" as const, title: "محاسب", salary: 7_800_00 },
+  { key: "emp3", email: "demo.karim@droo.local", name: "خالد الغامدي", role: "EMPLOYEE" as const, title: "مسؤول مشتريات", salary: 8_600_00 },
+  { key: "emp4", email: "demo.hala@droo.local", name: "ريم الحربي", role: "EMPLOYEE" as const, title: "مسؤول مبيعات", salary: 8_200_00 },
 ];
 
+// business customers carry the ZATCA identity their standard tax invoice
+// names; the last one is an individual, so its invoice is simplified
 const CUSTOMERS = [
-  { id: "cus-demo-1", name: "شركة النور للصناعات الغذائية", email: "info@alnoor.example", phone: "+201000000101", city: "القاهرة" },
-  { id: "cus-demo-2", name: "مؤسسة الدلتا للتجارة", email: "sales@delta.example", phone: "+201000000102", city: "طنطا" },
-  { id: "cus-demo-3", name: "مركز الرياض للتوزيع", email: "ops@riyadh-center.example", phone: "+201000000103", city: "الإسكندرية" },
+  { id: "cus-demo-1", type: "COMPANY" as const, name: "شركة النخيل للصناعات الغذائية", email: "info@nakheel.example", phone: "+966500000101", city: "الرياض", vat: "310000000000003", cr: "1010987654" },
+  { id: "cus-demo-2", type: "COMPANY" as const, name: "مؤسسة الأفق للتجارة", email: "sales@ufuq.example", phone: "+966500000102", city: "جدة", vat: "310000000000013", cr: "4030111222" },
+  { id: "cus-demo-3", type: "COMPANY" as const, name: "مركز الشرق للتوزيع", email: "ops@sharq-dist.example", phone: "+966500000103", city: "الدمام", vat: "310000000000023", cr: "2050333444" },
+  { id: "cus-demo-4", type: "INDIVIDUAL" as const, name: "عبدالله المطيري", email: "abdullah@example.com", phone: "+966500000104", city: "الرياض", vat: null, cr: null },
 ];
 
 const VENDORS = [
-  { id: "ven-demo-1", name: "مصنع الشرق للورق", email: "orders@sharq.example", phone: "+201000000201" },
-  { id: "ven-demo-2", name: "شركة الأمانة للتوريدات", email: "supply@amana.example", phone: "+201000000202" },
+  { id: "ven-demo-1", name: "مصنع الرياض للورق", email: "orders@riyadh-paper.example", phone: "+966500000201" },
+  { id: "ven-demo-2", name: "شركة أمانة للتوريدات", email: "supply@amana.example", phone: "+966500000202" },
 ];
 
 const PRODUCTS = [
@@ -55,28 +72,55 @@ const PRODUCTS = [
 ];
 
 const PROJECTS = [
-  { id: "prj-demo-1", name: "تجهيز فرع الإسكندرية", tasks: ["حصر الاحتياجات", "طلب الأثاث", "تشغيل الفرع"] },
+  { id: "prj-demo-1", name: "تجهيز فرع جدة", tasks: ["حصر الاحتياجات", "طلب الأثاث", "تشغيل الفرع"] },
   { id: "prj-demo-2", name: "أتمتة المخزون", tasks: ["جرد افتتاحي", "تركيب الباركود", "تدريب الفريق"] },
-  { id: "prj-demo-3", name: "حملة رمضان", tasks: ["خطة العروض", "تصميم المواد", "إطلاق الحملة"] },
+  { id: "prj-demo-3", name: "حملة اليوم الوطني", tasks: ["خطة العروض", "تصميم المواد", "إطلاق الحملة"] },
 ];
 
 async function main() {
   const passwordHash = await bcrypt.hash(PASSWORD, 12);
   const ownerId = "usr-demo-owner";
 
+  // the Egyptian tenant this demo replaced: its rows go with it, so the demo
+  // database holds one demo company and not two
+  const legacy = await prisma.company.findUnique({ where: { id: LEGACY_COMPANY_ID }, select: { id: true } });
+  if (legacy) {
+    // the ledger references accounts with RESTRICT, so the books go first and
+    // the company cascade takes the rest
+    await prisma.$transaction([
+      prisma.journalItem.deleteMany({ where: { companyId: LEGACY_COMPANY_ID } }),
+      prisma.journalEntry.deleteMany({ where: { companyId: LEGACY_COMPANY_ID } }),
+      prisma.generalLedger.deleteMany({ where: { companyId: LEGACY_COMPANY_ID } }),
+      prisma.company.delete({ where: { id: LEGACY_COMPANY_ID } }),
+    ]);
+    console.log(`[seed:demo] removed the old Egyptian demo company ${LEGACY_COMPANY_ID}`);
+  }
+
   await prisma.company.upsert({
     where: { id: COMPANY_ID },
-    update: { name: "شركة النيل للتجارة", defaultCurrency: CURRENCY, timezone: TIMEZONE, ownerId },
-    create: {
-      id: COMPANY_ID,
-      name: "شركة النيل للتجارة",
+    update: {
+      name: COMPANY_NAME,
       defaultCurrency: CURRENCY,
       timezone: TIMEZONE,
+      vatNumber: COMPANY_VAT,
+      commercialRegister: COMPANY_CR,
+      ownerId,
+    },
+    create: {
+      id: COMPANY_ID,
+      name: COMPANY_NAME,
+      defaultCurrency: CURRENCY,
+      timezone: TIMEZONE,
+      vatNumber: COMPANY_VAT,
+      commercialRegister: COMPANY_CR,
       ownerId,
       status: "ACTIVE",
       settings: {},
     },
   });
+
+  // the VAT rate every new invoice line starts at
+  await seedDefaultTaxRate(prisma, COMPANY_ID, CURRENCY);
 
   // people: one owner, one HR manager, four employees
   for (const person of PEOPLE) {
@@ -105,7 +149,7 @@ async function main() {
         id: `emp-demo-${person.key}`,
         userId,
         companyId: COMPANY_ID,
-        employeeNumber: `NILE-${person.key.toUpperCase()}`,
+        employeeNumber: `RML-${person.key.toUpperCase()}`,
         jobTitle: person.title,
         firstName: person.name.split(" ")[0],
         lastName: person.name.split(" ").slice(1).join(" "),
@@ -124,7 +168,7 @@ async function main() {
       where: { companyId: COMPANY_ID },
       update: { status: "ACTIVE", currentPeriodEnd: new Date(Date.now() + 365 * 86400000) },
       create: {
-        id: "sub-demo-eg",
+        id: "sub-demo-sa",
         companyId: COMPANY_ID,
         planId: plan.id,
         status: "ACTIVE",
@@ -193,15 +237,25 @@ async function main() {
   for (const customer of CUSTOMERS) {
     await prisma.customer.upsert({
       where: { id: customer.id },
-      update: { accountName: customer.name, email: customer.email, phone: customer.phone },
-      create: {
-        id: customer.id,
-        companyId: COMPANY_ID,
-        type: "COMPANY",
+      update: {
         accountName: customer.name,
         email: customer.email,
         phone: customer.phone,
         city: customer.city,
+        taxNumber: customer.vat,
+        commercialRegister: customer.cr,
+      },
+      create: {
+        id: customer.id,
+        companyId: COMPANY_ID,
+        type: customer.type,
+        accountName: customer.name,
+        email: customer.email,
+        phone: customer.phone,
+        city: customer.city,
+        country: "SA",
+        taxNumber: customer.vat,
+        commercialRegister: customer.cr,
         status: "active",
       },
     });
@@ -301,14 +355,16 @@ async function main() {
 
   // two sales invoices, posted, with their own balanced entries
   const invoices = [
-    { id: "inv-demo-1", number: `NILE-${YEAR}-0001`, customerId: "cus-demo-1", productId: "prd-demo-1", quantity: 400, unitPrice: 250_00, taxRate: 14 },
-    { id: "inv-demo-2", number: `NILE-${YEAR}-0002`, customerId: "cus-demo-2", productId: "prd-demo-3", quantity: 300, unitPrice: 320_00, taxRate: 14 },
+    { id: "inv-demo-1", number: `RML-${YEAR}-0001`, customerId: "cus-demo-1", productId: "prd-demo-1", quantity: 400, unitPrice: 250_00, taxRate: VAT_PERCENT },
+    { id: "inv-demo-2", number: `RML-${YEAR}-0002`, customerId: "cus-demo-2", productId: "prd-demo-3", quantity: 300, unitPrice: 320_00, taxRate: VAT_PERCENT },
   ];
   for (const invoice of invoices) {
     const subTotal = invoice.quantity * invoice.unitPrice;
     const totalTax = Math.round((subTotal * invoice.taxRate) / 100);
     const grandTotal = subTotal + totalTax;
-    const existing = await prisma.invoice.findUnique({ where: { invoiceNumber: invoice.number } });
+    const existing = await prisma.invoice.findUnique({
+      where: { companyId_invoiceNumber: { companyId: COMPANY_ID, invoiceNumber: invoice.number } },
+    });
     if (existing?.journalEntryId) continue;
 
     const entry = await prisma.journalEntry.upsert({
@@ -340,13 +396,29 @@ async function main() {
       },
     });
 
+    const customer = CUSTOMERS.find((c) => c.id === invoice.customerId);
+    const invoiceType = customer?.vat ? "STANDARD" : "SIMPLIFIED";
+    const qrIssuedAt = new Date(`${YEAR}-03-15T08:00:00.000Z`);
+    const qrCode = encodeZatcaQr({
+      sellerName: COMPANY_NAME,
+      vatNumber: COMPANY_VAT,
+      issuedAt: qrIssuedAt,
+      totalWithVat: grandTotal,
+      vatTotal: totalTax,
+    });
+
     const savedInvoice = await prisma.invoice.upsert({
-      where: { invoiceNumber: invoice.number },
-      update: { journalEntryId: entry.id, grandTotal, subTotal, totalTax },
+      where: { companyId_invoiceNumber: { companyId: COMPANY_ID, invoiceNumber: invoice.number } },
+      update: { journalEntryId: entry.id, grandTotal, subTotal, totalTax, qrCode, qrIssuedAt, invoiceType },
       create: {
         companyId: COMPANY_ID,
         invoiceNumber: invoice.number,
         status: "POSTED",
+        invoiceType,
+        qrCode,
+        qrIssuedAt,
+        sellerName: COMPANY_NAME,
+        sellerVatNumber: COMPANY_VAT,
         customerId: invoice.customerId,
         customerName: CUSTOMERS.find((c) => c.id === invoice.customerId)?.name,
         issueDate: new Date(`${YEAR}-03-15T00:00:00.000Z`),
@@ -454,7 +526,7 @@ async function main() {
         companyId: COMPANY_ID,
         runId: "pr-demo-1",
         employeeId: `emp-demo-${person.key}`,
-        employeeNumber: `NILE-${person.key.toUpperCase()}`,
+        employeeNumber: `RML-${person.key.toUpperCase()}`,
         basicSalary: person.salary,
         grossTotal: person.salary,
         deductionsTotal: deductions,

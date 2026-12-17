@@ -100,10 +100,15 @@ model Company {
   onboardingStartedAt       DateTime?
   onboardingCompletedAt     DateTime?
   primaryActivity           String?
-  defaultCurrency           String                     @default("EGP")
+  defaultCurrency           String                     @default("SAR")
   // the wall clock the company works by: shifts, attendance and the working day
   // are read in this timezone, not in the server's
-  timezone                  String                     @default("Africa/Cairo")
+  timezone                  String                     @default("Asia/Riyadh")
+  // ZATCA requires the seller's registration on every tax invoice: the VAT
+  // number is 15 digits, and the commercial register (or a Baladi licence) is
+  // what the buyer sees next to it
+  vatNumber                 String?
+  commercialRegister        String?
   settings                  Json?
   ownerId                   String?
   createdAt                 DateTime                   @default(now())
@@ -1471,6 +1476,16 @@ model Invoice {
   grandTotal         Int
   amountPaid         Int              @default(0)
   currency           String           @default("SAR")
+  // the document the buyer holds: a standard tax invoice names the buyer's VAT
+  // number, a simplified one is for a buyer without one (ZATCA phase 1)
+  invoiceType        String?
+  // the ZATCA QR, generated on the server from the stored row when the invoice
+  // is issued, plus the seller identity and moment it was made from, so the
+  // code can be re-generated and checked later
+  qrCode             String?
+  qrIssuedAt         DateTime?
+  sellerName         String?
+  sellerVatNumber    String?
   notes              String?
   termsAndConditions String?
   journalEntryId     String?

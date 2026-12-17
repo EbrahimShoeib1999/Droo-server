@@ -26,7 +26,8 @@
     "swagger:check": "node scripts/swagger-check.mjs",
     "check:security": "node scripts/check-no-obfuscated-loader.mjs",
     "seed:demo": "tsx prisma/seed-demo.ts",
-    "check:date-bounds": "node scripts/date-bounds-check.mjs"
+    "check:date-bounds": "node scripts/date-bounds-check.mjs",
+    "check:zatca-qr": "node scripts/check-zatca-qr.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.4.2",

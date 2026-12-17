@@ -9,6 +9,7 @@ import { AuditService } from "../audit/audit.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { calcInvoice } from "./calc.engine.js";
 import { assertTenantRefs } from "../common/tenant-refs.js";
+import { decodeZatcaQr, verifyZatcaQr, type ZatcaQrInput, type ZatcaQrTag } from "./zatca-qr.js";
 
 export class CreateInvoiceDto {
   companyId!: string;
@@ -24,6 +25,8 @@ export class CreateInvoiceDto {
   totalDiscount?: number;
   grandTotal?: number;
   currency?: string;
+  /** STANDARD (buyer has a VAT number) or SIMPLIFIED (buyer does not). */
+  invoiceType?: string;
   notes?: string;
   termsAndConditions?: string;
 }
@@ -79,6 +82,7 @@ export class InvoicesService {
       throw new NotFoundException("Company not found");
     }
 
+    let customerTaxNumber: string | null = null;
     if (data.customerId) {
       const customer = await this.prisma.customer.findUnique({
         where: { id: data.customerId, companyId: data.companyId },
@@ -86,14 +90,37 @@ export class InvoicesService {
       if (!customer || customer.deletedAt) {
         throw new NotFoundException("Customer not found");
       }
+      customerTaxNumber = (customer.taxNumber ?? "").trim() || null;
     }
+
+    // A standard tax invoice carries the buyer's VAT number. Asking for one for
+    // a buyer who has none is refused at the door, so the mistake is caught
+    // before a number is spent and a journal entry is written.
+    const requestedType = (data.invoiceType ?? "").trim().toUpperCase() || null;
+    if (requestedType === "STANDARD" && !customerTaxNumber) {
+      throw new BadRequestException(
+        "A standard tax invoice needs the buyer's VAT number; issue a simplified tax invoice instead",
+      );
+    }
+
+    // A company that has set a default VAT rate gets it on a line that does not
+    // name one: the buyer's screen sends the rate it showed, not the tax law.
+    const defaultTaxRate = await this.prisma.taxRate.findFirst({
+      where: { companyId: data.companyId, isDefault: true, isActive: true },
+      select: { rate: true },
+    });
+    const defaultRatePercent = defaultTaxRate ? defaultTaxRate.rate / 10000 : 0;
+    const pricedItems = items.map((item) => ({
+      ...item,
+      taxRate: item.taxRate ?? defaultRatePercent,
+    }));
 
     // Parse date fields that arrive as ISO strings from JSON request bodies
     const parsedIssueDate = data.issueDate ? new Date(data.issueDate) : undefined;
     const parsedDueDate = data.dueDate ? new Date(data.dueDate) : undefined;
 
     // Central calc engine is the single source of truth for item + invoice math.
-    const calc = calcInvoice(items);
+    const calc = calcInvoice(pricedItems);
 
     // Enforce financial invariants: client-supplied totals must match the
     // engine's computed values (no silent acceptance of arbitrary totals).
@@ -114,7 +141,7 @@ export class InvoicesService {
       );
     }
     await assertTenantRefs(data.companyId, [
-      ...items.map((item: any, index: number) => ({
+      ...pricedItems.map((item: any, index: number) => ({
         value: item.productId,
         model: this.prisma.product,
         label: `product on line ${index + 1}`,
@@ -143,11 +170,12 @@ export class InvoicesService {
           totalDiscount: calc.totalDiscount,
           grandTotal: calc.grandTotal,
           amountPaid: 0,
-          currency: data.currency ?? "SAR",
+          currency: data.currency ?? company.defaultCurrency ?? "SAR",
+          invoiceType: requestedType ?? (customerTaxNumber ? "STANDARD" : "SIMPLIFIED"),
           notes: data.notes ?? null,
           termsAndConditions: data.termsAndConditions ?? null,
           items: {
-            create: items.map((item, i) => ({
+            create: pricedItems.map((item, i) => ({
               description: item.description,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
@@ -221,6 +249,59 @@ export class InvoicesService {
       data: { amountPaid },
     });
     return amountPaid;
+  }
+
+  /**
+   * What the QR on an issued invoice says, decoded, next to the invoice it was
+   * made from. `verified` re-generates the code from the stored row: true means
+   * the paper and the record still agree.
+   */
+  async qr(id: string, companyId: string): Promise<{
+    invoiceId: string;
+    invoiceNumber: string | null;
+    invoiceType: string | null;
+    status: string;
+    qrCode: string;
+    qrIssuedAt: string | null;
+    sellerName: string | null;
+    sellerVatNumber: string | null;
+    tags: (ZatcaQrTag & { name: string })[];
+    verified: boolean;
+  }> {
+    const invoice = await this.prisma.invoice.findFirst({ where: { id, companyId } });
+    if (!invoice || invoice.deletedAt) {
+      throw new NotFoundException("Invoice not found");
+    }
+    if (!invoice.qrCode || !invoice.qrIssuedAt || !invoice.sellerName || !invoice.sellerVatNumber) {
+      throw new BadRequestException("This invoice has no QR yet: it is issued when the invoice is posted");
+    }
+    const input: ZatcaQrInput = {
+      sellerName: invoice.sellerName,
+      vatNumber: invoice.sellerVatNumber,
+      issuedAt: invoice.qrIssuedAt,
+      totalWithVat: invoice.grandTotal,
+      vatTotal: invoice.totalTax ?? 0,
+    };
+    const names: Record<number, string> = {
+      1: "sellerName",
+      2: "vatNumber",
+      3: "timestamp",
+      4: "totalWithVat",
+      5: "vatTotal",
+    };
+    const { valid, tags } = verifyZatcaQr(invoice.qrCode, input);
+    return {
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      invoiceType: invoice.invoiceType,
+      status: invoice.status,
+      qrCode: invoice.qrCode,
+      qrIssuedAt: invoice.qrIssuedAt.toISOString(),
+      sellerName: invoice.sellerName,
+      sellerVatNumber: invoice.sellerVatNumber,
+      tags: tags.map((t) => ({ ...t, name: names[t.tag] ?? `tag${t.tag}` })),
+      verified: valid,
+    };
   }
 
   async findAll(companyId: string) {

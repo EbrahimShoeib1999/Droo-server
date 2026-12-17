@@ -277,7 +277,7 @@ export class FixedAssetsService {
         postedAt: new Date(),
         totalDebit: asset.purchaseCost,
         totalCredit: asset.purchaseCost,
-        currency: company?.defaultCurrency ?? "EGP",
+        currency: company?.defaultCurrency ?? "SAR",
         sourceType: "FixedAssetPurchase",
         sourceId: asset.id,
         items: {
@@ -484,7 +484,7 @@ export class FixedAssetsService {
       where: { id: companyId },
       select: { defaultCurrency: true },
     });
-    const currency = companyRow?.defaultCurrency ?? "EGP";
+    const currency = companyRow?.defaultCurrency ?? "SAR";
     // the general journal when the company has one, otherwise any active
     // journal: depreciation must not depend on a chart naming convention
     const journal =

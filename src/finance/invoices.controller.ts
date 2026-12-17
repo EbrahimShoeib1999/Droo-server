@@ -63,6 +63,11 @@ export class CreateInvoiceBody {
   @IsString()
   currency?: string;
 
+  /** STANDARD needs the buyer's VAT number; SIMPLIFIED is for a buyer without one. */
+  @IsOptional()
+  @IsString()
+  invoiceType?: string;
+
   @IsOptional()
   @IsString()
   notes?: string;
@@ -178,6 +183,14 @@ export class InvoicesController {
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.findOne(id, user.companyId);
     return invoice;
+  }
+
+  // the QR the buyer scans: generated on the server when the invoice was
+  // issued, decoded here so the values can be checked against the invoice
+  @Get(":id/qr")
+  @RequirePermission("portals.billing")
+  async qr(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.invoicesService.qr(id, user.companyId);
   }
 
   @Put(":id")

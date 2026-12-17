@@ -204,7 +204,7 @@ export class ScheduleTemplatesService {
           graceMinutes: 0,
           requiredDailyMinutes: null,
           flexibleStartWindow: [],
-          timezone: "Africa/Cairo",
+          timezone: "Asia/Riyadh",
           overtimeEnabled: false,
           overtimeAfterWorkMinutes: 0,
         },

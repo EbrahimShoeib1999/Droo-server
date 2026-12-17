@@ -24,11 +24,34 @@ npm run start                 # or: npm run dev
   that was pushed. Schema changes land as a new migration committed with the code.
 - `npx prisma migrate deploy` is the only way to build a database. It is safe to run
   on an existing database: it applies what is missing and changes nothing else.
-- Optional demo data: `npm run seed:demo` builds one Egyptian company (EGP,
-  Africa/Cairo) with users, chart of accounts, journals, customers, vendors,
+- Optional demo data: `npm run seed:demo` builds one Saudi company (SAR,
+  Asia/Riyadh, 15% VAT, ZATCA VAT numbers on the company and its business
+  customers) with users, chart of accounts, journals, customers, vendors,
   products, employees, projects, invoices and a posted payroll run. It is
   idempotent, so running it twice changes nothing. `npm run db:seed` is a
   different script: it syncs the RBAC manifest into the database.
+
+## ZATCA (Saudi e-invoicing, phase 1)
+
+- A tax invoice is issued only for a company that has a VAT number (15 digits,
+  starting and ending with 3) and a commercial register or Baladi licence. Post
+  answers 400 with the missing field when either is absent, instead of printing a
+  document with no seller identity.
+- The QR is generated on the server when the invoice is issued
+  (`POST /finance/invoices/:id/post` or `/finance/documents/invoices/:id/post`),
+  in the same transaction that assigns the invoice number, and stored on the
+  invoice row with the seller identity and the moment it was made from.
+- The post response carries `qrCode` (Base64), also aliased as `zatcaQr` and
+  `qr`. `GET /finance/invoices/:id/qr` returns the code with its five tags
+  decoded and `verified: true` when re-generating it from the stored invoice
+  gives the same string.
+- Format: Base64 over TLV, one length byte per value, UTF-8. Tag 1 seller name,
+  2 seller VAT number, 3 issue timestamp (`2022-02-21T12:13:57Z`), 4 invoice
+  total including VAT, 5 VAT total. Amounts carry two decimals. Tags 6-9 belong
+  to phase 2 and are not produced.
+- `npm run check:date-bounds` and the QR helpers live in
+  `src/finance/zatca-qr.ts`; `encodeZatcaQr`/`decodeZatcaQr` are what the tests
+  and the demo seed use.
 
 ## Commands
 

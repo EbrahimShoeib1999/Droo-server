@@ -41,7 +41,7 @@ export class PricingController {
         select: { defaultCurrency: true },
       }),
     ]);
-    const currency = company?.defaultCurrency ?? "EGP";
+    const currency = company?.defaultCurrency ?? "SAR";
     return products.map((product) => ({
       id: product.id,
       name: product.name,

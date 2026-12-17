@@ -17,6 +17,10 @@ export class CreateCompanyDto {
   name!: string;
   primaryActivity?: string;
   defaultCurrency?: string;
+  /** ZATCA seller identity: 15 digits, starting and ending with 3. */
+  vatNumber?: string;
+  /** Commercial register (10 digits) or a Baladi licence number. */
+  commercialRegister?: string;
   settings?: Record<string, unknown>;
 }
 
@@ -24,6 +28,8 @@ export class UpdateCompanyDto {
   name?: string;
   primaryActivity?: string;
   defaultCurrency?: string;
+  vatNumber?: string;
+  commercialRegister?: string;
   settings?: Record<string, unknown>;
 }
 
@@ -210,6 +216,8 @@ export class CompaniesService {
             primaryActivity,
             defaultCurrency,
             timezone: timeZoneForCurrency(defaultCurrency),
+            vatNumber: data.vatNumber?.trim() || null,
+            commercialRegister: data.commercialRegister?.trim() || null,
             settings: (data.settings ?? {}) as Prisma.InputJsonValue,
             ownerId: ownerUserId,
             status: "ACTIVE",
@@ -328,6 +336,10 @@ export class CompaniesService {
         ...(data.name !== undefined && { name: data.name.trim() }),
         ...(data.primaryActivity !== undefined && { primaryActivity: data.primaryActivity.trim() || null }),
         ...(defaultCurrency !== undefined && { defaultCurrency }),
+        ...(data.vatNumber !== undefined && { vatNumber: data.vatNumber.trim() || null }),
+        ...(data.commercialRegister !== undefined && {
+          commercialRegister: data.commercialRegister.trim() || null,
+        }),
         ...(data.settings !== undefined && { settings: data.settings as Prisma.InputJsonValue }),
       },
     });

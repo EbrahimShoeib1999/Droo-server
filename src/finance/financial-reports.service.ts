@@ -142,7 +142,7 @@ export class FinancialReportsService {
       where: { id: companyId },
       select: { defaultCurrency: true },
     });
-    return company?.defaultCurrency ?? "EGP";
+    return company?.defaultCurrency ?? "SAR";
   }
 
   private async getAccountBalances(

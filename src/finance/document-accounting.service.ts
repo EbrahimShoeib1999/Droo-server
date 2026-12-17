@@ -7,6 +7,11 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { DocumentSequencesService } from "./fiscal-periods.service.js";
+import {
+  assertSaudiVatNumber,
+  assertSellerRegistration,
+  encodeZatcaQr,
+} from "./zatca-qr.js";
 import { AccountingEngineService } from "./accounting-engine.service.js";
 import { Prisma, AccountType, JournalEntryStatus, PaymentMethod, PaymentType, VoucherType } from "@prisma/client";
 
@@ -375,6 +380,30 @@ export class DocumentAccountingService {
     if (invoice.status === "CANCELLED") throw new BadRequestException("Cannot post cancelled invoice");
     if (invoice.journalEntryId) throw new BadRequestException("Invoice already posted");
 
+    // A tax invoice without the seller's registration is not a tax invoice:
+    // ZATCA reads the VAT number and the registration straight off the QR, so
+    // the document is refused here rather than printed with a blank identity.
+    const company = await this.prisma.company.findFirst({
+      where: { id: companyId, deletedAt: null },
+      select: { name: true, nameAr: true, vatNumber: true, commercialRegister: true },
+    });
+    if (!company) throw new NotFoundException("Company not found");
+    const sellerName = (company.nameAr?.trim() || company.name?.trim() || "").trim();
+    const sellerVatNumber = assertSaudiVatNumber(company.vatNumber, "Company VAT number");
+    assertSellerRegistration(company.commercialRegister);
+
+    // A standard tax invoice names the buyer's VAT number; a buyer without one
+    // gets a simplified invoice. A screen that asked for the standard document
+    // is told why it cannot have one instead of being handed a mismatched one.
+    const customerVatNumber = (invoice.customer?.taxNumber ?? "").trim();
+    const requestedType = (invoice.invoiceType ?? "").trim().toUpperCase();
+    if (requestedType === "STANDARD" && !customerVatNumber) {
+      throw new BadRequestException(
+        "A standard tax invoice needs the buyer's VAT number; issue a simplified tax invoice instead",
+      );
+    }
+    const invoiceType = customerVatNumber ? "STANDARD" : "SIMPLIFIED";
+
     const defaultAccounts = await this.getDefaultAccounts(companyId);
     const mapping = { ...defaultAccounts, ...customMapping };
     const required = ["salesRevenue", "tradeReceivables"];
@@ -415,11 +444,31 @@ export class DocumentAccountingService {
           companyId,
           `invoice:${invoice.issueDate.getUTCFullYear()}`,
         ));
-      await tx.invoice.update({
-        where: { id: invoiceId },
-        data: { journalEntryId: entry.id, status: "POSTED", invoiceNumber: number },
+      // the QR is made from the stored row at the moment the invoice becomes a
+      // document: the seller identity, the total with VAT and the VAT total the
+      // ledger will carry, never a value a screen computed
+      const qrIssuedAt = new Date();
+      const qrCode = encodeZatcaQr({
+        sellerName,
+        vatNumber: sellerVatNumber,
+        issuedAt: qrIssuedAt,
+        totalWithVat: invoice.grandTotal,
+        vatTotal: invoice.totalTax ?? 0,
       });
-      return number;
+      const issued = await tx.invoice.update({
+        where: { id: invoiceId },
+        data: {
+          journalEntryId: entry.id,
+          status: "POSTED",
+          invoiceNumber: number,
+          invoiceType,
+          qrCode,
+          qrIssuedAt,
+          sellerName,
+          sellerVatNumber,
+        },
+      });
+      return issued;
     });
 
     // the caller needs the state after posting: `entry` is the draft snapshot
@@ -429,7 +478,26 @@ export class DocumentAccountingService {
       include: { items: { include: { account: true } }, journal: true },
     });
 
-    return { ...(posted ?? entry), posting, invoiceNumber: issuedNumber };
+    // the screen that posted needs the invoice it just issued, and the QR is
+    // part of it: qrCode is the field, and the two aliases are read by clients
+    // that asked for the code before the contract was settled
+    const issued = issuedNumber;
+    return {
+      ...(posted ?? entry),
+      posting,
+      invoiceId: issued.id,
+      invoiceNumber: issued.invoiceNumber,
+      invoiceType: issued.invoiceType,
+      qrCode: issued.qrCode,
+      zatcaQr: issued.qrCode,
+      qr: issued.qrCode,
+      qrIssuedAt: issued.qrIssuedAt,
+      sellerName: issued.sellerName,
+      sellerVatNumber: issued.sellerVatNumber,
+      grandTotal: issued.grandTotal,
+      totalTax: issued.totalTax,
+      currency: issued.currency,
+    };
   }
 
   /**

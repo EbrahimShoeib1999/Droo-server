@@ -143,10 +143,63 @@ export async function seedCurrentFiscalPeriod(client: any, companyId: string) {
   return { created: true };
 }
 
-/** Everything a new company needs to keep books: chart, journals, open period. */
+/**
+ * The VAT rate a country applies, as a whole percent. A Saudi company's invoice
+ * line defaults to 15% because that is the rate the law names, not because a
+ * screen remembered it.
+ */
+export function defaultVatPercent(currency: string | null | undefined): number {
+  const rates: Record<string, number> = {
+    SAR: 15,
+    AED: 5,
+    BHD: 10,
+    KWD: 5,
+    QAR: 5,
+    OMR: 5,
+    EGP: 14,
+    JOD: 16,
+  };
+  return rates[(currency ?? "").trim().toUpperCase()] ?? 15;
+}
+
+/**
+ * One VAT rate per company, marked default, so a new invoice line and a new
+ * product start at the country's rate instead of at zero. Idempotent: a company
+ * that already has a default keeps it.
+ */
+export async function seedDefaultTaxRate(client: any, companyId: string, currency = "SAR") {
+  const existing = await client.taxRate.findFirst({
+    where: { companyId, isDefault: true },
+    select: { id: true },
+  });
+  if (existing) return { created: false };
+  const percent = defaultVatPercent(currency);
+  // TaxRate.rate is percent x 10000, the unit the tax-rates API writes
+  const rate = percent * 10000;
+  const name = `VAT ${percent}%`;
+  const clash = await client.taxRate.findFirst({ where: { companyId, name }, select: { id: true } });
+  if (clash) {
+    await client.taxRate.update({ where: { id: clash.id }, data: { isDefault: true, isActive: true } });
+    return { created: false };
+  }
+  await client.taxRate.create({
+    data: {
+      companyId,
+      name,
+      rate,
+      isDefault: true,
+      isActive: true,
+      description: `ضريبة القيمة المضافة ${percent}%`,
+    },
+  });
+  return { created: true };
+}
+
+/** Everything a new company needs to keep books: chart, journals, open period, VAT rate. */
 export async function seedCompanyAccounting(client: any, companyId: string, currency = "SAR") {
   const chart = await seedChartOfAccounts(client, companyId, currency);
   const journals = await seedDefaultJournals(client, companyId);
   const period = await seedCurrentFiscalPeriod(client, companyId);
-  return { chart, journals, period };
+  const taxRate = await seedDefaultTaxRate(client, companyId, currency);
+  return { chart, journals, period, taxRate };
 }

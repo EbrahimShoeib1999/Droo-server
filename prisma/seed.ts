@@ -190,7 +190,7 @@ async function syncPlans(): Promise<void> {
         name: plan.name,
         nameAr: plan.nameAr,
         description: plan.description,
-        currency: "EGP",
+        currency: "SAR",
         priceMonthly: 0,
         priceYearly: 0,
         maxUsers: plan.maxUsers,

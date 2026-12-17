@@ -101,13 +101,13 @@ export class CreateCompanyPlatformDto {
   @IsString()
   primaryActivity?: string;
 
-  @ApiPropertyOptional({ description: "Default currency (ISO 4217, 3 chars).", example: "EGP" })
+  @ApiPropertyOptional({ description: "Default currency (ISO 4217, 3 chars).", example: "SAR" })
   @IsOptional()
   @IsString()
   @Length(3, 3)
   defaultCurrency?: string;
 
-  @ApiPropertyOptional({ description: "Currency; the dialog's name for defaultCurrency.", example: "EGP" })
+  @ApiPropertyOptional({ description: "Currency; the dialog's name for defaultCurrency.", example: "SAR" })
   @IsOptional()
   @IsString()
   @Length(3, 3)
