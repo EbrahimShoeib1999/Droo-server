@@ -243,6 +243,28 @@ await section('journal entries', async () => {
   return `${n} entries, ${n * 2} lines`;
 });
 
+await section('invoices', async () => {
+  let n = 0;
+  for (let i = 0; i < 3; i++) {
+    const id = `inv-demo-${i + 1}`;
+    // amounts are minor units everywhere in the ledger (piastres)
+    const total = (199000 + i * 45000);
+    await prisma.invoice.upsert({
+      where: { id },
+      update: { subTotal: total, totalTax: 0, totalDiscount: 0, grandTotal: total },
+      create: {
+        id, companyId: COMPANY, invoiceNumber: `INV-2026-01${String(i + 1).padStart(2, '0')}`,
+        customerId: 'cust-ahram', customerName: 'مجموعة الأهرام للمقاولات',
+        issueDate: day(-30 + i * 5), dueDate: day(0 + i * 5),
+        subTotal: total, totalTax: 0, totalDiscount: 0, grandTotal: total,
+        amountPaid: i === 0 ? total : 0, currency: CURRENCY, status: i === 0 ? 'PAID' : 'POSTED',
+      },
+    });
+    n++;
+  }
+  return n;
+});
+
 await section('bills', async () => {
   let n = 0;
   for (let i = 0; i < 4; i++) {

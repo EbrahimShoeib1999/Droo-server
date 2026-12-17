@@ -85,6 +85,9 @@ export class PlatformOpsService {
       else if (percent >= 80) state = "READY";
       else state = "IN_PROGRESS";
       return {
+        // `id` and `progress` are what the onboarding screen's type declares
+        id: c.id,
+        progress: percent,
         companyId: c.id,
         companyName: c.name,
         status: c.status,
@@ -145,6 +148,9 @@ export class PlatformOpsService {
         storageBytes,
         storageQuotaBytes,
         overQuota,
+        // names the usage screen's type declares; same numbers, no new source
+        activeUsers: users,
+        storageUsed: storageBytes,
       };
     });
   }

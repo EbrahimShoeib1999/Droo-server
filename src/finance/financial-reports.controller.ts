@@ -19,6 +19,11 @@ export class FinancialReportsQuery {
   @IsDateString()
   asOfDate?: string;
 
+  /** the accounting screens send ?asOf=; both names are accepted */
+  @IsOptional()
+  @IsDateString()
+  asOf?: string;
+
   @IsOptional()
   @IsDateString()
   fromDate?: string;
@@ -48,9 +53,10 @@ export class FinancialReportsController {
     @CurrentUser() user: any,
     @Query() query: FinancialReportsQuery,
   ) {
+    const asOf = query.asOfDate ?? query.asOf;
     return this.reportsService.getTrialBalance(
       user.companyId,
-      query.asOfDate ? new Date(query.asOfDate) : new Date(),
+      asOf ? new Date(asOf) : new Date(),
       query.includeZeroBalance === "true",
     );
   }
@@ -94,9 +100,10 @@ export class FinancialReportsController {
     @CurrentUser() user: any,
     @Query() query: FinancialReportsQuery,
   ) {
+    const asOf = query.asOfDate ?? query.asOf;
     return this.reportsService.getBalanceSheet(
       user.companyId,
-      query.asOfDate ? new Date(query.asOfDate) : new Date(),
+      asOf ? new Date(asOf) : new Date(),
     );
   }
 }
