@@ -233,13 +233,17 @@ export class BankReconciliationService {
       );
     }
     const unmatched = lines.filter((line) => !line.matchedAt);
-    if (unmatched.length > 0) {
+    // unmatched statement lines are the difference itself (bank charges, interest,
+    // a line the books never recorded): the reconciliation can close on them only
+    // when the caller names the account that absorbs the difference
+    if (unmatched.length > 0 && !dto?.differenceAccountId) {
       throw new BadRequestException(
         `Cannot complete: ${unmatched.length} of ${lines.length} statement lines are not matched yet ` +
           `(${unmatched
             .slice(0, 5)
             .map((line) => `${line.reference ?? line.description ?? line.id} ${line.direction} ${line.amount}`)
-            .join(", ")})`,
+            .join(", ")}) ` +
+          "— match them to the books, or send differenceAccountId to post the difference",
       );
     }
 
@@ -249,8 +253,16 @@ export class BankReconciliationService {
     );
     const book = await this.bookBalance(companyId, reconciliation.bankAccountId, reconciliation.statementDate);
     let difference = statementTotal - book;
+    // what the statement carries and the books never recorded: those are the
+    // lines an adjustment can clear. A book entry the statement never showed
+    // (a deposit in transit) is a reconciling item, not an error to post away.
+    const bankOnlyAmount = unmatched.reduce(
+      (sum, line) => sum + (line.direction === "out" ? -Math.abs(line.amount) : Math.abs(line.amount)),
+      0,
+    );
 
     let adjustmentEntryId: string | null = null;
+    let postedAdjustment = 0;
     if (difference !== 0) {
       if (!dto?.differenceAccountId) {
         throw new BadRequestException(
@@ -272,9 +284,9 @@ export class BankReconciliationService {
         }));
       if (!journal) throw new BadRequestException("No active journal is configured for this company");
 
-      const bankIsDebited = difference > 0;
-      const amount = Math.abs(difference);
-      const entry = await this.prisma.journalEntry.create({
+      const bankIsDebited = bankOnlyAmount > 0;
+      const amount = Math.abs(bankOnlyAmount);
+      const entry = amount === 0 ? null : await this.prisma.journalEntry.create({
         data: {
           companyId,
           journalId: journal.id,
@@ -313,24 +325,29 @@ export class BankReconciliationService {
           },
         },
       });
-      adjustmentEntryId = entry.id;
-      await this.prisma.account.update({
-        where: { id: reconciliation.bankAccount.accountId },
-        data: { currentBalance: { [bankIsDebited ? "increment" : "decrement"]: amount } },
-      });
-      await this.prisma.account.update({
-        where: { id: differenceAccount.id },
-        data: { currentBalance: { [bankIsDebited ? "decrement" : "increment"]: amount } },
-      });
-      difference = 0;
+      if (entry) {
+        adjustmentEntryId = entry.id;
+        postedAdjustment = bankOnlyAmount;
+        await this.prisma.account.update({
+          where: { id: reconciliation.bankAccount.accountId },
+          data: { currentBalance: { [bankIsDebited ? "increment" : "decrement"]: amount } },
+        });
+        await this.prisma.account.update({
+          where: { id: differenceAccount.id },
+          data: { currentBalance: { [bankIsDebited ? "decrement" : "increment"]: amount } },
+        });
+      }
+      // what is left after the bank-only items are posted: book movements the
+      // statement never showed, which the screen must still display
+      difference = statementTotal - (book + postedAdjustment);
     }
 
     const updated = await this.prisma.bankReconciliation.update({
       where: { id },
       data: {
         statementBalance: statementTotal,
-        bookBalance: book,
-        difference: 0,
+        bookBalance: book + postedAdjustment,
+        difference,
         status: "COMPLETED",
         reconciledAt: new Date(),
         reconciledById: actorId,
@@ -357,7 +374,19 @@ export class BankReconciliationService {
       },
     });
 
-    return { ...updated, lines: lines.length, adjustmentEntryId };
+    return {
+      ...updated,
+      lines: lines.length,
+      matchedLines: lines.length - unmatched.length,
+      unmatchedLines: unmatched.length,
+      unmatchedAmount: unmatched.reduce(
+        (sum, line) => sum + (line.direction === "out" ? -Math.abs(line.amount) : Math.abs(line.amount)),
+        0,
+      ),
+      statementTotal,
+      adjustmentEntryId,
+      postedAdjustment,
+    };
   }
 
   async remove(id: string, companyId: string, actorId?: string) {
