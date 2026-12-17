@@ -235,6 +235,45 @@ export class AccountsService {
     return this.update(companyId, actorId, id, { isActive: false });
   }
 
+  /**
+   * The ledger is the source of truth; Account.currentBalance is a cache. This
+   * returns every account where the two disagree, so a fresh environment can be
+   * checked instead of trusted.
+   */
+  async balanceConsistency(companyId: string) {
+    const accounts = await this.prisma.account.findMany({
+      where: { companyId, deletedAt: null },
+      select: { id: true, code: true, name: true, currentBalance: true },
+      orderBy: { code: "asc" },
+    });
+    const items = await this.prisma.journalItem.groupBy({
+      by: ["accountId"],
+      where: { companyId, entry: { status: "POSTED", deletedAt: null } },
+      _sum: { debit: true, credit: true },
+    });
+    const ledger = new Map(
+      items.map((row) => [row.accountId, (row._sum.debit ?? 0) - (row._sum.credit ?? 0)]),
+    );
+    const differences = accounts
+      .map((account) => {
+        const fromLedger = ledger.get(account.id) ?? 0;
+        return {
+          accountId: account.id,
+          code: account.code,
+          name: account.name,
+          stored: account.currentBalance,
+          ledger: fromLedger,
+          difference: account.currentBalance - fromLedger,
+        };
+      })
+      .filter((row) => row.difference !== 0);
+    return {
+      checked: accounts.length,
+      consistent: differences.length === 0,
+      differences,
+    };
+  }
+
   async seedDefaultChart(companyId: string, actorId: string) {
     const existing = await this.prisma.account.count({ where: { companyId, deletedAt: null } });
     if (existing > 0) {

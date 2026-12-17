@@ -127,6 +127,13 @@ export class AccountsController {
     return this.accountsService.getTree(user.companyId);
   }
 
+  @Get("balance-consistency")
+  @RequirePermission("finance.accounts.view")
+  @ResponseMessage("Account balances checked against the ledger")
+  async balanceConsistency(@CurrentUser() user: any) {
+    return this.accountsService.balanceConsistency(user.companyId);
+  }
+
   @Get()
   @RequirePermission("finance.accounts.view")
   async list(

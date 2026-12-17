@@ -311,7 +311,7 @@ export class PayrollService {
       netTotal,
       currency,
     });
-    return { run, payslipCount: payslipRows.length, skippedEmployeeIds };
+    return { run, currency, payslipCount: payslipRows.length, skippedEmployeeIds };
   }
 
   async listRuns(companyId: string, status?: string) {
@@ -468,6 +468,17 @@ export class PayrollService {
           },
         });
         journalEntryId = entry.id;
+        // the stored account balance has to move with the entry, in the same
+        // transaction: a ledger row without a balance update is how the two
+        // sources of truth drift apart
+        await tx.account.update({
+          where: { id: expenseAccount.id },
+          data: { currentBalance: { increment: run.netTotal } },
+        });
+        await tx.account.update({
+          where: { id: payableAccount.id },
+          data: { currentBalance: { decrement: run.netTotal } },
+        });
       }
 
       const payslips = await tx.payrollPayslip.findMany({

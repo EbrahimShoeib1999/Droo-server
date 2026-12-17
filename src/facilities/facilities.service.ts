@@ -139,6 +139,9 @@ export class FacilitiesService {
 
   async createPmSchedule(companyId: string, dto: Record<string, any>) {
     await assertTenantRefs(companyId, [
+      { value: dto.assigneeId, model: this.prisma.companyMembership, label: "assignee" },
+    ]);
+    await assertTenantRefs(companyId, [
       { value: dto.assetId, model: this.prisma.fmAsset, label: "asset" },
       { value: dto.facilityId, model: this.prisma.fmFacility, label: "facility" },
     ]);
@@ -175,6 +178,7 @@ export class FacilitiesService {
       { value: dto.assetId, model: this.prisma.fmAsset, label: "asset" },
       { value: dto.vendorId, model: this.prisma.fmVendor, label: "vendor" },
       { value: dto.scheduleId, model: this.prisma.fmPmSchedule, label: "schedule" },
+      ...(dto.assigneeId ? [{ value: dto.assigneeId, model: this.prisma.companyMembership, label: "assignee" }] : []),
     ]);
     const created = await this.prisma.$transaction(async (tx) => {
       const count = await tx.fmWorkOrder.count({ where: { companyId } });
