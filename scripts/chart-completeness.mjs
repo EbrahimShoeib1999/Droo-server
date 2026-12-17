@@ -1,6 +1,13 @@
-// A company's chart should carry every account the template defines: a tenant
-// seeded before an account was added cannot post that path at all. Reports the
-// missing codes per company, and with --fix inserts them under their parents.
+// Every company's chart should carry the template's accounts. A tenant seeded
+// before an account existed cannot post that path at all, and a demo tenant that
+// is missing half the chart looks broken on screen.
+//
+// Rules: a code the company already has is left alone (no duplicates, no
+// renames); a missing code is inserted with the template's Arabic name under its
+// parent. Existing accounts with other names or codes are never touched.
+//
+// Reports before -> after per company and exits non-zero unless every company
+// carries the full template, so it can gate an environment.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -25,42 +32,59 @@ for (const m of chartSource.matchAll(
 
 const psql = (sql) => execFileSync("psql", [DB, "-tAF", "|", "-c", sql]).toString().trim();
 const esc = (v) => String(v).replace(/'/g, "''");
+const countAccounts = (id) =>
+  Number(psql(`SELECT count(*) FROM "Account" WHERE "companyId"='${id}' AND "deletedAt" IS NULL`));
 
-const companies = psql(`SELECT id || '|' || name FROM "Company" WHERE "deletedAt" IS NULL ORDER BY "createdAt"`)
+const companies = psql(`SELECT id || '|' || name || '|' || "defaultCurrency" FROM "Company" WHERE "deletedAt" IS NULL ORDER BY "createdAt"`)
   .split("\n")
   .filter(Boolean)
   .map((row) => row.split("|"));
 
 console.log(`template accounts: ${template.length}, companies: ${companies.length}`);
-let missingTotal = 0;
-for (const [id, name] of companies) {
+let incomplete = 0;
+
+for (const [id, name, currency] of companies) {
+  const before = countAccounts(id);
   const have = new Set(
     psql(`SELECT code FROM "Account" WHERE "companyId"='${id}' AND "deletedAt" IS NULL`)
       .split("\n")
       .filter(Boolean),
   );
   const missing = template.filter((t) => !have.has(t.code));
-  if (missing.length === 0) continue;
-  missingTotal += missing.length;
-  console.log(`  ${name} (${id}): ${missing.length} missing -> ${missing.map((m) => m.code).join(", ")}`);
-  if (!fix) continue;
-  // parents first so a child can point at its parent's id
-  for (const t of missing) {
+
+  if (missing.length === 0) {
+    console.log(`  ${name}: ${before} accounts, complete`);
+    continue;
+  }
+
+  if (!fix) {
+    incomplete += 1;
+    console.log(`  ${name}: ${before} accounts, missing ${missing.length} -> ${missing.map((m) => m.code).join(", ")}`);
+    continue;
+  }
+
+  // parents first, so a child can point at its parent's row
+  const ordered = [...missing].sort((a, b) => a.code.localeCompare(b.code));
+  let inserted = 0;
+  for (const t of ordered) {
     const parentId = t.parentCode
       ? psql(`SELECT id FROM "Account" WHERE "companyId"='${id}' AND code='${t.parentCode}' AND "deletedAt" IS NULL LIMIT 1`)
       : "";
-    const currency = psql(`SELECT "defaultCurrency" FROM "Company" WHERE id='${id}'`) || "EGP";
-    psql(
+    const out = psql(
       `INSERT INTO "Account" (id, "companyId", code, name, type, "subType", "parentId", description, "isSystemAccount", "isActive", currency, "currentBalance", reconcile, "allowManualEntries", "createdAt", "updatedAt") ` +
-        `VALUES ('acc-${id.slice(0, 8)}-${t.code}', '${id}', '${t.code}', '${esc(t.name)}', '${t.type}', '${t.subType}', ` +
-        `${parentId ? `'${parentId}'` : "NULL"}, '', ${t.system}, true, '${currency}', 0, ${t.reconcile}, true, now(), now()) ` +
-        `ON CONFLICT DO NOTHING`,
+        `SELECT 'acc-${id.slice(0, 8)}-${t.code}', '${id}', '${t.code}', '${esc(t.name)}', '${t.type}', '${t.subType}', ` +
+        `${parentId ? `'${parentId}'` : "NULL"}, '', ${t.system}, true, '${currency}', 0, ${t.reconcile}, true, now(), now() ` +
+        `WHERE NOT EXISTS (SELECT 1 FROM "Account" WHERE "companyId"='${id}' AND code='${t.code}') RETURNING code`,
     );
+    if (out) inserted += 1;
   }
-  console.log(`    inserted ${missing.length}`);
+  const after = countAccounts(id);
+  console.log(`  ${name}: ${before} -> ${after} accounts (inserted ${inserted} of ${missing.length} missing)`);
+  if (after < template.length) incomplete += 1;
 }
-if (missingTotal === 0) console.log("every company carries the full template");
-else if (!fix) {
-  console.log(`total missing: ${missingTotal} (re-run with --fix to insert)`);
+
+if (incomplete > 0) {
+  console.log(`${incomplete} company(ies) below the ${template.length}-account template${fix ? "" : " (run with --fix to insert)"}`);
   process.exit(1);
 }
+console.log(`every company carries the full ${template.length}-account template`);
