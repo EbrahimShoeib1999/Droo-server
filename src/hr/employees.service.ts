@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 
@@ -61,6 +63,138 @@ export class EmployeesService {
       jobTitle: employee.jobTitle,
       status: employee.employmentStatus,
     };
+  }
+
+  /**
+   * Hire from the dialog: the person may not have an account yet.
+   *
+   * Creates the account in an invited state (no password, so it cannot sign in
+   * until a reset), a membership in this company with the requested role, a
+   * generated employee number and the employee row, all in one transaction.
+   */
+  async invite(companyId: string, actorId: string, data: any) {
+    const email = String(data.email ?? "").trim().toLowerCase();
+    if (!email || !email.includes("@")) {
+      throw new BadRequestException("email is required to invite an employee");
+    }
+    const jobTitle = String(data.jobTitle ?? "").trim();
+    if (!jobTitle) {
+      throw new BadRequestException("jobTitle is required to invite an employee");
+    }
+
+    const existingUser = await this.prisma.user.findUnique({ where: { email } });
+    if (existingUser) {
+      throw new ConflictException(
+        `An account already exists for ${email}; add them from the existing-account flow instead of inviting`,
+      );
+    }
+    const existingEmployee = await this.prisma.employee.findFirst({
+      where: { companyId, deletedAt: null, user: { email } },
+    });
+    if (existingEmployee) {
+      throw new ConflictException(`${email} is already an employee in this company`);
+    }
+
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId, deletedAt: null },
+      select: { id: true, code: true, name: true },
+    });
+    if (!company) throw new NotFoundException("Company not found");
+
+    const employeeNumber = await this.nextEmployeeNumber(companyId, company.code);
+    const role = String(data.role ?? "EMPLOYEE").toUpperCase();
+    const employmentStatus = String(data.employmentStatus ?? data.status ?? "ONBOARDING").toUpperCase();
+    const workMode = data.workMode ? String(data.workMode).toUpperCase() : undefined;
+    const joiningDate = data.joiningDate ? new Date(data.joiningDate) : new Date();
+    if (Number.isNaN(joiningDate.getTime())) {
+      throw new BadRequestException("joiningDate is not a valid date");
+    }
+
+    const department = data.department
+      ? await this.prisma.department.findFirst({
+          where: { companyId, name: String(data.department), deletedAt: null },
+          select: { id: true },
+        })
+      : null;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          id: randomUUID(),
+          email,
+          name: [data.firstName, data.lastName].filter(Boolean).join(" ") || email,
+          nameAr: [data.firstName, data.lastName].filter(Boolean).join(" ") || "",
+          onboardingStatus: "invited",
+          passwordHash: null,
+        },
+      });
+
+      await tx.companyMembership.create({
+        data: {
+          userId: user.id,
+          companyId,
+          role: role as any,
+          status: "ACTIVE",
+          invitedByUserId: actorId,
+        },
+      });
+
+      return tx.employee.create({
+        data: {
+          userId: user.id,
+          companyId,
+          employeeNumber,
+          jobTitle,
+          firstName: data.firstName ?? null,
+          lastName: data.lastName ?? null,
+          departmentId: department?.id ?? data.departmentId ?? null,
+          branchId: data.branchId ?? null,
+          joiningDate,
+          employmentStatus: employmentStatus as any,
+          workMode: (workMode as any) ?? null,
+          workType: data.workType ?? null,
+          phone: data.phone ?? null,
+        },
+        include: { user: { select: { id: true, email: true, name: true, nameAr: true } }, department: true },
+      });
+    });
+
+    await this.auditService.record(companyId, actorId, {
+      action: "EMPLOYEE_INVITED",
+      resourceType: "Employee",
+      resourceId: created.id,
+      after: { email, employeeNumber, role, jobTitle },
+    });
+
+    return created;
+  }
+
+  /** EMP-0001 style, unique per company, skipping numbers already taken. */
+  private async nextEmployeeNumber(companyId: string, companyCode: string | null): Promise<string> {
+    const rows = await this.prisma.employee.findMany({
+      where: { companyId },
+      select: { employeeNumber: true },
+    });
+    // keep the numbering the company already uses (NK-0001, ...) instead of
+    // starting a second series from the company code
+    const prefixes = new Map<string, number>();
+    for (const row of rows) {
+      const match = /^([A-Z0-9]+)-(\d+)$/.exec((row.employeeNumber ?? "").toUpperCase());
+      if (match) prefixes.set(match[1], (prefixes.get(match[1]) ?? 0) + 1);
+    }
+    const mostUsed = [...prefixes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const prefix = mostUsed ?? ((companyCode ?? "EMP").toUpperCase().replace(/[^A-Z0-9]/g, "") || "EMP");
+    const pattern = new RegExp(`^${prefix}-(\\d+)$`);
+    const highest = rows.reduce((max, row) => {
+      const match = pattern.exec((row.employeeNumber ?? "").toUpperCase());
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+    for (let n = highest + 1; n < highest + 1000; n += 1) {
+      const candidate = `${prefix}-${String(n).padStart(4, "0")}`;
+      const taken = await this.prisma.employee.findUnique({ where: { employeeNumber: candidate } });
+      if (!taken) return candidate;
+    }
+    throw new BadRequestException("Could not allocate an employee number");
   }
 
   async create(data: CreateEmployeeDto, requestingUserCompanyId: string, actorId?: string) {

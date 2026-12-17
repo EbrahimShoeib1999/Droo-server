@@ -10,7 +10,7 @@ import {
   Query,
   ForbiddenException,
 } from "@nestjs/common";
-import { IsString, IsOptional, IsIn } from "class-validator";
+import { IsArray, IsString, IsOptional, IsIn } from "class-validator";
 import { EmployeesService } from "./employees.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
@@ -19,12 +19,58 @@ import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 
+/**
+ * Both shapes the product uses, on purpose:
+ *
+ * - the internal/admin shape names an existing account (userId) and the employee
+ *   number;
+ * - the hire dialog sends an invitation: an email with no account yet, plus the
+ *   fields the dialog collects. Those requests create the account (no password),
+ *   generate the employee number and link the two.
+ */
 export class CreateEmployeeBody {
+  @IsOptional()
   @IsString()
-  userId!: string;
+  userId?: string;
 
   @IsString()
   companyId!: string;
+
+  @IsOptional()
+  @IsString()
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  department?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  permissions?: string[];
+
+  @IsOptional()
+  @IsString()
+  attendanceCheckMode?: string;
+
+  @IsOptional()
+  allowRemoteTimer?: boolean;
+
+  @IsOptional()
+  @IsString()
+  workType?: string;
+
+  @IsOptional()
+  @IsString()
+  employmentStatus?: string;
+
+  @IsOptional()
+  @IsString()
+  status?: string;
+
+  @IsOptional()
+  @IsString()
+  role?: string;
 
   @IsOptional()
   @IsString()
@@ -34,8 +80,9 @@ export class CreateEmployeeBody {
   @IsString()
   departmentId?: string;
 
+  @IsOptional()
   @IsString()
-  employeeNumber!: string;
+  employeeNumber?: string;
 
   @IsString()
   jobTitle!: string;
@@ -190,8 +237,12 @@ export class EmployeesController {
   @Post()
   @RequirePermission("people.manage_employees")
   async create(@Body() body: CreateEmployeeBody, @CurrentUser() user: any) {
+    if (!body.userId) {
+      // the hire dialog: an email with no account yet
+      return this.employeesService.invite(user.companyId, user.userId || user.id, body);
+    }
     return this.employeesService.create(
-      { ...body, companyId: user.companyId },
+      { ...body, companyId: user.companyId, userId: body.userId, employeeNumber: body.employeeNumber as string },
       user.companyId,
       user.userId || user.id,
     );
