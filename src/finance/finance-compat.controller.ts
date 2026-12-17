@@ -24,7 +24,7 @@ import { InvoicePaymentsService } from "./invoice-payments.service.js";
  * helpers the reconciliation and document screens use.
  */
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
-@RequireModule("finance_core")
+@RequireModule("finance")
 @Controller("finance")
 export class FinanceCompatController {
   constructor(
@@ -68,7 +68,7 @@ export class FinanceCompatController {
   }
 
   @Get("bank-reconciliations/unmatched")
-  @RequirePermission("finance.reconciliation.view")
+  @RequirePermission("finance.bank.view")
   @ResponseMessage("Unmatched statement lines listed")
   async unmatched(
     @CurrentUser() user: any,
