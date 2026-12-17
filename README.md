@@ -2,13 +2,41 @@
 
 The target backend of the D-Arrow platform transformation — a NestJS modular monolith (REST now, WebSockets later) over PostgreSQL/Prisma. This package is the **Phase 2 foundation** (tasks T2.1–T2.4). Governing design: `../docs/transformation/phase-1/` (owner-approved 2026-11-11).
 
+## Setup from a fresh checkout
+
+Run these in order. `prisma generate` comes **before** `npm run build`: the Prisma
+client in `node_modules` is generated from `prisma/schema.prisma`, and a stale
+client fails `tsc` on the fields the schema added (for example
+`src/finance/invoices.service.ts` assigning a nullable `invoiceNumber`).
+
+```bash
+cp .env.example .env          # then set DATABASE_URL (and DATABASE_TEST_URL for the tests)
+npm ci                        # .npmrc sets legacy-peer-deps, so a plain npm ci resolves
+npx prisma generate           # generates the client from prisma/schema.prisma
+npx prisma migrate deploy     # applies every committed migration, in order
+npm run build                 # tsc + the ESM entry-point check
+npm run start                 # or: npm run dev
+```
+
+- **`prisma db push` is forbidden.** The migrations in `prisma/migrations/` are the
+  source of truth for the schema; `db push` writes a schema that no migration
+  describes, so a fresh database built from the migrations stops matching the one
+  that was pushed. Schema changes land as a new migration committed with the code.
+- `npx prisma migrate deploy` is the only way to build a database. It is safe to run
+  on an existing database: it applies what is missing and changes nothing else.
+- Optional demo data: `npm run seed:demo` builds one Egyptian company (EGP,
+  Africa/Cairo) with users, chart of accounts, journals, customers, vendors,
+  products, employees, projects, invoices and a posted payroll run. It is
+  idempotent, so running it twice changes nothing. `npm run db:seed` is a
+  different script: it syncs the RBAC manifest into the database.
+
 ## Commands
 
 | Command | Purpose |
 |---|---|
 | `npm install` | Install dependencies |
 | `npm run dev` | Run the API locally with watch reload (`tsx watch`) |
-| `npm run build` | Compile with strict TypeScript to `dist/` |
+| `npm run build` | Compile with strict TypeScript to `dist/` (run `npx prisma generate` first) |
 | `npm run start` | Run the compiled build |
 | `npm run typecheck` | Type-check without emitting (includes `prisma/seed.ts`) |
 | `npm run test` | Unit tests (`src/**/*.spec.ts`) |
