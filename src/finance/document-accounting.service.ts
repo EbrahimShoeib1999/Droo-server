@@ -166,7 +166,7 @@ export class DocumentAccountingService {
     if (invoice.subTotal > 0) {
       lines.push({
         accountId: mapping.salesRevenue!,
-        description: `Revenue from ${invoice.invoiceNumber}`,
+        description: `إيراد فاتورة ${invoice.invoiceNumber}`,
         debit: 0,
         credit: invoice.subTotal,
         partnerId: invoice.customerId,
@@ -177,7 +177,7 @@ export class DocumentAccountingService {
     if (invoice.totalTax > 0) {
       lines.push({
         accountId: mapping.vatPayable!,
-        description: `VAT on ${invoice.invoiceNumber}`,
+        description: `ضريبة قيمة مضافة على ${invoice.invoiceNumber}`,
         debit: 0,
         credit: invoice.totalTax,
         partnerId: invoice.customerId,
@@ -188,7 +188,7 @@ export class DocumentAccountingService {
     if (invoice.totalDiscount > 0) {
       lines.push({
         accountId: mapping.salesDiscounts!,
-        description: `Discount on ${invoice.invoiceNumber}`,
+        description: `خصم على ${invoice.invoiceNumber}`,
         debit: invoice.totalDiscount,
         credit: 0,
         partnerId: invoice.customerId,
@@ -198,7 +198,7 @@ export class DocumentAccountingService {
     // Receivable line
     lines.push({
       accountId: mapping.tradeReceivables!,
-      description: `Customer ${invoice.customerName} - ${invoice.invoiceNumber}`,
+      description: `العميل ${invoice.customerName} - ${invoice.invoiceNumber}`,
       debit: invoice.grandTotal,
       credit: 0,
       partnerId: invoice.customerId,
@@ -213,14 +213,14 @@ export class DocumentAccountingService {
         if (product?.trackInventory && product.costCenterId) {
           lines.push({
             accountId: mapping.costOfGoodsAccountId!,
-            description: `COGS for ${item.description}`,
+            description: `تكلفة مبيعات ${item.description}`,
             debit: item.unitPrice * item.quantity,
             credit: 0,
             costCenterId: product.costCenterId,
           });
           lines.push({
             accountId: mapping.inventoryAccountId!,
-            description: `Inventory reduction for ${item.description}`,
+            description: `تخفيض مخزون ${item.description}`,
             debit: 0,
             credit: item.unitPrice * item.quantity,
             costCenterId: product.costCenterId,
@@ -250,7 +250,7 @@ export class DocumentAccountingService {
     if (bill.totalTax > 0) {
       lines.push({
         accountId: mapping.vatPayable!,
-        description: `VAT on ${bill.billNumber}`,
+        description: `ضريبة قيمة مضافة على ${bill.billNumber}`,
         debit: 0,
         credit: bill.totalTax,
       });
@@ -260,7 +260,7 @@ export class DocumentAccountingService {
     if (bill.totalDiscount > 0) {
       lines.push({
         accountId: mapping.purchaseDiscounts!,
-        description: `Discount on ${bill.billNumber}`,
+        description: `خصم على ${bill.billNumber}`,
         debit: 0,
         credit: bill.totalDiscount,
       });
@@ -269,7 +269,7 @@ export class DocumentAccountingService {
     // Payable line
     lines.push({
       accountId: mapping.tradePayables!,
-      description: `Vendor ${bill.vendorName} - ${bill.billNumber}`,
+      description: `المورد ${bill.vendorName} - ${bill.billNumber}`,
       debit: 0,
       credit: bill.grandTotal,
     });
@@ -284,14 +284,14 @@ export class DocumentAccountingService {
       // Customer payment - debit bank, credit receivable
       lines.push({
         accountId: mapping.bankAccount!,
-        description: `Receipt ${payment.paymentNumber} - ${payment.reference ?? ""}`,
+        description: `تحصيل ${payment.paymentNumber} - ${payment.reference ?? ""}`,
         debit: payment.amount,
         credit: 0,
         partnerId: payment.invoiceId ? undefined : payment.reference,
       });
       lines.push({
         accountId: mapping.receivableAccountId!,
-        description: `Payment received ${payment.paymentNumber}`,
+        description: `دفعة مستلمة ${payment.paymentNumber}`,
         debit: 0,
         credit: payment.amount,
       });
@@ -299,13 +299,13 @@ export class DocumentAccountingService {
       // Vendor payment - debit payable, credit bank
       lines.push({
         accountId: mapping.payableAccountId!,
-        description: `Payment made ${payment.paymentNumber} - ${payment.reference ?? ""}`,
+        description: `دفعة مدفوعة ${payment.paymentNumber} - ${payment.reference ?? ""}`,
         debit: payment.amount,
         credit: 0,
       });
       lines.push({
         accountId: mapping.bankAccount!,
-        description: `Payment paid ${payment.paymentNumber}`,
+        description: `دفعة مسددة ${payment.paymentNumber}`,
         debit: 0,
         credit: payment.amount,
       });
@@ -313,13 +313,13 @@ export class DocumentAccountingService {
       // Internal transfer
       lines.push({
         accountId: mapping.bankAccount!,
-        description: `Transfer out ${payment.paymentNumber}`,
+        description: `تحويل صادر ${payment.paymentNumber}`,
         debit: 0,
         credit: payment.amount,
       });
       lines.push({
         accountId: mapping.bankAccount!,
-        description: `Transfer in ${payment.paymentNumber}`,
+        description: `تحويل وارد ${payment.paymentNumber}`,
         debit: payment.amount,
         credit: 0,
       });
@@ -333,7 +333,7 @@ export class DocumentAccountingService {
       if (bankAccount && bankAccount.fees > 0) {
         lines.push({
           accountId: mapping.bankCharges!,
-          description: `Bank fees for ${payment.paymentNumber}`,
+          description: `مصاريف بنكية ${payment.paymentNumber}`,
           debit: bankAccount.fees,
           credit: 0,
         });
@@ -394,7 +394,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: invoice.issueDate,
       reference: invoice.invoiceNumber,
-      notes: `Auto-posted from invoice ${invoice.invoiceNumber}`,
+      notes: `ترحيل تلقائي من فاتورة ${invoice.invoiceNumber}`,
       lines,
       currency: invoice.currency,
       sourceType: "invoice",
@@ -461,7 +461,7 @@ export class DocumentAccountingService {
     if (netRevenue > 0) {
       lines.push({
         accountId: mapping.salesReturns,
-        description: `Credit note ${creditNote.creditNoteNumber} - goods returned`,
+        description: `إشعار دائن ${creditNote.creditNoteNumber} - مرتجع مبيعات`,
         debit: netRevenue,
         credit: 0,
       });
@@ -469,14 +469,14 @@ export class DocumentAccountingService {
     if ((creditNote.totalTax ?? 0) > 0) {
       lines.push({
         accountId: mapping.vatPayable,
-        description: `Credit note ${creditNote.creditNoteNumber} - VAT`,
+        description: `إشعار دائن ${creditNote.creditNoteNumber} - ضريبة قيمة مضافة`,
         debit: creditNote.totalTax,
         credit: 0,
       });
     }
     lines.push({
       accountId: mapping.tradeReceivables,
-      description: `Credit note ${creditNote.creditNoteNumber} - customer ${creditNote.customerName ?? ""}`.trim(),
+      description: `إشعار دائن ${creditNote.creditNoteNumber} - العميل ${creditNote.customerName ?? ""}`.trim(),
       debit: 0,
       credit: creditNote.grandTotal,
     });
@@ -488,7 +488,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: creditNote.issueDate,
       reference: creditNote.creditNoteNumber,
-      notes: `Auto-posted from credit note ${creditNote.creditNoteNumber}`,
+      notes: `ترحيل تلقائي من إشعار دائن ${creditNote.creditNoteNumber}`,
       lines,
       currency: creditNote.currency,
       sourceType: "credit_note",
@@ -549,7 +549,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: bill.issueDate,
       reference: bill.billNumber,
-      notes: `Auto-posted from bill ${bill.billNumber}`,
+      notes: `ترحيل تلقائي من فاتورة مشتريات ${bill.billNumber}`,
       lines,
       currency: bill.currency,
       sourceType: "bill",
@@ -601,7 +601,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: payment.paidAt,
       reference: payment.paymentNumber,
-      notes: `Auto-posted from payment ${payment.paymentNumber}`,
+      notes: `ترحيل تلقائي من دفعة ${payment.paymentNumber}`,
       lines,
       currency: payment.currency,
       sourceType: "payment",
@@ -653,7 +653,7 @@ export class DocumentAccountingService {
       journalId: journal.id,
       date: voucher.date,
       reference: voucher.voucherNumber,
-      notes: `Auto-posted from voucher ${voucher.voucherNumber}`,
+      notes: `ترحيل تلقائي من سند ${voucher.voucherNumber}`,
       lines,
       sourceType: "voucher",
       sourceId: voucher.id,

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { CORE_MODULE_KEYS } from "./entitlement-keys.js";
+import { seedChartOfAccounts } from "../finance/default-chart.js";
 
 export interface ProvisionResult {
   provisioned: boolean;
@@ -49,6 +50,15 @@ export class ProvisioningService {
     companyId: string,
     planCode?: string,
   ): Promise<ProvisionResult> {
+    // a new company needs a chart before anything can be posted; this runs
+    // before the subscription check so it happens even when a subscription
+    // already exists
+    const company = await tx.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    await seedChartOfAccounts(tx, companyId, company?.defaultCurrency ?? "SAR");
+
     const plan = await this.resolvePlan(tx, planCode);
     if (!plan) return { provisioned: false, reason: "NO_ACTIVE_PLAN" };
 

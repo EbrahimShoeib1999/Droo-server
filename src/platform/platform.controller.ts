@@ -56,6 +56,7 @@ import { RequirePlatformPermission } from "./platform-permission.decorator.js";
 import { PLATFORM_ROLES, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS, PLATFORM_PERMISSIONS, resolvePlatformRole } from "./platform-permissions.js";
 import { randomBytes } from "crypto";
 import { dayBound } from "../common/date-bounds.js";
+import { seedChartOfAccounts } from "../finance/default-chart.js";
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -760,6 +761,9 @@ export class PlatformController {
         status: "PROVISIONING",
       } as any,
     });
+
+    // a tenant created here gets its chart too, so finance works on first login
+    await seedChartOfAccounts(this.prisma, company.id, (body.defaultCurrency ?? "SAR") as string);
 
     // Provision subscription and modules if planCode provided
     if (plan) {

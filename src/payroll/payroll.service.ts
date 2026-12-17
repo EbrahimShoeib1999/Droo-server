@@ -431,7 +431,7 @@ export class PayrollService {
             journalNumber: `PAY-${run.code}-${Date.now().toString(36).toUpperCase()}`,
             date: postDate,
             reference: input.reference ?? run.code,
-            memo: `Payroll run ${run.code}`,
+            memo: `ترحيل تلقائي من مسير رواتب ${run.code}`,
             status: "POSTED",
             createdById: actorId,
             postedById: actorId,
@@ -446,7 +446,7 @@ export class PayrollService {
                 {
                   companyId,
                   account: { connect: { id: expenseAccount.id } },
-                  description: `Payroll ${run.code} salaries`,
+                  description: `رواتب مسير ${run.code}`,
                   debit: run.netTotal,
                   credit: 0,
                   lineNumber: 1,
@@ -454,7 +454,7 @@ export class PayrollService {
                 {
                   companyId,
                   account: { connect: { id: payableAccount.id } },
-                  description: `Payroll ${run.code} payable`,
+                  description: `مستحقات مسير ${run.code}`,
                   debit: 0,
                   credit: run.netTotal,
                   lineNumber: 2,
