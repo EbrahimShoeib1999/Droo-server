@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { resolveCompanyCurrency } from "./company-currency.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, AccountType, JournalEntryStatus } from "@prisma/client";
 
@@ -196,6 +197,11 @@ export class AccountingEngineService {
 
     await this.validateFiscalPeriod(this.prisma, companyId, date);
 
+    // the entry is booked in the company's own currency unless the caller names
+    // one (documents pass their own). It used to default to a hardcoded "SAR",
+    // so an EGP company's ledger recorded foreign-currency entries.
+    const currency = input.currency ?? (await resolveCompanyCurrency(this.prisma, companyId));
+
     const created = await this.prisma.$transaction(async (tx) => {
       const entry = await tx.journalEntry.create({
         data: {
@@ -209,7 +215,7 @@ export class AccountingEngineService {
           createdById: actorId,
           totalDebit,
           totalCredit,
-          currency: input.currency ?? "SAR",
+          currency,
           sourceType: input.sourceType ?? "manual",
           sourceId: input.sourceId ?? null,
           reversalOfId: input.reversalOfId ?? null,

@@ -394,20 +394,28 @@ export class DocumentAccountingService {
       reference: invoice.invoiceNumber,
       notes: `Auto-posted from invoice ${invoice.invoiceNumber}`,
       lines,
+      currency: invoice.currency,
       sourceType: "invoice",
       sourceId: invoice.id,
     });
 
     // engine signature is (companyId, actorId, entryId): the actor is the user
     // who posted, and it used to be the entry id, which broke postedById
-    await this.accountingEngine.post(companyId, actorId, entry.id);
+    const posting = await this.accountingEngine.post(companyId, actorId, entry.id);
 
     await this.prisma.invoice.update({
       where: { id: invoiceId },
       data: { journalEntryId: entry.id, status: "POSTED" },
     });
 
-    return entry;
+    // the caller needs the state after posting: `entry` is the draft snapshot
+    // taken before it, with status DRAFT and postedAt null
+    const posted = await this.prisma.journalEntry.findUnique({
+      where: { id: entry.id },
+      include: { items: { include: { account: true } }, journal: true },
+    });
+
+    return { ...(posted ?? entry), posting };
   }
 
   async postBill(
@@ -440,20 +448,28 @@ export class DocumentAccountingService {
       reference: bill.billNumber,
       notes: `Auto-posted from bill ${bill.billNumber}`,
       lines,
+      currency: bill.currency,
       sourceType: "bill",
       sourceId: bill.id,
     });
 
     // engine signature is (companyId, actorId, entryId): the actor is the user
     // who posted, and it used to be the entry id, which broke postedById
-    await this.accountingEngine.post(companyId, actorId, entry.id);
+    const posting = await this.accountingEngine.post(companyId, actorId, entry.id);
 
     await this.prisma.bill.update({
       where: { id: billId },
       data: { journalEntryId: entry.id, status: "POSTED" },
     });
 
-    return entry;
+    // the caller needs the state after posting: `entry` is the draft snapshot
+    // taken before it, with status DRAFT and postedAt null
+    const posted = await this.prisma.journalEntry.findUnique({
+      where: { id: entry.id },
+      include: { items: { include: { account: true } }, journal: true },
+    });
+
+    return { ...(posted ?? entry), posting };
   }
 
   async postPayment(
@@ -484,20 +500,28 @@ export class DocumentAccountingService {
       reference: payment.paymentNumber,
       notes: `Auto-posted from payment ${payment.paymentNumber}`,
       lines,
+      currency: payment.currency,
       sourceType: "payment",
       sourceId: payment.id,
     });
 
     // engine signature is (companyId, actorId, entryId): the actor is the user
     // who posted, and it used to be the entry id, which broke postedById
-    await this.accountingEngine.post(companyId, actorId, entry.id);
+    const posting = await this.accountingEngine.post(companyId, actorId, entry.id);
 
     await this.prisma.payment.update({
       where: { id: paymentId },
       data: { journalEntryId: entry.id },
     });
 
-    return entry;
+    // the caller needs the state after posting: `entry` is the draft snapshot
+    // taken before it, with status DRAFT and postedAt null
+    const posted = await this.prisma.journalEntry.findUnique({
+      where: { id: entry.id },
+      include: { items: { include: { account: true } }, journal: true },
+    });
+
+    return { ...(posted ?? entry), posting };
   }
 
   async postVoucher(
@@ -534,13 +558,20 @@ export class DocumentAccountingService {
 
     // engine signature is (companyId, actorId, entryId): the actor is the user
     // who posted, and it used to be the entry id, which broke postedById
-    await this.accountingEngine.post(companyId, actorId, entry.id);
+    const posting = await this.accountingEngine.post(companyId, actorId, entry.id);
 
     await this.prisma.voucher.update({
       where: { id: voucherId },
       data: { journalEntryId: entry.id },
     });
 
-    return entry;
+    // the caller needs the state after posting: `entry` is the draft snapshot
+    // taken before it, with status DRAFT and postedAt null
+    const posted = await this.prisma.journalEntry.findUnique({
+      where: { id: entry.id },
+      include: { items: { include: { account: true } }, journal: true },
+    });
+
+    return { ...(posted ?? entry), posting };
   }
 }
