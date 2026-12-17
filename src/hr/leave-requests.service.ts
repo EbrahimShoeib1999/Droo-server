@@ -102,7 +102,22 @@ export class LeaveRequestsService {
     const days = this.leaveBalances.daysBetween(startDate, endDate);
     const daysMinor = this.leaveBalances.toMinor(days);
 
-    // Enforce balance only when an allocation exists (opt-in, backward compatible).
+    // A request is always checked against a balance. The first request of a year
+    // creates that year's row from the employee's own entitlement; an employee
+    // with no entitlement at all is refused with a message that says so.
+    const allocation = await this.leaveBalances.ensureAllocation(
+      data.employeeId,
+      data.companyId,
+      leaveType,
+      startDate.getFullYear(),
+    );
+    if (!allocation) {
+      throw new BadRequestException(
+        `No ${leaveType} leave balance allocated for ${startDate.getFullYear()}: ` +
+          `set the employee's annual entitlement before requesting leave`,
+      );
+    }
+
     await this.leaveBalances.assertSufficient(
       data.employeeId,
       data.companyId,
