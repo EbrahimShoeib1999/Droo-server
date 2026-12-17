@@ -8,6 +8,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { Prisma, CreditNoteStatus } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateCreditNoteDto {
   companyId!: string;
@@ -65,6 +66,10 @@ export class CreditNotesService {
     if (!company) {
       throw new NotFoundException("Company not found");
     }
+
+    await assertTenantRefs(data.companyId, [
+      { value: data.invoiceId, model: this.prisma.invoice, label: "invoice" },
+    ]);
 
     if (data.customerId) {
       const customer = await this.prisma.customer.findUnique({

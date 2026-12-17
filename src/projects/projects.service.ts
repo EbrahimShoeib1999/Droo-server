@@ -62,7 +62,10 @@ function mapProject(project: any) {
     archivedAt: toIso(project.archivedAt),
     createdAt: toIso(project.createdAt),
     updatedAt: toIso(project.updatedAt),
-    membersCount: project._count?.members ?? 0,
+    members: Array.isArray(project.members)
+      ? project.members.map((m: any) => m.userId)
+      : [],
+    membersCount: project._count?.members ?? project.members?.length ?? 0,
     milestonesCount: project._count?.milestones ?? 0,
   };
 }
@@ -134,6 +137,12 @@ export class ProjectsService {
       throw new BadRequestException("endDate must not be before startDate");
     }
     const memberIds = await this.validateMembers(companyId, dto.members ?? []);
+    if (dto.ownerId) {
+      const owners = await this.validateMembers(companyId, [dto.ownerId]);
+      if (owners.length === 0) {
+        throw new BadRequestException("ownerId must be a member of this company");
+      }
+    }
     const company = await this.prisma.company.findUnique({
       where: { id: companyId },
       select: { defaultCurrency: true },
@@ -249,7 +258,12 @@ export class ProjectsService {
         orderBy: { createdAt: "desc" },
         skip: offset,
         take: limit,
-        include: { _count: { select: { members: true, milestones: true } } },
+        include: {
+          _count: { select: { members: true, milestones: true } },
+          // the list screen shows the team, so it needs the members, not just
+          // a count
+          members: { select: { userId: true, role: true } },
+        },
       }),
       this.prisma.project.count({ where }),
     ]);

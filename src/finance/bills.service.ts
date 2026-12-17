@@ -8,6 +8,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { Prisma, BillStatus } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateBillDto {
   companyId!: string;
@@ -64,6 +65,21 @@ export class BillsService {
     if (!company) {
       throw new NotFoundException("Company not found");
     }
+
+    // every reference the client sends has to live in this company
+    await assertTenantRefs(data.companyId, [
+      { value: data.vendorId, model: this.prisma.fmVendor, label: "vendor" },
+      ...items.map((item: any, index: number) => ({
+        value: item.productId,
+        model: this.prisma.product,
+        label: `product on line ${index + 1}`,
+      })),
+      ...items.map((item: any, index: number) => ({
+        value: item.costCenterId,
+        model: this.prisma.costCenter,
+        label: `cost center on line ${index + 1}`,
+      })),
+    ]);
 
     const parsedIssueDate = data.issueDate ? new Date(data.issueDate) : undefined;
     const parsedDueDate = data.dueDate ? new Date(data.dueDate) : undefined;

@@ -220,6 +220,8 @@ export class TasksService {
       contractId: dto.contractId,
       dealId: dto.dealId,
       contactId: dto.contactId,
+      projectId: dto.projectId,
+      serviceItemId: dto.serviceItemId,
     });
 
     const status = dto.status || "todo";
@@ -311,6 +313,8 @@ export class TasksService {
       contractId: dto.contractId,
       dealId: dto.dealId,
       contactId: dto.contactId,
+      projectId: dto.projectId,
+      serviceItemId: dto.serviceItemId,
     });
 
     const updateData: any = {};

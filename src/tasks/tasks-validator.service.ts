@@ -22,6 +22,8 @@ export class TaskValidationService {
       contractId?: string | null;
       dealId?: string | null;
       contactId?: string | null;
+      projectId?: string | null;
+      serviceItemId?: string | null;
     }
   ): Promise<void> {
     // 1. Validate Assignee belongs to company
@@ -123,6 +125,35 @@ export class TaskValidationService {
         throw new BadRequestException({
           code: "INVALID_CUSTOMER",
           message: "Referenced customer contact not found in your company.",
+        });
+      }
+    }
+
+    // 7. Validate Project belongs to company: a task hanging off another
+    // tenant's project is corruption no screen would ever surface
+    if (refs.projectId) {
+      const project = await this.prisma.project.findFirst({
+        where: { id: refs.projectId, companyId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!project) {
+        throw new BadRequestException({
+          code: "INVALID_PROJECT",
+          message: "Referenced project not found in your company.",
+        });
+      }
+    }
+
+    // 8. serviceItemId points at a product in this company's catalogue
+    if (refs.serviceItemId) {
+      const service = await this.prisma.product.findFirst({
+        where: { id: refs.serviceItemId, companyId },
+        select: { id: true },
+      });
+      if (!service) {
+        throw new BadRequestException({
+          code: "INVALID_SERVICE_ITEM",
+          message: "Referenced service item not found in your company.",
         });
       }
     }

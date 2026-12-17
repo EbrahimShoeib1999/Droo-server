@@ -9,6 +9,7 @@ import { AuditService } from "../audit/audit.service.js";
 import { AccountingEngineService } from "./accounting-engine.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { Prisma, PaymentMethod, PaymentType } from "@prisma/client";
+import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreatePaymentDto {
   companyId!: string;
@@ -104,6 +105,11 @@ export class PaymentsService {
     if (!data.amount || data.amount <= 0) {
       throw new BadRequestException("Payment amount must be greater than zero");
     }
+
+    await assertTenantRefs(data.companyId, [
+      { value: (data as any).bankAccountId, model: this.prisma.bankAccount, label: "bank account" },
+      { value: (data as any).voucherId, model: this.prisma.voucher, label: "voucher" },
+    ]);
 
     const payment = await this.prisma.$transaction(async (tx) => {
       const invoice = await tx.invoice.findFirst({
