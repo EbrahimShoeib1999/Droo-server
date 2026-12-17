@@ -1,15 +1,18 @@
 {
-  "buildCommand": "prisma generate && npm run build",
+  "buildCommand": "prisma generate && npm run db:deploy && npm run build",
   "devCommand": "npm run dev",
   "installCommand": "npm ci",
   "functions": {
     "api/index.ts": {
       "memory": 1024,
-      "maxDuration": 10,
-      "includeFiles": ["dist/**/*"]
+      "maxDuration": 60,
+      "includeFiles": "dist/**/*"
     }
   },
   "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index.ts" }
+    {
+      "source": "/(.*)",
+      "destination": "/api/index.ts"
+    }
   ]
 }
