@@ -416,8 +416,15 @@ export class BankReconciliationService {
   }
 
   async getUnmatchedTransactions(companyId: string, bankAccountId: string, statementDate: Date) {
-    const reconciliation = await this.prisma.bankReconciliation.findUnique({
-      where: { bankAccountId_statementDate: { bankAccountId, statementDate } },
+    // the bank account has to be this company's before its reconciliation is
+    // looked up: another tenant's id is a 404, never a record this caller can read
+    const bank = await this.prisma.bankAccount.findFirst({
+      where: { id: bankAccountId, companyId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!bank) throw new NotFoundException("Bank account not found");
+    const reconciliation = await this.prisma.bankReconciliation.findFirst({
+      where: { bankAccountId, statementDate, companyId },
     });
     if (!reconciliation) {
       throw new NotFoundException("Reconciliation not found for this date");
