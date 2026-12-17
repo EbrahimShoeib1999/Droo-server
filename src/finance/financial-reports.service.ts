@@ -329,11 +329,13 @@ export class FinancialReportsService {
       const balance = balances.get(account.id) ?? 0;
       if (balance === 0) continue;
 
+      // income is signed, not absolute: a contra account (sales returns) holds
+      // a debit balance and must reduce revenue, not add to it
       const entry = {
         accountId: account.id,
         accountCode: account.code,
         accountName: account.name,
-        amount: Math.abs(balance),
+        amount: account.type === AccountType.INCOME ? -balance : Math.abs(balance),
       };
 
       // An account without a subType is treated as the ordinary case for its

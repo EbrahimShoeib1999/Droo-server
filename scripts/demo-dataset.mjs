@@ -249,6 +249,7 @@ await section('chart of accounts', async () => {
     ['acc-capital', '3101', 'رأس المال', 'EQUITY', 'CAPITAL'],
     ['acc-revenue', '4101', 'إيرادات المبيعات', 'INCOME', 'OPERATING'],
     ['acc-service', '4102', 'إيرادات الخدمات', 'INCOME', 'OPERATING'],
+    ['acc-returns', '4103', 'مرتجع مبيعات', 'INCOME', 'OPERATING'],
     ['acc-salaries', '5101', 'مصروف الرواتب', 'EXPENSE', 'OPERATING'],
     ['acc-rent', '5102', 'مصروف الإيجارات', 'EXPENSE', 'OPERATING'],
   ];

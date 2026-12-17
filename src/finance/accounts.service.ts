@@ -79,6 +79,9 @@ export class AccountsService {
     { code: "4100", name: "Sales Revenue", nameAr: "إيرادات المبيعات", type: AccountType.INCOME, subType: "operating", parentCode: "4000", isSystemAccount: true },
     { code: "4110", name: "Product Sales", nameAr: "مبيعات منتجات", type: AccountType.INCOME, subType: "operating", parentCode: "4100", isSystemAccount: true },
     { code: "4120", name: "Service Revenue", nameAr: "إيرادات خدمات", type: AccountType.INCOME, subType: "operating", parentCode: "4100", isSystemAccount: true },
+    // contra revenue: credit notes debit this instead of the sales account, so
+    // net revenue stays readable in the income statement
+    { code: "4103", name: "Sales Returns", nameAr: "مرتجع مبيعات", type: AccountType.INCOME, subType: "operating", parentCode: "4100", isSystemAccount: true },
     { code: "4200", name: "Other Income", nameAr: "إيرادات أخرى", type: AccountType.INCOME, subType: "non_operating", parentCode: "4000", isSystemAccount: true },
 
     { code: "5000", name: "Cost of Goods Sold", nameAr: "تكلفة البضاعة المباعة", type: AccountType.EXPENSE, subType: "cogs", isSystemAccount: true },
