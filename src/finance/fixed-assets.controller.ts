@@ -10,7 +10,7 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
-import { IsEnum, IsNumber, IsOptional, IsString, IsDateString, Min, ValidateNested } from "class-validator";
+import { IsEnum, IsIn, IsNumber, IsOptional, IsString, IsDateString, Min, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { DepreciationMethod } from "@prisma/client";
 import { FixedAssetsService } from "./fixed-assets.service.js";
@@ -22,10 +22,26 @@ import { RequirePermission } from "../auth/decorators/require-permission.decorat
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 
+export class PostAssetPurchaseBody {
+  // defaults to OPENING: an asset already on the register was owned before the
+  // books started, so its entry is an opening balance
+  @IsOptional()
+  @IsString()
+  @IsIn(["CASH", "BANK", "PAYABLE", "OPENING"])
+  fundingSource?: string;
+}
+
 export class CreateFixedAssetBody {
   @IsOptional()
   @IsString()
   companyId?: string;
+
+  // CASH, BANK, PAYABLE or OPENING: what paid for the asset, and therefore
+  // which account the purchase entry credits
+  @IsOptional()
+  @IsString()
+  @IsIn(["CASH", "BANK", "PAYABLE", "OPENING"])
+  fundingSource?: string;
 
   @IsString()
   assetNumber!: string;
@@ -184,6 +200,24 @@ export class FixedAssetsController {
   @ResponseMessage("Fixed asset deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     return this.fixedAssetsService.remove(id, user.companyId, user.id ?? user.userId);
+  }
+
+  // an asset recorded before purchase entries existed owes the books an opening
+  // entry; this posts it, and a body { fundingSource } says what paid for it
+  @Post(":id/post-purchase")
+  @RequirePermission("finance.assets.manage")
+  @ResponseMessage("Asset purchase entry posted")
+  async postPurchase(
+    @Param("id") id: string,
+    @Body() body: PostAssetPurchaseBody,
+    @CurrentUser() user: any,
+  ) {
+    return this.fixedAssetsService.postPurchase(
+      user.companyId,
+      id,
+      body?.fundingSource ?? "OPENING",
+      user.id ?? user.userId,
+    );
   }
 
   @Post("depreciation/run")

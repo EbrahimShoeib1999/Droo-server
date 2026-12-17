@@ -10,6 +10,7 @@ import { AuditService } from "../audit/audit.service.js";
 import { resolveCompanyCurrency } from "./company-currency.js";
 import { Prisma, AccountType } from "@prisma/client";
 import { seedCompanyAccounting } from "./default-chart.js";
+import { FinancialReportsService } from "./financial-reports.service.js";
 
 export interface CreateAccountDto {
   code: string;
@@ -43,6 +44,7 @@ export class AccountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly financialReports: FinancialReportsService,
   ) {}
 
 
@@ -267,10 +269,52 @@ export class AccountsService {
         };
       })
       .filter((row) => row.difference !== 0);
+
+    // the reports are a second opinion on the same ledger: a screen showing
+    // less than the books is a defect even when every stored balance agrees, so
+    // the trial balance is recomputed the way the screen asks for it and every
+    // account it reports differently is listed with the entries that explain it
+    const report = await this.financialReports.getTrialBalance(companyId, undefined, true);
+    const reportRows = (report as any).records ?? (report as any).accounts ?? [];
+    const reportByAccount = new Map<string, number>(
+      reportRows.map((row: any) => [row.accountId, row.balance ?? 0]),
+    );
+    const reportDifferences = accounts
+      .map((account) => {
+        const fromLedger = ledger.get(account.id) ?? 0;
+        const fromReport = reportByAccount.get(account.id) ?? 0;
+        return {
+          accountId: account.id,
+          code: account.code,
+          name: account.name,
+          ledger: fromLedger,
+          report: fromReport,
+          difference: fromReport - fromLedger,
+        };
+      })
+      .filter((row) => row.difference !== 0);
+
+    // entries dated after today explain a report that is smaller than the
+    // ledger, and they are listed instead of hidden
+    const today = new Date();
+    const futureEntries = await this.prisma.journalEntry.findMany({
+      where: { companyId, status: "POSTED", deletedAt: null, date: { gt: today } },
+      select: { id: true, journalNumber: true, date: true },
+      orderBy: { date: "asc" },
+      take: 20,
+    });
+
     return {
       checked: accounts.length,
-      consistent: differences.length === 0,
+      consistent: differences.length === 0 && reportDifferences.length === 0,
       differences,
+      reportVsLedger: {
+        checked: accounts.length,
+        consistent: reportDifferences.length === 0,
+        differences: reportDifferences,
+        entriesDatedAfterToday: futureEntries.length,
+        futureEntries,
+      },
     };
   }
 

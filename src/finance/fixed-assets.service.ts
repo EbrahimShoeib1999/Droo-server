@@ -22,6 +22,9 @@ export class CreateFixedAssetDto {
   status?: string;
   location?: string;
   assignedToId?: string;
+  // what the purchase was settled with: CASH, BANK, PAYABLE (owed to a vendor)
+  // or OPENING (the asset was already owned before the books started)
+  fundingSource?: string;
 }
 
 export class UpdateFixedAssetDto {
@@ -123,34 +126,231 @@ export class FixedAssetsService {
       ? Math.round(depreciableAmount / data.usefulLifeMonths)
       : 0;
 
-    const asset = await this.prisma.fixedAsset.create({
-      data: {
-        companyId: data.companyId,
-        assetNumber: data.assetNumber,
-        name: data.name,
-        description: data.description ?? null,
-        category: data.category ?? null,
-        purchaseDate: data.purchaseDate,
-        purchaseCost: data.purchaseCost,
-        salvageValue: data.salvageValue ?? 0,
-        usefulLifeMonths: data.usefulLifeMonths,
-        depreciationMethod: data.depreciationMethod ?? "STRAIGHT_LINE",
-        accumulatedDepreciation: 0,
-        currentValue: data.purchaseCost,
-        status: data.status ?? "ACTIVE",
-        location: data.location ?? null,
-        assignedToId: data.assignedToId ?? null,
-      },
+    // the asset and the entry that pays for it land together: an asset on the
+    // register with no purchase entry leaves the balance sheet showing a contra
+    // account for an asset that is not there
+    const asset = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.fixedAsset.create({
+        data: {
+          companyId: data.companyId,
+          assetNumber: data.assetNumber,
+          name: data.name,
+          description: data.description ?? null,
+          category: data.category ?? null,
+          purchaseDate: data.purchaseDate,
+          purchaseCost: data.purchaseCost,
+          salvageValue: data.salvageValue ?? 0,
+          usefulLifeMonths: data.usefulLifeMonths,
+          depreciationMethod: data.depreciationMethod ?? "STRAIGHT_LINE",
+          accumulatedDepreciation: 0,
+          currentValue: data.purchaseCost,
+          status: data.status ?? "ACTIVE",
+          location: data.location ?? null,
+          assignedToId: data.assignedToId ?? null,
+        },
+      });
+
+      const entry = await this.postPurchaseEntry(
+        tx,
+        data.companyId,
+        created,
+        data.fundingSource ?? "CASH",
+        actorId,
+      );
+
+      return tx.fixedAsset.update({
+        where: { id: created.id },
+        data: { purchaseJournalEntryId: entry.id },
+      });
     });
 
     await this.audit.record(data.companyId, actorId ?? "system", {
       action: "FIXED_ASSET_CREATED",
       resourceType: "FixedAsset",
       resourceId: asset.id,
-      after: { assetNumber: asset.assetNumber, name: asset.name, purchaseCost: asset.purchaseCost },
+      after: {
+        assetNumber: asset.assetNumber,
+        name: asset.name,
+        purchaseCost: asset.purchaseCost,
+        fundingSource: data.fundingSource ?? "CASH",
+        journalEntryId: asset.purchaseJournalEntryId,
+      },
     });
 
     return asset;
+  }
+
+  /**
+   * The entry that puts the asset on the books: the asset account is debited
+   * with what it cost, and whatever paid for it is credited - cash, the bank,
+   * a vendor owed, or opening equity when the company already owned it.
+   */
+  private async postPurchaseEntry(
+    tx: any,
+    companyId: string,
+    asset: { id: string; assetNumber: string; name: string; purchaseCost: number; purchaseDate: Date },
+    fundingSource: string,
+    actorId?: string,
+  ) {
+    const find = async (codes: string[], type?: string) => {
+      for (const code of codes) {
+        const hit = await tx.account.findFirst({ where: { companyId, code, deletedAt: null } });
+        if (hit) return hit;
+      }
+      if (!type) return null;
+      // a chart without the template's codes: the asset side is the one
+      // non-current asset account that is not a contra account
+      const candidates = await tx.account.findMany({
+        where: { companyId, type, deletedAt: null, isActive: true },
+        orderBy: { code: "asc" },
+      });
+      const usable = candidates.filter(
+        (a: any) => !["1290", "1520"].includes(a.code) && !/مجمع|accumulated/i.test(a.name ?? ""),
+      );
+      return usable[0] ?? null;
+    };
+
+    const assetAccount = await find(["1510"], "ASSET");
+    if (!assetAccount) {
+      throw new BadRequestException(
+        "The chart has no fixed-asset account: add 1510 (الممتلكات والمصانع والمعدات)",
+      );
+    }
+    const source = (fundingSource ?? "CASH").toUpperCase();
+    const creditCodes: Record<string, string[]> = {
+      CASH: ["1110", "1101"],
+      BANK: ["1120", "1102"],
+      PAYABLE: ["2110", "2101"],
+      OPENING: ["3200", "3300", "3100"],
+    };
+    if (!creditCodes[source]) {
+      throw new BadRequestException(
+        `Unknown funding source ${fundingSource}: use CASH, BANK, PAYABLE or OPENING`,
+      );
+    }
+    // opening equity: a chart that predates the template may carry a single
+    // equity account under another code, and that is the right place for an
+    // opening balance
+    const creditAccount = await find(
+      creditCodes[source],
+      source === "OPENING" ? "EQUITY" : undefined,
+    );
+    if (!creditAccount) {
+      throw new BadRequestException(
+        `The chart has no account for a ${source} purchase (looked for ${creditCodes[source].join(", ")})`,
+      );
+    }
+
+    const journal =
+      (await tx.journal.findFirst({ where: { companyId, code: "GEN", isActive: true } })) ??
+      (await tx.journal.findFirst({
+        where: { companyId, isActive: true },
+        orderBy: { code: "asc" },
+      }));
+    if (!journal) throw new BadRequestException("No active journal is configured for this company");
+
+    const company = await tx.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    const memo =
+      source === "OPENING"
+        ? `قيد افتتاحي للأصل ${asset.name}`
+        : `شراء الأصل ${asset.name}`;
+
+    const entry = await tx.journalEntry.create({
+      data: {
+        companyId,
+        journalId: journal.id,
+        journalNumber: `PUR-${asset.assetNumber}`,
+        date: asset.purchaseDate,
+        reference: asset.assetNumber,
+        memo,
+        status: "POSTED",
+        createdById: actorId ?? asset.id,
+        postedById: actorId ?? null,
+        postedAt: new Date(),
+        totalDebit: asset.purchaseCost,
+        totalCredit: asset.purchaseCost,
+        currency: company?.defaultCurrency ?? "EGP",
+        sourceType: "FixedAssetPurchase",
+        sourceId: asset.id,
+        items: {
+          create: [
+            {
+              companyId,
+              accountId: assetAccount.id,
+              description: `تكلفة الأصل ${asset.name}`,
+              debit: asset.purchaseCost,
+              credit: 0,
+              lineNumber: 1,
+            },
+            {
+              companyId,
+              accountId: creditAccount.id,
+              description: `${memo} - ${creditAccount.name}`,
+              debit: 0,
+              credit: asset.purchaseCost,
+              lineNumber: 2,
+            },
+          ],
+        },
+      },
+    });
+
+    // currentBalance is debit-positive, so a debit line adds and a credit line
+    // subtracts whatever the account type is
+    await tx.account.update({
+      where: { id: assetAccount.id },
+      data: { currentBalance: { increment: asset.purchaseCost } },
+    });
+    await tx.account.update({
+      where: { id: creditAccount.id },
+      data: { currentBalance: { decrement: asset.purchaseCost } },
+    });
+
+    return entry;
+  }
+
+  /**
+   * Posts the purchase entry for an asset that is already on the register - the
+   * assets recorded before this existed, which owe the books an opening entry.
+   */
+  async postPurchase(
+    companyId: string,
+    id: string,
+    fundingSource: string,
+    actorId?: string,
+  ) {
+    const asset = await this.prisma.fixedAsset.findFirst({ where: { id, companyId } });
+    if (!asset || asset.deletedAt) throw new NotFoundException("Fixed asset not found");
+    if (asset.purchaseJournalEntryId) {
+      throw new BadRequestException("The purchase entry for this asset is already posted");
+    }
+
+    const entry = await this.prisma.$transaction(async (tx) => {
+      const posted = await this.postPurchaseEntry(
+        tx,
+        companyId,
+        asset,
+        fundingSource ?? "OPENING",
+        actorId,
+      );
+      await tx.fixedAsset.update({
+        where: { id },
+        data: { purchaseJournalEntryId: posted.id },
+      });
+      return posted;
+    });
+
+    await this.audit.record(companyId, actorId ?? "system", {
+      action: "FIXED_ASSET_PURCHASE_POSTED",
+      resourceType: "FixedAsset",
+      resourceId: id,
+      after: { journalEntryId: entry.id, fundingSource: fundingSource ?? "OPENING" },
+    });
+
+    return entry;
   }
 
   async update(id: string, data: UpdateFixedAssetDto, companyId: string, actorId?: string) {
@@ -298,6 +498,23 @@ export class FixedAssetsService {
         depreciation = depreciableAmount - accumulatedBefore;
         if (depreciation <= 0) continue;
         newAccumulated = depreciableAmount;
+      }
+
+      // an asset on the register with no purchase entry would put accumulated
+      // depreciation on the balance sheet with nothing to reduce: give it its
+      // opening entry first, then depreciate it
+      if (!asset.purchaseJournalEntryId) {
+        const opening = await this.postPurchaseEntry(
+          this.prisma,
+          companyId,
+          asset,
+          "OPENING",
+          actorId,
+        );
+        await this.prisma.fixedAsset.update({
+          where: { id: asset.id },
+          data: { purchaseJournalEntryId: opening.id },
+        });
       }
 
       // the run is idempotent per period: an asset already depreciated for this

@@ -2068,6 +2068,9 @@ model FixedAsset {
   accumulatedDepreciation Int             @default(0)
   currentValue        Int
   status              String              @default("active") // active, disposed, sold
+  // the entry that brought the asset onto the books, so the balance sheet never
+  // shows accumulated depreciation without the asset it belongs to
+  purchaseJournalEntryId String?
   location            String?
   assignedToId        String?
   assignedTo          User?               @relation(fields: [assignedToId], references: [id])

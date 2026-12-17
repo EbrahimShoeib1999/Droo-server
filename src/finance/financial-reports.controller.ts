@@ -54,10 +54,13 @@ export class FinancialReportsController {
     @CurrentUser() user: any,
     @Query() query: FinancialReportsQuery,
   ) {
+    // no date means "everything posted": a screen that opens without a date
+    // must show an entry dated later this month too, otherwise a posting that
+    // just happened (December depreciation dated the 31st) reads as missing
     const asOf = query.asOfDate ?? query.asOf;
     return this.reportsService.getTrialBalance(
       user.companyId,
-      asOf ? dayBound(asOf, "end")! : new Date(),
+      asOf ? dayBound(asOf, "end")! : undefined,
       query.includeZeroBalance === "true",
     );
   }
@@ -104,7 +107,7 @@ export class FinancialReportsController {
     const asOf = query.asOfDate ?? query.asOf;
     return this.reportsService.getBalanceSheet(
       user.companyId,
-      asOf ? dayBound(asOf, "end")! : new Date(),
+      asOf ? dayBound(asOf, "end")! : undefined,
     );
   }
 }

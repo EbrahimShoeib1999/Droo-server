@@ -40,11 +40,14 @@ import { FiscalPeriodsController } from "./fiscal-periods.controller.js";
 import { FiscalPeriodsService, BillingSettingsService, DocumentSequencesService } from "./fiscal-periods.service.js";
 import { AccountingEngineService } from "./accounting-engine.service.js";
 import { FinanceCompatController } from "./finance-compat.controller.js";
+import { VendorsController } from "./vendors.controller.js";
+import { VendorsService } from "./vendors.service.js";
 
 @Module({
   imports: [EntitlementsModule, AuditModule],
   controllers: [
     FinanceCompatController,
+    VendorsController,
     InvoicesController,
     InvoicePaymentsController,
     AccountsController,
@@ -82,6 +85,7 @@ import { FinanceCompatController } from "./finance-compat.controller.js";
     FixedAssetsService,
     ZakatService,
     DocumentAccountingService,
+    VendorsService,
     FinancialReportsService,
     FiscalPeriodsService,
     BillingSettingsService,

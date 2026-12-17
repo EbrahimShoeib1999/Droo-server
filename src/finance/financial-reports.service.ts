@@ -147,7 +147,7 @@ export class FinancialReportsService {
 
   private async getAccountBalances(
     companyId: string,
-    asOfDate: Date,
+    asOfDate?: Date,
     accountIds?: string[],
   ): Promise<Map<string, number>> {
     const totals = await this.aggregate(companyId, { asOf: asOfDate, accountIds });
@@ -170,7 +170,7 @@ export class FinancialReportsService {
 
   async getTrialBalance(
     companyId: string,
-    asOfDate: Date,
+    asOfDate?: Date,
     includeZeroBalance = false,
   ): Promise<TrialBalanceResult> {
     const accounts = await this.prisma.account.findMany({
@@ -204,7 +204,7 @@ export class FinancialReportsService {
     // `records` is the key the accounting screen reads; `accounts` stays for
     // the callers that already used it. Amounts are minor units.
     return {
-      asOfDate: asOfDate.toISOString().split("T")[0],
+      asOfDate: (asOfDate ?? new Date()).toISOString().split("T")[0],
       currency,
       records: result,
       rows: result,
@@ -392,7 +392,7 @@ export class FinancialReportsService {
 
   async getBalanceSheet(
     companyId: string,
-    asOfDate: Date,
+    asOfDate?: Date,
   ): Promise<any> {
     const accounts = await this.prisma.account.findMany({
       where: {
@@ -469,7 +469,7 @@ export class FinancialReportsService {
 
     // flat totals for the screen, sectioned detail for anything deeper
     const result = {
-      asOfDate: asOfDate.toISOString().split("T")[0],
+      asOfDate: (asOfDate ?? new Date()).toISOString().split("T")[0],
       currency,
       assets: assets.totalAssets,
       liabilities: liabilities.totalLiabilities,
