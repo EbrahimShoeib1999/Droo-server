@@ -131,7 +131,7 @@ async function main() {
     const userId = `usr-demo-${person.key}`;
     await prisma.user.upsert({
       where: { id: userId },
-      update: { name: person.name, passwordHash },
+      update: { name: person.name, nameAr: person.name, passwordHash },
       create: { id: userId, email: person.email, name: person.name, passwordHash, nameAr: person.name },
     });
     await prisma.companyMembership.upsert({

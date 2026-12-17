@@ -27,7 +27,8 @@
     "check:security": "node scripts/check-no-obfuscated-loader.mjs",
     "seed:demo": "tsx prisma/seed-demo.ts",
     "check:date-bounds": "node scripts/date-bounds-check.mjs",
-    "check:zatca-qr": "node scripts/check-zatca-qr.mjs"
+    "check:zatca-qr": "node scripts/check-zatca-qr.mjs",
+    "seed:platform-admin": "node scripts/seed-platform-admin.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.4.2",
