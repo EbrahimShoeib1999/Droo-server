@@ -43,6 +43,7 @@ describe("Contracts approval & permission hardening (F-02)", () => {
 
     const makePrisma = () =>
       ({
+        company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
         customer: { findFirst: jest.fn() },
         deal: { findFirst: jest.fn() },
         crmContract: {

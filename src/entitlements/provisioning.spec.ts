@@ -1,5 +1,11 @@
 import { ProvisioningService } from "./provisioning.service.js";
 
+// Chart/journals/period seeding is finance's concern (covered by its own specs);
+// provisioning only needs it to be callable.
+jest.mock("../finance/default-chart.js", () => ({
+  seedCompanyAccounting: jest.fn().mockResolvedValue({}),
+}));
+
 /**
  * Provisioning must be consistent, transactional (caller tx) and idempotent:
  * no duplicate subscriptions, no duplicate CompanyModule rows, and never
@@ -8,6 +14,7 @@ import { ProvisioningService } from "./provisioning.service.js";
 describe("ProvisioningService", () => {
   function makeTx(overrides: any = {}) {
     return {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
       subscriptionPlan: {
         findFirst: jest.fn().mockResolvedValue({ id: "plan-starter", code: "STARTER", trialDays: 14 }),
       },
