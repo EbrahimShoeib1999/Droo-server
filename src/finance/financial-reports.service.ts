@@ -340,12 +340,19 @@ export class FinancialReportsService {
       // type - revenue for income, operating expense for expense - instead of
       // falling into "other income", which used to report a company's whole
       // turnover as non-operating.
+      // subType is free text and has been seeded in more than one case
+      // ("OPERATING", "operating"), so it is compared case-insensitively. A
+      // 41xx income account is operating revenue whatever its subType says:
+      // sales revenue reported as other income is how totalRevenue came out 0
+      // while the ledger held a posted sale.
+      const subType = (account.subType ?? "").toLowerCase();
       if (account.type === AccountType.INCOME) {
-        if (account.subType === "other") otherIncome.push(entry);
+        const isOperatingRevenue = account.code.startsWith("41");
+        if (subType === "other" && !isOperatingRevenue) otherIncome.push(entry);
         else revenue.push(entry);
       } else if (account.type === AccountType.EXPENSE) {
-        if (account.subType === "cogs") cogs.push(entry);
-        else if (account.subType === "finance") financeCosts.push(entry);
+        if (subType === "cogs") cogs.push(entry);
+        else if (subType === "finance") financeCosts.push(entry);
         else operatingExpenses.push(entry);
       }
     }
