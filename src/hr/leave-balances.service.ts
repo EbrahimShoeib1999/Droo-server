@@ -178,6 +178,9 @@ export class LeaveBalancesService {
     const remaining = balance.allocated - balance.used - balance.pending;
     return {
       ...balance,
+      // the people screens bind to these names
+      annualDays: this.fromMinor(balance.allocated),
+      carriedOverDays: 0,
       allocatedDays: this.fromMinor(balance.allocated),
       usedDays: this.fromMinor(balance.used),
       pendingDays: this.fromMinor(balance.pending),

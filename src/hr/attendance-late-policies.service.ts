@@ -38,11 +38,21 @@ export class AttendanceLatePoliciesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(companyId: string) {
-    return this.prisma.attendanceLatePolicy.findMany({
+    const rows = await this.prisma.attendanceLatePolicy.findMany({
       where: { companyId },
       include: { branch: { select: { id: true, name: true } } },
       orderBy: [{ branchId: "asc" }, { effectiveFrom: "desc" }],
     });
+    return rows.map((r) => this.present(r));
+  }
+
+  /** the attendance settings screen reads lateCutoffTime / lateThreshold */
+  private present(policy: any) {
+    return {
+      ...policy,
+      lateCutoffTime: policy.standardStartTime,
+      lateThreshold: policy.gracePeriodMinutes,
+    };
   }
 
   async findOne(id: string, companyId: string) {
@@ -53,7 +63,7 @@ export class AttendanceLatePoliciesService {
     if (!policy) {
       throw new NotFoundException("Attendance late policy not found");
     }
-    return policy;
+    return this.present(policy);
   }
 
   async upsert(data: UpsertLatePolicyDto, requestingCompanyId: string) {

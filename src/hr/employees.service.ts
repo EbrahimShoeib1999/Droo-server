@@ -293,11 +293,15 @@ export class EmployeesService {
   }
 
   async checkEmail(email: string, companyId: string) {
+    if (!email || typeof email !== "string") {
+      throw new BadRequestException("email query parameter is required");
+    }
     const employees = await this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
       include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } },
     });
-    const exists = employees.some((e) => e.user?.email.toLowerCase() === email.toLowerCase());
+    const needle = email.trim().toLowerCase();
+    const exists = employees.some((e) => (e.user?.email ?? "").toLowerCase() === needle);
     return { email, exists };
   }
 }

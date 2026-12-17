@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -193,10 +194,16 @@ export class FixedAssetsController {
     @Query("periodStart") periodStart: string,
     @Query("periodEnd") periodEnd: string,
   ) {
+    // a missing or unparsable period used to reach Prisma as new Date("Invalid Date")
+    const end = periodEnd ? new Date(periodEnd) : new Date();
+    const start = periodStart ? new Date(periodStart) : new Date(end.getFullYear(), end.getMonth(), 1);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+      throw new BadRequestException("periodStart and periodEnd must be valid ISO dates");
+    }
     return this.fixedAssetsService.runDepreciation(
       user.companyId,
-      new Date(periodStart),
-      new Date(periodEnd),
+      start,
+      end,
       user.id ?? user.userId,
     );
   }

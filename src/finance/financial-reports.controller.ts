@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Query,
@@ -61,7 +62,7 @@ export class FinancialReportsController {
     @Query() query: FinancialReportsQuery,
   ) {
     if (!query.accountId || !query.fromDate || !query.toDate) {
-      throw new Error("accountId, fromDate, and toDate are required");
+      throw new BadRequestException("accountId, fromDate, and toDate are required");
     }
     return this.reportsService.getGeneralLedger(
       user.companyId,
@@ -78,7 +79,7 @@ export class FinancialReportsController {
     @Query() query: FinancialReportsQuery,
   ) {
     if (!query.fromDate || !query.toDate) {
-      throw new Error("fromDate and toDate are required");
+      throw new BadRequestException("fromDate and toDate are required");
     }
     return this.reportsService.getProfitLoss(
       user.companyId,

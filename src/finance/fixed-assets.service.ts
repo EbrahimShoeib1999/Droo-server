@@ -254,6 +254,13 @@ export class FixedAssetsService {
         if (depreciation <= 0) continue;
       }
 
+      // the run is idempotent per period: an asset already depreciated for this
+      // period is skipped instead of hitting the unique constraint
+      const already = await this.prisma.fixedAssetDepreciation.findFirst({
+        where: { assetId: asset.id, periodStart },
+      });
+      if (already) continue;
+
       const entry = await this.prisma.$transaction(async (tx) => {
         const entry = await tx.fixedAssetDepreciation.create({
           data: {

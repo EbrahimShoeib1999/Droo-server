@@ -87,7 +87,8 @@ export class PaymentsService {
     if (!payment || payment.deletedAt) {
       throw new NotFoundException("Payment not found");
     }
-    return payment;
+    // the billing screens read paymentMethod; the column is method
+    return { ...payment, paymentMethod: payment.method };
   }
 
   async createCustomerPayment(data: CreatePaymentDto, requestingUserCompanyId: string, actorId: string) {
