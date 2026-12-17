@@ -336,12 +336,15 @@ export class FinancialReportsService {
         amount: Math.abs(balance),
       };
 
+      // An account without a subType is treated as the ordinary case for its
+      // type - revenue for income, operating expense for expense - instead of
+      // falling into "other income", which used to report a company's whole
+      // turnover as non-operating.
       if (account.type === AccountType.INCOME) {
-        if (account.subType === "operating") revenue.push(entry);
-        else otherIncome.push(entry);
+        if (account.subType === "other") otherIncome.push(entry);
+        else revenue.push(entry);
       } else if (account.type === AccountType.EXPENSE) {
         if (account.subType === "cogs") cogs.push(entry);
-        else if (account.subType === "operating") operatingExpenses.push(entry);
         else if (account.subType === "finance") financeCosts.push(entry);
         else operatingExpenses.push(entry);
       }
