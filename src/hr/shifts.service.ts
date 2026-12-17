@@ -5,6 +5,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { companyTimeZone, dayKeyIn, weekdayIn } from "../common/company-time.js";
 
 export class CreateShiftDto {
   name!: string;
@@ -261,6 +262,7 @@ export class ShiftsService {
           (!row.effectiveTo || row.effectiveTo >= date),
       )?.shift ?? null;
 
+    const timeZone = await companyTimeZone(this.prisma, companyId);
     const today = new Date();
     const rows: AttendanceSummaryRow[] = [];
     const totals = {
@@ -274,7 +276,7 @@ export class ShiftsService {
 
     for (const employee of employees) {
       const own = records.filter((row) => row.employeeId === employee.id);
-      const byDay = new Map(own.map((row) => [dayKey(row.date), row]));
+      const byDay = new Map(own.map((row) => [dayKeyIn(row.date, timeZone), row]));
       let expectedDays = 0;
       let absentDays = 0;
       for (let cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
@@ -282,11 +284,11 @@ export class ShiftsService {
         cursor = new Date(cursor.getTime() + 86400000)) {
         const shift = shiftFor(employee, cursor);
         const workDays = shift?.workDays ?? [0, 1, 2, 3, 4];
-        if (!workDays.includes(cursor.getUTCDay())) continue;
+        if (!workDays.includes(weekdayIn(cursor, timeZone))) continue;
         expectedDays += 1;
         // a day that has not happened yet is not an absence
         if (cursor > today) continue;
-        if (!byDay.has(dayKey(cursor))) absentDays += 1;
+        if (!byDay.has(dayKeyIn(cursor, timeZone))) absentDays += 1;
       }
 
       const lateMinutes = own.reduce((sum, row) => sum + (row.lateMinutes ?? 0), 0);
@@ -311,7 +313,7 @@ export class ShiftsService {
         earlyLeaveMinutes,
         workedMinutes,
         attendance: own.map((row) => ({
-          date: dayKey(row.date),
+          date: dayKeyIn(row.date, timeZone),
           status: row.status,
           checkIn: row.checkIn?.toISOString() ?? null,
           checkOut: row.checkOut?.toISOString() ?? null,

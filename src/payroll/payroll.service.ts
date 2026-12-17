@@ -42,8 +42,8 @@ export interface GeneratePayrollRunInput {
 }
 
 export interface PostPayrollRunInput {
-  expenseAccountId: string;
-  payableAccountId: string;
+  expenseAccountId?: string;
+  payableAccountId?: string;
   journalCode?: string;
   date?: string;
   reference?: string;
@@ -89,12 +89,27 @@ export class PayrollService {
     if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime()) || endDate < startDate) {
       throw new BadRequestException("endDate must be on or after startDate");
     }
+    // the same range twice is how a month gets paid twice: the period is the
+    // range, not its name
+    const sameRange = await this.prisma.payrollPeriod.findFirst({
+      where: { companyId, startDate, endDate },
+      select: { id: true, name: true },
+    });
+    if (sameRange) {
+      throw new ConflictException(
+        `A payroll period for this range already exists ("${sameRange.name}")`,
+      );
+    }
     try {
       return await this.prisma.payrollPeriod.create({
         data: { companyId, name: input.name, startDate, endDate, createdById: actorId },
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictException(`Payroll period "${input.name}" already exists`);
+      if (isUniqueViolation(error)) {
+        throw new ConflictException(
+          `A payroll period for this range already exists (or the name "${input.name}" is taken)`,
+        );
+      }
       throw error;
     }
   }
@@ -198,14 +213,21 @@ export class PayrollService {
       assertNonNegativeInt(amount, `overtimeByEmployeeId.${employeeId}`);
     }
 
-    // a month is paid once: the previous run has to be cancelled before another
-    const existingRun = await this.prisma.payrollRun.findFirst({
-      where: { companyId, periodId: period.id, deletedAt: null, status: { not: "CANCELLED" } },
-      select: { id: true, code: true, status: true },
+    // a month is paid once: any live run whose period overlaps this one blocks
+    // it, so a second period covering the same days cannot pay it again
+    const overlapping = await this.prisma.payrollRun.findFirst({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: { not: "CANCELLED" },
+        period: { startDate: { lte: period.endDate }, endDate: { gte: period.startDate } },
+      },
+      select: { code: true, status: true, periodId: true },
     });
-    if (existingRun) {
+    if (overlapping) {
       throw new ConflictException(
-        `Payroll for this period is already run (${existingRun.code}, ${existingRun.status}); cancel it before running the month again`,
+        `Payroll for ${period.startDate.toISOString().slice(0, 10)}..${period.endDate.toISOString().slice(0, 10)} is already run ` +
+          `(${overlapping.code}, ${overlapping.status}); cancel it before running this range again`,
       );
     }
 
@@ -508,15 +530,37 @@ export class PayrollService {
     if (netTotal < 0) {
       throw new BadRequestException("Cannot post a payroll run with a negative net total");
     }
-    if (input.expenseAccountId === input.payableAccountId) {
+    // posting needs no manual account picking: the chart's salary expense and
+    // accrued-expenses accounts are the defaults
+    const pick = async (codes: string[], type: "EXPENSE" | "LIABILITY") => {
+      const rows = await this.prisma.account.findMany({
+        where: { companyId, code: { in: codes }, deletedAt: null, isActive: true, type },
+        select: { id: true, code: true },
+      });
+      for (const code of codes) {
+        const hit = rows.find((r) => r.code === code);
+        if (hit) return hit.id;
+      }
+      return undefined;
+    };
+    const expenseAccountId =
+      input.expenseAccountId ?? (await pick(["5101", "6100", "5000"], "EXPENSE"));
+    const payableAccountId =
+      input.payableAccountId ?? (await pick(["2200", "2120", "2100"], "LIABILITY"));
+    if (!expenseAccountId || !payableAccountId) {
+      throw new BadRequestException(
+        "No salary expense or accrued-expenses account in this company's chart; pass expenseAccountId and payableAccountId",
+      );
+    }
+    if (expenseAccountId === payableAccountId) {
       throw new BadRequestException("Expense and payable accounts must differ");
     }
 
     const accounts = await this.prisma.account.findMany({
-      where: { id: { in: [input.expenseAccountId, input.payableAccountId] }, companyId, deletedAt: null, isActive: true },
+      where: { id: { in: [expenseAccountId, payableAccountId] }, companyId, deletedAt: null, isActive: true },
     });
-    const expenseAccount = accounts.find((a) => a.id === input.expenseAccountId);
-    const payableAccount = accounts.find((a) => a.id === input.payableAccountId);
+    const expenseAccount = accounts.find((a) => a.id === expenseAccountId);
+    const payableAccount = accounts.find((a) => a.id === payableAccountId);
     if (!expenseAccount || expenseAccount.type !== "EXPENSE") {
       throw new BadRequestException("expenseAccountId must reference an active EXPENSE account of the company");
     }

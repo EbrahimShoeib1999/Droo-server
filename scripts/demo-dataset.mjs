@@ -556,7 +556,8 @@ await section('payroll', async () => {
   });
   let n = 0;
   for (let i = 0; i < PEOPLE.length; i++) {
-    const gross = (18000 + i * 3500) * 100;
+    // salaries are what the employee record holds: 18,000, not 1,800,000
+    const gross = 18000 + i * 3500;
     await prisma.payrollPayslip.upsert({
       where: { id: `slip-${i + 1}` }, update: {},
       create: {
@@ -564,8 +565,16 @@ await section('payroll', async () => {
         employeeNumber: `NK-${String(i + 1).padStart(4, '0')}`, basicSalary: gross, grossTotal: gross, deductionsTotal: Math.round(gross * 0.14), netTotal: Math.round(gross * 0.86), currency: CURRENCY, userId: PEOPLE[i].id,
       },
     });
+    grossTotal += gross;
+    deductionsTotal += Math.round(gross * 0.14);
+    netTotal += Math.round(gross * 0.86);
     n++;
   }
+  // the run carries its own totals, so a list read straight from the row is right
+  await prisma.payrollRun.update({
+    where: { id: 'prun-2026-12' },
+    data: { grossTotal, deductionsTotal, netTotal, employeeCount: n, currency: CURRENCY },
+  });
   return `${n} payslips`;
 });
 

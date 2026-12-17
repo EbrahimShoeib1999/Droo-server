@@ -102,6 +102,9 @@ model Company {
   onboardingCompletedAt     DateTime?
   primaryActivity           String?
   defaultCurrency           String                     @default("EGP")
+  // the wall clock the company works by: shifts, attendance and the working day
+  // are read in this timezone, not in the server's
+  timezone                  String                     @default("Africa/Cairo")
   settings                  Json?
   ownerId                   String?
   createdAt                 DateTime                   @default(now())
@@ -2282,6 +2285,7 @@ model PayrollPeriod {
 
   @@unique([companyId, name])
   @@index([companyId, startDate, endDate])
+  @@unique([companyId, startDate, endDate])
 }
 
 model PayrollSalaryComponent {

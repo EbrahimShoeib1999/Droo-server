@@ -7,6 +7,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { timeZoneForCurrency } from "../common/company-time.js";
 import { ProvisioningService } from "../entitlements/provisioning.service.js";
 import { CORE_MODULE_KEYS } from "../entitlements/entitlement-keys.js";
 import { AuditService } from "../audit/audit.service.js";
@@ -208,6 +209,7 @@ export class CompaniesService {
             name,
             primaryActivity,
             defaultCurrency,
+            timezone: timeZoneForCurrency(defaultCurrency),
             settings: (data.settings ?? {}) as Prisma.InputJsonValue,
             ownerId: ownerUserId,
             status: "ACTIVE",
@@ -258,6 +260,7 @@ export class CompaniesService {
             ownerId: ownerUserId,
             status: "ACTIVE",
             defaultCurrency,
+            timezone: timeZoneForCurrency(defaultCurrency),
           },
         });
       }

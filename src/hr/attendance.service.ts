@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { PrismaService } from "../common/prisma.service.js";
+import { companyTimeZone, wallClockMinutes } from "../common/company-time.js";
 import { AuditService } from "../audit/audit.service.js";
 import { AttendanceLatePoliciesService } from "./attendance-late-policies.service.js";
 import { assertStateValues } from "../common/state-values.js";
@@ -158,6 +159,14 @@ export class AttendanceService {
         date,
       );
       lateMinutes = this.latePolicies.computeLateMinutes(parsedCheckIn, policy, date);
+      // a shift beats the generic policy: lateness is measured against the
+      // employee's own start time, on the company's wall clock
+      const shift = await this.shiftFor(data.companyId, data.employeeId, date);
+      if (shift) {
+        const tz = await companyTimeZone(this.prisma, data.companyId);
+        const expectedStart = this.minutesOfDay(shift.startTime) + (shift.graceMinutes ?? 0);
+        lateMinutes = Math.max(0, wallClockMinutes(parsedCheckIn, tz) - expectedStart);
+      }
     }
 
     return this.prisma.attendance.create({
@@ -235,10 +244,11 @@ export class AttendanceService {
       if (!Number.isNaN(correctedIn.getTime())) {
         const shift = await this.shiftFor(companyId, attendance.employeeId, attendance.date);
         if (shift) {
+          const tz = await companyTimeZone(this.prisma, companyId);
           const expectedStart = this.minutesOfDay(shift.startTime) + (shift.graceMinutes ?? 0);
           recomputedLateMinutes = Math.max(
             0,
-            correctedIn.getUTCHours() * 60 + correctedIn.getUTCMinutes() - expectedStart,
+            wallClockMinutes(correctedIn, tz) - expectedStart,
           );
         }
       }
@@ -277,8 +287,9 @@ export class AttendanceService {
       );
       const shift = await this.shiftFor(companyId, attendance.employeeId, attendance.date);
       if (shift) {
+        const tz = await companyTimeZone(this.prisma, companyId);
         const expectedEnd = this.minutesOfDay(shift.endTime);
-        const actual = computedCheckout.getUTCHours() * 60 + computedCheckout.getUTCMinutes();
+        const actual = wallClockMinutes(computedCheckout, tz);
         earlyLeaveMinutes = Math.max(0, expectedEnd - actual);
       } else {
         earlyLeaveMinutes = 0;
@@ -486,8 +497,9 @@ export class AttendanceService {
       let lateMinutes = this.latePolicies.computeLateMinutes(now, policy, date);
       const shift = await this.shiftFor(companyId, employee.id, date);
       if (shift) {
+        const tz = await companyTimeZone(tx, companyId);
         const expectedStart = this.minutesOfDay(shift.startTime) + (shift.graceMinutes ?? 0);
-        const actual = now.getUTCHours() * 60 + now.getUTCMinutes();
+        const actual = wallClockMinutes(now, tz);
         lateMinutes = Math.max(0, actual - expectedStart);
       }
       return tx.attendance.create({

@@ -123,11 +123,13 @@ export class GeneratePayrollRunBody {
 }
 
 export class PostPayrollRunBody {
+  @IsOptional()
   @IsString()
-  expenseAccountId!: string;
+  expenseAccountId?: string;
 
+  @IsOptional()
   @IsString()
-  payableAccountId!: string;
+  payableAccountId?: string;
 
   @IsOptional()
   @IsString()
