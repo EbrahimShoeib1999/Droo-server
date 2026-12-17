@@ -2508,6 +2508,16 @@ model TaskTimeLog {
   minutes     Int            @default(0)
   description String         @default("")
   date        DateTime       @default(now())
+  // the project is copied from the task when the time is logged, so moving a
+  // task later does not rewrite the history of where the hours were spent
+  projectId   String?
+  // the employee record behind the user, when the company has one for them
+  employeeId  String?
+  // a running timer: startedAt set, endedAt null, isRunning true
+  startedAt   DateTime?
+  endedAt     DateTime?
+  isRunning   Boolean        @default(false)
+  source      String         @default("manual")
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
   company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -2516,6 +2526,8 @@ model TaskTimeLog {
 
   @@index([companyId, taskId])
   @@index([userId, date])
+  @@index([companyId, projectId])
+  @@index([companyId, userId, isRunning])
 }
 
 model TaskHistory {

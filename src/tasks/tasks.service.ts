@@ -838,15 +838,24 @@ export class TasksService {
     const totalMinutes = Math.round(Number(dto.hours ?? 0) * 60) + Number(dto.minutes ?? 0);
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
+    // the project and the employee travel with the log, so project and person
+    // totals do not depend on the task's current state
+    const [employee, taskRow] = await Promise.all([
+      this.prisma.employee.findFirst({ where: { companyId, userId, deletedAt: null }, select: { id: true } }),
+      this.prisma.departmentTask.findFirst({ where: { id: taskId }, select: { projectId: true } }),
+    ]);
     const timeLog = await this.prisma.taskTimeLog.create({
       data: {
         companyId,
         taskId,
         userId,
+        employeeId: employee?.id ?? null,
+        projectId: taskRow?.projectId ?? null,
         hours,
         minutes,
         description: dto.description || "",
         date: dto.date ? new Date(dto.date) : new Date(),
+        source: "manual",
       },
     });
 
