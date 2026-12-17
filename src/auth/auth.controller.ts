@@ -171,14 +171,29 @@ export class AuthController {
 
   @Post("login")
   @ApiOperation({ summary: "Login and obtain a JWT access token (use for Swagger Authorize)" })
-  @RateLimit({ max: 10, windowSeconds: 300 }) // 10 login attempts per 5 minutes
+  // Per address + account: a shared office address no longer spends one bucket
+  // for everybody, and one account still cannot be brute-forced. The wider
+  // per-address bucket catches spraying across many accounts.
+  @RateLimit({
+    max: 20,
+    windowSeconds: 300,
+    ipMax: 200,
+    keyGenerator: (req: any) =>
+      `${req.ip ?? "ip"}:${String(req.body?.email ?? "").trim().toLowerCase()}`,
+  })
   @HttpCode(HttpStatus.OK)
   async login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }
 
   @Post("refresh")
-  @RateLimit({ max: 30, windowSeconds: 60 }) // 30 refreshes per minute
+  // refreshing a session is not a login attempt: its own bucket, its own key
+  @RateLimit({
+    max: 60,
+    windowSeconds: 60,
+    keyGenerator: (req: any) =>
+      `${req.ip ?? "ip"}:${String(req.body?.refreshToken ?? "").slice(0, 24)}`,
+  })
   @HttpCode(HttpStatus.OK)
   async refresh(@Body() dto: RefreshDto) {
     return this.authService.refresh(dto.refreshToken);
