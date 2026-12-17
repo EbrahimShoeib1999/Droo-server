@@ -1,11 +1,13 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { resolveCompanyCurrency } from "./company-currency.js";
 import { Prisma, AccountType } from "@prisma/client";
 
 export interface CreateAccountDto {
@@ -148,10 +150,22 @@ export class AccountsService {
       if (!parent) throw new NotFoundException("Parent account not found");
     }
 
+    // Idempotent by contract: the same code and type is the same account, so a
+    // retry (the invoice path retries account creation) gets the existing row
+    // back instead of a 400. A code reused for a different type is a real
+    // conflict and says so.
     const existing = await this.prisma.account.findFirst({
       where: { companyId, code: dto.code, deletedAt: null },
     });
-    if (existing) throw new BadRequestException("Account code already exists");
+    if (existing) {
+      if (existing.type !== dto.type) {
+        throw new ConflictException(
+          `Account code ${dto.code} already exists as ${existing.type} ("${existing.name}"); ` +
+            `refusing to reuse it as ${dto.type}`,
+        );
+      }
+      return { account: existing, created: false };
+    }
 
     const account = await this.prisma.account.create({
       data: {
@@ -163,7 +177,7 @@ export class AccountsService {
         parentId: dto.parentId ?? null,
         description: dto.description ?? null,
         isSystemAccount: dto.isSystemAccount ?? false,
-        currency: dto.currency ?? "SAR",
+        currency: dto.currency ?? (await resolveCompanyCurrency(this.prisma, companyId)),
         currentBalance: dto.currentBalance ?? 0,
         reconcile: dto.reconcile ?? false,
         allowManualEntries: dto.allowManualEntries ?? true,
@@ -177,7 +191,7 @@ export class AccountsService {
       after: { code: account.code, name: account.name, type: account.type },
     });
 
-    return account;
+    return { account, created: true };
   }
 
   async update(companyId: string, actorId: string, id: string, dto: UpdateAccountDto) {
