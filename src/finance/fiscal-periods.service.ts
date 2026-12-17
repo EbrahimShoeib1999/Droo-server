@@ -260,10 +260,12 @@ export class DocumentSequencesService {
   }
 
   async create(companyId: string, actorId: string, dto: CreateDocumentSequenceDto) {
+    // get-or-create: a screen that asks for a sequence it already has gets it
+    // back instead of a conflict it cannot resolve
     const existing = await this.prisma.documentSequence.findUnique({
       where: { companyId_type: { companyId, type: dto.type } },
     });
-    if (existing) throw new BadRequestException("Sequence for this type already exists");
+    if (existing) return existing;
 
     const seq = await this.prisma.documentSequence.create({
       data: {
@@ -312,9 +314,33 @@ export class DocumentSequencesService {
     return updated;
   }
 
+  /** Default prefixes for the document types the app issues. */
+  private static readonly SEQUENCE_PREFIXES: Record<string, string> = {
+    invoice: "INV-",
+    bill: "BILL-",
+    credit_note: "CN-",
+    debit_note: "DN-",
+    quotation: "QT-",
+    voucher: "VCH-",
+    payment: "PAY-",
+  };
+
   async getNextNumber(companyId: string, type: string): Promise<string> {
-    const seq = await this.getByType(companyId, type);
-    if (!seq) throw new NotFoundException(`Sequence for type ${type} not found`);
+    // every document type can draw a number; a type without a sequence row gets
+    // one on first use instead of a 404 that blocks the whole screen
+    const seq =
+      (await this.getByType(companyId, type)) ??
+      (await this.prisma.documentSequence.upsert({
+        where: { companyId_type: { companyId, type } },
+        create: {
+          companyId,
+          type,
+          prefix: DocumentSequencesService.SEQUENCE_PREFIXES[type] ?? `${type.toUpperCase()}-`,
+          nextNumber: 1,
+          padding: 4,
+        },
+        update: {},
+      }));
 
     const number = seq.nextNumber;
     const formatted = seq.prefix + number.toString().padStart(seq.padding, "0");

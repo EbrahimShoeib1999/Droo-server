@@ -833,13 +833,18 @@ export class TasksService {
     });
     if (!task) throw new NotFoundException("Task not found");
 
+    // 1.5 hours is 90 minutes: hours and minutes are normalised together
+    // instead of storing the fractional part as a whole hour
+    const totalMinutes = Math.round(Number(dto.hours ?? 0) * 60) + Number(dto.minutes ?? 0);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
     const timeLog = await this.prisma.taskTimeLog.create({
       data: {
         companyId,
         taskId,
         userId,
-        hours: dto.hours,
-        minutes: dto.minutes,
+        hours,
+        minutes,
         description: dto.description || "",
         date: dto.date ? new Date(dto.date) : new Date(),
       },
@@ -851,7 +856,7 @@ export class TasksService {
         taskId,
         action: "time_logged",
         field: "timeLogs",
-        newValue: `${dto.hours}h ${dto.minutes}m`,
+        newValue: `${hours}h ${minutes}m`,
         userId,
       },
     });
@@ -890,9 +895,19 @@ export class TasksService {
 
   async createSprint(companyId: string, dto: CreateSprintDto) {
     assertStateValues("Sprint", dto);
+    if (dto.projectId) {
+      const project = await this.prisma.project.findFirst({
+        where: { id: dto.projectId, companyId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!project) {
+        throw new BadRequestException("Referenced project not found in your company.");
+      }
+    }
     const sprint = await this.prisma.sprint.create({
       data: {
         companyId,
+        projectId: dto.projectId ?? null,
         name: dto.name.trim(),
         startDate: new Date(dto.startDate),
         endDate: new Date(dto.endDate),
@@ -910,6 +925,7 @@ export class TasksService {
       status: sprint.status as any,
       scope: sprint.scope as any,
       goal: sprint.goal ?? undefined,
+      projectId: sprint.projectId ?? null,
       createdAt: sprint.createdAt.toISOString(),
       updatedAt: sprint.updatedAt.toISOString(),
     };

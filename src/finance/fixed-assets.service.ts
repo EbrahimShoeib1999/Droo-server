@@ -235,6 +235,31 @@ export class FixedAssetsService {
       },
     });
 
+    // the two accounts depreciation moves: expense up, accumulated depreciation up
+    const [expenseAccount, accumulatedAccount] = await Promise.all([
+      this.prisma.account.findFirst({ where: { companyId, code: "5201", deletedAt: null } }),
+      this.prisma.account.findFirst({ where: { companyId, code: "1290", deletedAt: null } }),
+    ]);
+    if (!expenseAccount || !accumulatedAccount) {
+      throw new BadRequestException(
+        "The chart has no depreciation accounts: add 5201 (مصروف الإهلاك) and 1290 (مجمع إهلاك الأصول الثابتة)",
+      );
+    }
+    const companyRow = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    const currency = companyRow?.defaultCurrency ?? "EGP";
+    // the general journal when the company has one, otherwise any active
+    // journal: depreciation must not depend on a chart naming convention
+    const journal =
+      (await this.prisma.journal.findFirst({ where: { companyId, code: "GEN", isActive: true } })) ??
+      (await this.prisma.journal.findFirst({
+        where: { companyId, isActive: true },
+        orderBy: { code: "asc" },
+      }));
+    if (!journal) throw new BadRequestException("No active journal is configured for this company");
+
     const results = [];
     for (const asset of assets) {
       if (asset.purchaseDate > periodEnd) continue;
@@ -283,7 +308,63 @@ export class FixedAssetsService {
           },
         });
 
-        return entry;
+        // one transaction: the depreciation row, the journal entry and both
+        // account balances move together or not at all
+        const journalEntry = await tx.journalEntry.create({
+          data: {
+            companyId,
+            journalId: journal.id,
+            journalNumber: `DEP-${asset.assetNumber}-${periodStart.toISOString().slice(0, 10)}`,
+            date: periodEnd,
+            reference: asset.assetNumber,
+            memo: `ترحيل تلقائي لإهلاك الأصل ${asset.name}`,
+            status: "POSTED",
+            createdById: actorId ?? asset.id,
+            postedById: actorId ?? null,
+            postedAt: new Date(),
+            totalDebit: depreciation,
+            totalCredit: depreciation,
+            currency: currency,
+            sourceType: "FixedAssetDepreciation",
+            sourceId: entry.id,
+            items: {
+              create: [
+                {
+                  companyId,
+                  accountId: expenseAccount.id,
+                  description: `إهلاك ${asset.name} للفترة ${periodStart.toISOString().slice(0, 10)}`,
+                  debit: depreciation,
+                  credit: 0,
+                  lineNumber: 1,
+                },
+                {
+                  companyId,
+                  accountId: accumulatedAccount.id,
+                  description: `مجمع إهلاك ${asset.name} للفترة ${periodStart.toISOString().slice(0, 10)}`,
+                  debit: 0,
+                  credit: depreciation,
+                  lineNumber: 2,
+                },
+              ],
+            },
+          },
+        });
+        await tx.fixedAssetDepreciation.update({
+          where: { id: entry.id },
+          data: { journalEntryId: journalEntry.id },
+        });
+        await tx.account.update({
+          where: { id: expenseAccount.id },
+          data: { currentBalance: { increment: depreciation } },
+        });
+        // accumulated depreciation is a contra asset: a credit makes its
+        // balance more negative, exactly as the ledger line does
+        await tx.account.update({
+          where: { id: accumulatedAccount.id },
+          data: { currentBalance: { decrement: depreciation } },
+        });
+
+        return { ...entry, journalEntryId: journalEntry.id };
       });
 
       results.push(entry);
@@ -294,6 +375,12 @@ export class FixedAssetsService {
         resourceId: asset.id,
         after: { depreciation, accumulated: newAccumulated, bookValue: asset.purchaseCost - newAccumulated },
       });
+    }
+
+    if (results.length === 0 && assets.length > 0) {
+      throw new BadRequestException(
+        `Depreciation for the period starting ${periodStart.toISOString().slice(0, 10)} is already posted`,
+      );
     }
 
     return { count: results.length, entries: results };

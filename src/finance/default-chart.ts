@@ -20,6 +20,8 @@ export const DEFAULT_CHART_OF_ACCOUNTS = [
     { code: "1500", name: "الأصول غير المتداولة", nameAr: "الأصول غير المتداولة", type: AccountType.ASSET, subType: "non_current", isSystemAccount: true },
     { code: "1510", name: "الممتلكات والمصانع والمعدات", nameAr: "الممتلكات والمصانع والمعدات", type: AccountType.ASSET, subType: "non_current", parentCode: "1500", isSystemAccount: true },
     { code: "1520", name: "إهلاك متراكم", nameAr: "إهلاك متراكم", type: AccountType.ASSET, subType: "non_current", parentCode: "1500", isSystemAccount: true },
+    // contra asset: depreciation credits this, so the asset shows net book value
+    { code: "1290", name: "مجمع إهلاك الأصول الثابتة", nameAr: "مجمع إهلاك الأصول الثابتة", type: AccountType.ASSET, subType: "non_current", parentCode: "1500", isSystemAccount: true },
     { code: "1530", name: "أصول غير ملموسة", nameAr: "أصول غير ملموسة", type: AccountType.ASSET, subType: "non_current", parentCode: "1500", isSystemAccount: true },
 
     { code: "2000", name: "الالتزامات المتداولة", nameAr: "الالتزامات المتداولة", type: AccountType.LIABILITY, subType: "current", isSystemAccount: true },
@@ -48,6 +50,7 @@ export const DEFAULT_CHART_OF_ACCOUNTS = [
     { code: "5000", name: "تكلفة البضاعة المباعة", nameAr: "تكلفة البضاعة المباعة", type: AccountType.EXPENSE, subType: "cogs", isSystemAccount: true },
     { code: "5100", name: "مواد مباشرة", nameAr: "مواد مباشرة", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
     { code: "5200", name: "عمالة مباشرة", nameAr: "عمالة مباشرة", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
+    { code: "5201", name: "مصروف الإهلاك", nameAr: "مصروف الإهلاك", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
     { code: "5300", name: "تكاليف تصنيع غير مباشرة", nameAr: "تكاليف تصنيع غير مباشرة", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
 
     { code: "6000", name: "مصروفات تشغيلية", nameAr: "مصروفات تشغيلية", type: AccountType.EXPENSE, subType: "operating", isSystemAccount: true },
