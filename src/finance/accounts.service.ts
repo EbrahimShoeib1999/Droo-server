@@ -9,7 +9,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { resolveCompanyCurrency } from "./company-currency.js";
 import { Prisma, AccountType } from "@prisma/client";
-import { seedChartOfAccounts } from "./default-chart.js";
+import { seedCompanyAccounting } from "./default-chart.js";
 
 export interface CreateAccountDto {
   code: string;
@@ -245,15 +245,15 @@ export class AccountsService {
       where: { id: companyId },
       select: { defaultCurrency: true },
     });
-    const result = await seedChartOfAccounts(this.prisma, companyId, company?.defaultCurrency ?? "SAR");
+    const result = await seedCompanyAccounting(this.prisma, companyId, company?.defaultCurrency ?? "SAR");
 
     await this.auditService.record(companyId, actorId, {
       action: "CHART_OF_ACCOUNTS_SEEDED",
       resourceType: "Account",
       resourceId: companyId,
-      after: { count: result.created },
+      after: { count: result.chart.created },
     });
 
-    return { message: "Default chart of accounts seeded", count: result.created };
+    return { message: "Default chart of accounts seeded", count: result.chart.created };
   }
 }

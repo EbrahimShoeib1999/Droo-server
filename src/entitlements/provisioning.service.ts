@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { CORE_MODULE_KEYS } from "./entitlement-keys.js";
-import { seedChartOfAccounts } from "../finance/default-chart.js";
+import { seedCompanyAccounting } from "../finance/default-chart.js";
 
 export interface ProvisionResult {
   provisioned: boolean;
@@ -57,7 +57,7 @@ export class ProvisioningService {
       where: { id: companyId },
       select: { defaultCurrency: true },
     });
-    await seedChartOfAccounts(tx, companyId, company?.defaultCurrency ?? "SAR");
+    await seedCompanyAccounting(tx, companyId, company?.defaultCurrency ?? "SAR");
 
     const plan = await this.resolvePlan(tx, planCode);
     if (!plan) return { provisioned: false, reason: "NO_ACTIVE_PLAN" };
