@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { InvoicesService } from "./invoices.service.js";
+import { PaymentsService } from "./payments.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { PaymentMethod } from "@prisma/client";
 
@@ -24,6 +25,7 @@ export class InvoicePaymentsService {
     private readonly prisma: PrismaService,
     private readonly invoices: InvoicesService,
     private readonly audit: AuditService,
+    private readonly payments: PaymentsService,
   ) {}
 
   async list(invoiceId: string, companyId: string) {
@@ -35,8 +37,10 @@ export class InvoicePaymentsService {
     if (!invoice) {
       throw new NotFoundException("Invoice not found");
     }
-    return this.prisma.invoicePayment.findMany({
-      where: { invoiceId, companyId },
+    // receipts live in Payment (the one path that posts a journal entry), so the
+    // invoice's payments are read from there
+    return this.prisma.payment.findMany({
+      where: { invoiceId, companyId, type: "RECEIPT" },
       orderBy: { paidAt: "desc" },
     });
   }
@@ -62,77 +66,61 @@ export class InvoicePaymentsService {
 
     const amount = Math.trunc(data.amount);
 
-    // Transaction-safe with overpayment protection:
-    // 1. Acquire a PostgreSQL row-level lock on the invoice (FOR UPDATE) so
-    //    concurrent payment requests for the same invoice serialize.
-    // 2. Compute current paid from the immutable ledger (source of truth).
-    // 3. Reject if currentPaid + amount > grandTotal.
-    // 4. Create payment + recompute amountPaid atomically.
-    return this.prisma.$transaction(async (tx) => {
-      const locked = await tx.$queryRawUnsafe(
-        'SELECT "grandTotal" FROM "Invoice" WHERE "id" = $1 AND "companyId" = $2 AND "deletedAt" IS NULL FOR UPDATE',
-        data.invoiceId,
-        data.companyId,
-      ) as Array<{ grandTotal: number }>;
-      if (locked.length === 0) {
-        throw new NotFoundException("Invoice not found");
-      }
-      const grandTotal = locked[0].grandTotal;
-
-      const agg = await tx.invoicePayment.aggregate({
-        where: { invoiceId: data.invoiceId },
-        _sum: { amount: true },
-      });
-      const currentPaid = agg._sum.amount ?? 0;
-
-      if (currentPaid + amount > grandTotal) {
-        const remaining = grandTotal - currentPaid;
-        throw new BadRequestException(
-          `Payment of ${amount} exceeds remaining balance of ${remaining}`,
-        );
-      }
-
-      const payment = await tx.invoicePayment.create({
-        data: {
-          invoiceId: data.invoiceId,
-          companyId: data.companyId,
-          amount,
-          paymentMethod,
-          reference: data.reference ?? null,
-          notes: data.notes ?? null,
-          createdBy: userId,
-        },
-      });
-      await this.invoices.recomputeAmountPaid(data.invoiceId, tx);
-      await this.audit.log({
+    // One money path: this route records the receipt through the same service the
+    // payments screen uses, so the journal entry, the amountPaid update and the
+    // rollback on a ledger failure all happen in one place.
+    const payment = await this.payments.createCustomerPayment(
+      {
         companyId: data.companyId,
-        actorUserId: userId ?? "system",
-        action: "INVOICE_PAYMENT_CREATED",
-        resourceType: "InvoicePayment",
-        resourceId: payment.id,
-        after: { invoiceId: data.invoiceId, amount, paymentMethod },
-      });
-      return payment;
+        type: "RECEIPT" as any,
+        paymentMethod,
+        amount,
+        reference: data.reference,
+        notes: data.notes,
+        invoiceId: data.invoiceId,
+      },
+      requestingCompanyId,
+      userId,
+    );
+
+    await this.audit.log({
+      companyId: data.companyId,
+      actorUserId: userId ?? "system",
+      action: "INVOICE_PAYMENT_CREATED",
+      resourceType: "Payment",
+      resourceId: payment.id,
+      after: { invoiceId: data.invoiceId, amount, paymentMethod },
     });
+
+    return payment;
   }
 
   async remove(id: string, companyId: string, actorId?: string) {
-    const payment = await this.prisma.invoicePayment.findFirst({
-      where: { id, companyId },
+    const payment = await this.prisma.payment.findFirst({
+      where: { id, companyId, type: "RECEIPT" },
     });
     if (!payment) {
       throw new NotFoundException("Payment not found");
+    }
+    if (!payment.invoiceId) {
+      throw new BadRequestException("This receipt is not attached to an invoice");
+    }
+    const invoiceId: string = payment.invoiceId;
+    if (payment.journalEntryId) {
+      throw new BadRequestException(
+        "This receipt is posted to the ledger; reverse its journal entry instead of deleting it",
+      );
     }
 
     // Transaction-safe: lock invoice row, delete payment + recompute atomically.
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRawUnsafe(
         'SELECT "id" FROM "Invoice" WHERE "id" = $1 AND "companyId" = $2 FOR UPDATE',
-        payment.invoiceId,
+        invoiceId,
         companyId,
       );
-      await tx.invoicePayment.delete({ where: { id } });
-      await this.invoices.recomputeAmountPaid(payment.invoiceId, tx);
+      await tx.payment.delete({ where: { id } });
+      await this.invoices.recomputeAmountPaid(invoiceId, tx);
       await this.audit.log({
         companyId,
         actorUserId: actorId ?? "system",

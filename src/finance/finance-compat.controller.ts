@@ -42,13 +42,42 @@ export class FinanceCompatController {
     @CurrentUser() user: any,
     @Query("invoiceId") invoiceId?: string,
   ) {
+    // receipts live in Payment since the two money paths were unified; legacy
+    // InvoicePayment rows are still listed so old data stays visible
     const where: any = { companyId: user.companyId };
     if (invoiceId) where.invoiceId = invoiceId;
-    return this.prisma.invoicePayment.findMany({
-      where,
-      orderBy: { paidAt: "desc" },
-      take: 200,
-    });
+    const [legacy, receipts] = await Promise.all([
+      this.prisma.invoicePayment.findMany({ where, orderBy: { paidAt: "desc" }, take: 200 }),
+      this.prisma.payment.findMany({
+        where: {
+          companyId: user.companyId,
+          type: "RECEIPT",
+          deletedAt: null,
+          status: { not: "CANCELLED" },
+          ...(invoiceId ? { invoiceId } : {}),
+        },
+        orderBy: { paidAt: "desc" },
+        take: 200,
+      }),
+    ]);
+    const rows = [
+      ...legacy.map((r: any) => ({ ...r, source: "invoicePayment" })),
+      ...receipts.map((r: any) => ({
+        id: r.id,
+        companyId: r.companyId,
+        invoiceId: r.invoiceId,
+        amount: r.amount,
+        paymentMethod: r.method,
+        reference: r.reference,
+        notes: r.notes,
+        paidAt: r.paidAt,
+        journalEntryId: r.journalEntryId,
+        paymentNumber: r.paymentNumber,
+        status: r.status,
+        source: "payment",
+      })),
+    ].sort((a: any, b: any) => new Date(b.paidAt).getTime() - new Date(a.paidAt).getTime());
+    return rows.slice(0, 200);
   }
 
   @Post("invoices/payments")

@@ -164,11 +164,13 @@ export class InvoicesService {
    */
   async recomputeAmountPaid(invoiceId: string, tx?: any): Promise<number> {
     const client = tx ?? this.prisma;
-    const agg = await client.invoicePayment.aggregate({
-      where: { invoiceId },
-      _sum: { amount: true },
-    });
-    const amountPaid = agg._sum.amount ?? 0;
+    // receipts are Payment rows since the two money paths were unified; legacy
+    // InvoicePayment rows still count so old databases keep their totals
+    const [legacy, receipts] = await Promise.all([
+      client.invoicePayment.aggregate({ where: { invoiceId }, _sum: { amount: true } }),
+      client.payment.aggregate({ where: { invoiceId, type: "RECEIPT" }, _sum: { amount: true } }),
+    ]);
+    const amountPaid = (legacy._sum.amount ?? 0) + (receipts._sum.amount ?? 0);
     await client.invoice.update({
       where: { id: invoiceId },
       data: { amountPaid },

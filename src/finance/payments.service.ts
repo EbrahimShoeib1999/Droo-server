@@ -115,11 +115,14 @@ export class PaymentsService {
 
       const amount = Math.trunc(data.amount);
       const grandTotal = invoice.grandTotal;
-      const agg = await tx.invoicePayment.aggregate({
-        where: { invoiceId: data.invoiceId },
-        _sum: { amount: true },
-      });
-      const currentPaid = agg._sum.amount ?? 0;
+      const [legacyPaid, receiptPaid] = await Promise.all([
+        tx.invoicePayment.aggregate({ where: { invoiceId: data.invoiceId }, _sum: { amount: true } }),
+        tx.payment.aggregate({
+          where: { invoiceId: data.invoiceId, type: "RECEIPT", status: { not: "CANCELLED" } },
+          _sum: { amount: true },
+        }),
+      ]);
+      const currentPaid = (legacyPaid._sum.amount ?? 0) + (receiptPaid._sum.amount ?? 0);
 
       if (currentPaid + amount > grandTotal) {
         const remaining = grandTotal - currentPaid;
@@ -334,6 +337,11 @@ export class PaymentsService {
     const payment = await this.findOne(id, companyId);
     if (payment.status === "CANCELLED") {
       throw new BadRequestException("Payment already cancelled");
+    }
+    if (payment.journalEntryId) {
+      throw new BadRequestException(
+        "This payment is posted to the ledger; reverse its journal entry instead of cancelling it",
+      );
     }
 
     if (payment.invoiceId) {

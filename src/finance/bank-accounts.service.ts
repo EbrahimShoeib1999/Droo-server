@@ -199,19 +199,4 @@ export class BankAccountsService {
     return { removed: true };
   }
 
-  async updateBalance(id: string, companyId: string, delta: number) {
-    const bankAccount = await this.prisma.bankAccount.findFirst({
-      where: { id, companyId },
-    });
-    if (!bankAccount || bankAccount.deletedAt) {
-      throw new NotFoundException("Bank account not found");
-    }
-
-    const updated = await this.prisma.bankAccount.update({
-      where: { id },
-      data: { currentBalance: { increment: delta } },
-    });
-
-    return updated;
-  }
 }
