@@ -141,7 +141,7 @@ export class PaymentsService {
           paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),
           invoiceId: data.invoiceId,
           bankAccountId: data.bankAccountId ?? null,
-          createdById: "system",
+          createdById: actorId,
         },
         include: { invoice: true },
       });
@@ -154,7 +154,7 @@ export class PaymentsService {
         },
       });
 
-      await this.audit.record(data.companyId, "system", {
+      await this.audit.record(data.companyId, actorId, {
         action: "CUSTOMER_PAYMENT_CREATED",
         resourceType: "Payment",
         resourceId: payment.id,
@@ -179,13 +179,15 @@ export class PaymentsService {
       throw new BadRequestException("Payment amount must be greater than zero");
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    let previousBillStatus: any = null;
+    const payment = await this.prisma.$transaction(async (tx) => {
       const bill = await tx.bill.findFirst({
         where: { id: data.billId, companyId: data.companyId, deletedAt: null },
       });
       if (!bill) {
         throw new NotFoundException("Bill not found");
       }
+      previousBillStatus = bill.status;
 
       const amount = Math.trunc(data.amount);
       const grandTotal = bill.grandTotal;
@@ -215,7 +217,7 @@ export class PaymentsService {
           paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),
           billId: data.billId,
           bankAccountId: data.bankAccountId ?? null,
-          createdById: "system",
+          createdById: actorId,
         },
         include: { bill: true },
       });
@@ -228,7 +230,7 @@ export class PaymentsService {
         },
       });
 
-      await this.audit.record(data.companyId, "system", {
+      await this.audit.record(data.companyId, actorId, {
         action: "VENDOR_PAYMENT_CREATED",
         resourceType: "Payment",
         resourceId: payment.id,
@@ -237,6 +239,23 @@ export class PaymentsService {
 
       return payment;
     });
+
+    // The money moved, so the books have to move with it: debit the payable,
+    // credit the bank/cash account. If the ledger refuses, the payment is undone
+    // rather than left as a record the accounts never saw.
+    try {
+      const posting = await this.documentAccounting.postPayment(data.companyId, actorId, payment.id);
+      return { ...payment, journalEntryId: posting.id, journalEntry: posting };
+    } catch (error) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.bill.update({
+          where: { id: data.billId! },
+          data: { amountPaid: { decrement: payment.amount }, status: previousBillStatus ?? undefined },
+        });
+        await tx.payment.delete({ where: { id: payment.id } });
+      });
+      throw error;
+    }
   }
 
   async createGeneralPayment(data: CreatePaymentDto, requestingUserCompanyId: string, actorId: string) {
@@ -263,11 +282,11 @@ export class PaymentsService {
           billId: data.billId ?? null,
           bankAccountId: data.bankAccountId ?? null,
           voucherId: data.voucherId ?? null,
-          createdById: "system",
+          createdById: actorId,
         },
       });
 
-      await this.audit.record(data.companyId, "system", {
+      await this.audit.record(data.companyId, actorId, {
         action: "PAYMENT_CREATED",
         resourceType: "Payment",
         resourceId: payment.id,

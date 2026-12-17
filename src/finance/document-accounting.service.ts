@@ -78,6 +78,7 @@ export class DocumentAccountingService {
     { key: "inventory", label: "inventory (المخزون)", codes: ["1300", "1301"], types: [AccountType.ASSET], match: /inventory|مخزون/i },
     { key: "cogs", label: "cost of goods sold (تكلفة المبيعات)", codes: ["5000", "5100"], types: [AccountType.EXPENSE], match: /cost of goods|cogs|تكلفة المبيعات/i },
     { key: "vatExpense", label: "VAT expense (ضريبة القيمة المضافة - مصروف)", codes: ["7200"], types: [AccountType.EXPENSE], match: /vat|ضريبة/i },
+    { key: "operatingExpenses", label: "operating expense (مصروف تشغيلي)", codes: ["5100", "5101", "5200"], types: [AccountType.EXPENSE], match: /expense|مصروف/i },
     { key: "bankCharges", label: "bank charges (مصاريف بنكية)", codes: ["7200", "5200"], types: [AccountType.EXPENSE], match: /bank charge|مصاريف بنك|عمول/i },
     { key: "salesDiscounts", label: "sales discounts (خصم مسموح به)", codes: ["4110"], types: [AccountType.EXPENSE, AccountType.INCOME], match: /discount|خصم/i },
     { key: "purchaseDiscounts", label: "purchase discounts (خصم مكتسب)", codes: ["5000"], types: [AccountType.INCOME, AccountType.EXPENSE], match: /discount|خصم/i },
@@ -119,7 +120,7 @@ export class DocumentAccountingService {
       // the keys the line builders read
       costOfGoodsAccountId: resolved.cogs,
       inventoryAccountId: resolved.inventory,
-      expenseAccountId: resolved.cogs ?? resolved.vatExpense,
+      expenseAccountId: resolved.cogs ?? resolved.operatingExpenses ?? resolved.vatExpense,
       receivableAccountId: resolved.tradeReceivables,
       payableAccountId: resolved.tradePayables,
       bankAccount: resolved.bankAccounts ?? resolved.cashOnHand,
@@ -431,6 +432,12 @@ export class DocumentAccountingService {
     if (!bill) throw new NotFoundException("Bill not found");
     if (bill.status === "CANCELLED") throw new BadRequestException("Cannot post cancelled bill");
     if (bill.journalEntryId) throw new BadRequestException("Bill already posted");
+
+    if (!bill.items || bill.items.length === 0) {
+      throw new BadRequestException(
+        `Bill ${bill.billNumber} has no line items, so there is nothing to post`,
+      );
+    }
 
     const defaultAccounts = await this.getDefaultAccounts(companyId);
     const mapping = { ...defaultAccounts, ...customMapping };
