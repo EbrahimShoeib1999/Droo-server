@@ -399,7 +399,7 @@ await section('vouchers', async () => {
 });
 
 await section('products + tax + cost centers + assets', async () => {
-  await prisma.taxRate.upsert({ where: { id: 'tax-vat14' }, update: {}, create: { id: 'tax-vat14', companyId: COMPANY, name: 'ضريبة القيمة المضافة 14%', rate: 1400, isDefault: true } });
+  await prisma.taxRate.upsert({ where: { id: 'tax-vat14' }, update: {}, create: { id: 'tax-vat14', companyId: COMPANY, name: 'ضريبة القيمة المضافة 14%', rate: 140000, isDefault: true } });
   const prods = [['prod-1', 'نظام ERP - ترخيص سنوي'], ['prod-2', 'خدمة تركيب وتدريب'], ['prod-3', 'دعم فني شهري'], ['prod-4', 'تطوير مخصص - يوم عمل']];
   for (const [id, name] of prods) {
     await prisma.product.upsert({ where: { id }, update: {}, create: { id, companyId: COMPANY, name, type: 'SERVICE', unitOfMeasure: 'UNIT', salePrice: 5000000, isActive: true } });

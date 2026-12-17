@@ -1901,7 +1901,7 @@ model TaxRate {
   id          String   @id @default(cuid())
   companyId   String
   name        String  // e.g., "VAT 15%"
-  rate        Int     // basis points: 1500 = 15%
+  rate        Int     // percent x 10000: 14% = 140000 (POST /finance/tax-rates multiplies by 10000)
   isDefault   Boolean @default(false)
   isActive    Boolean @default(true)
   description String?
