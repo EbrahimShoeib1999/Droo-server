@@ -28,6 +28,27 @@ export class UpdateLeaveRequestDto {
   status?: string;
 }
 
+/**
+ * The leave screens compare status and type in lower case ("pending",
+ * "unpaid") and read the employee's name off the row, so the response carries
+ * both. Stored values stay as they are.
+ */
+function presentLeaveRequest(row: any) {
+  if (!row || typeof row !== "object") return row;
+  const employee = row.employee ?? {};
+  const fullName =
+    `${employee.firstName ?? ""} ${employee.lastName ?? ""}`.trim() ||
+    employee.user?.name ||
+    "";
+  return {
+    ...row,
+    status: String(row.status ?? "").toLowerCase(),
+    type: String(row.type ?? "").toLowerCase(),
+    employeeName: fullName,
+    employeeNameAr: employee.user?.nameAr || fullName,
+  };
+}
+
 @Injectable()
 export class LeaveRequestsService {
   constructor(
@@ -138,7 +159,7 @@ export class LeaveRequestsService {
       },
       include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } }, approvedBy: { select: { id: true, name: true, email: true } } },
       orderBy: { createdAt: "desc" },
-    });
+    }).then((rows) => rows.map(presentLeaveRequest));
   }
 
   async findOne(id: string, companyId: string) {
@@ -149,7 +170,7 @@ export class LeaveRequestsService {
     if (!leaveRequest) {
       throw new NotFoundException("Leave request not found");
     }
-    return leaveRequest;
+    return presentLeaveRequest(leaveRequest);
   }
 
   async update(id: string, data: UpdateLeaveRequestDto, approvedByUserId: string, companyId: string) {

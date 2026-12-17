@@ -39,6 +39,44 @@ const PEOPLE = [
   { id: 'usr-hala-mahmoud', email: 'hala.mahmoud@nakheel.demo', name: 'Hala Mahmoud', nameAr: 'هالة محمود', job: 'CRM Officer', jobAr: 'مسؤولة علاقات عملاء' },
 ];
 
+await section('performance cycles + appraisals', async () => {
+  const cycles = [
+    ['perf-cycle-2026', 'تقييم الأداء السنوي 2026', 'annual', 'active'],
+    ['perf-cycle-h2', 'تقييم النصف الثاني 2026', 'semi_annual', 'draft'],
+  ];
+  for (const [id, name, type, status] of cycles) {
+    await prisma.performanceCycle.upsert({
+      where: { id }, update: { status },
+      create: { id, companyId: COMPANY, name, type, start: day(-60), end: day(120), status, createdBy: PEOPLE[0].id },
+    });
+  }
+  const grades = [['emp-ahmed-hassan', 'A', 92], ['emp-sara-nabil', 'B', 81], ['emp-omar-sayed', 'B', 78]];
+  for (const [employeeId, grade, points] of grades) {
+    await prisma.performanceAppraisal.upsert({
+      where: { cycleId_employeeId: { cycleId: 'perf-cycle-2026', employeeId } },
+      update: { grade, points },
+      create: { companyId: COMPANY, cycleId: 'perf-cycle-2026', employeeId, grade, points, updatedBy: PEOPLE[0].id },
+    });
+  }
+  return cycles.length + grades.length;
+});
+
+await section('crm tasks', async () => {
+  const rows = [
+    ['crm-task-1', 'متابعة عرض السعر مع شركة النيل', 'follow_up', 'pending', 'high', 'lead-1'],
+    ['crm-task-2', 'تجهيز عرض تقديمي لمؤسسة الدلتا', 'meeting', 'in_progress', 'medium', 'lead-2'],
+    ['crm-task-3', 'الاتصال بمجموعة الأهرام لتجديد العقد', 'call', 'pending', 'high', 'customer'],
+    ['crm-task-4', 'إرسال تذكير بسداد الدفعة', 'email', 'completed', 'low', 'deal-3'],
+  ];
+  for (const [id, title, taskType, status, priority, entityId] of rows) {
+    await prisma.crmTask.upsert({
+      where: { id }, update: {},
+      create: { id, companyId: COMPANY, title, taskType, status, priority, entityType: 'lead', entityId, assigneeId: PEOPLE[0].id, ownerId: PEOPLE[0].id, dueDate: day(3) },
+    });
+  }
+  return rows.length;
+});
+
 await section('company profile', async () => {
   await prisma.company.update({
     where: { id: COMPANY },
