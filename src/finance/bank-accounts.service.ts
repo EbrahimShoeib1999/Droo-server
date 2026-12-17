@@ -119,7 +119,7 @@ export class BankAccountsService {
       include: { account: true },
     });
 
-    await this.audit.record(data.companyId, "system", {
+    await this.audit.record(data.companyId, actorId ?? "system", {
       action: "BANK_ACCOUNT_CREATED",
       resourceType: "BankAccount",
       resourceId: bankAccount.id,
@@ -154,7 +154,7 @@ export class BankAccountsService {
       include: { account: true },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "BANK_ACCOUNT_UPDATED",
       resourceType: "BankAccount",
       resourceId: id,
@@ -189,7 +189,7 @@ export class BankAccountsService {
       data: { deletedAt: new Date() },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "BANK_ACCOUNT_DELETED",
       resourceType: "BankAccount",
       resourceId: id,

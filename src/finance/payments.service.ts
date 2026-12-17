@@ -105,7 +105,7 @@ export class PaymentsService {
       throw new BadRequestException("Payment amount must be greater than zero");
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const payment = await this.prisma.$transaction(async (tx) => {
       const invoice = await tx.invoice.findFirst({
         where: { id: data.invoiceId, companyId: data.companyId, deletedAt: null },
       });
@@ -163,6 +163,22 @@ export class PaymentsService {
 
       return payment;
     });
+
+    // a receipt moves cash into the bank and settles the receivable, so the
+    // ledger has to carry it too; if it refuses, the receipt is undone
+    try {
+      const posting = await this.documentAccounting.postPayment(data.companyId, actorId, payment.id);
+      return { ...payment, journalEntryId: posting.id, journalEntry: posting };
+    } catch (error) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.invoice.update({
+          where: { id: data.invoiceId! },
+          data: { amountPaid: { decrement: payment.amount } },
+        });
+        await tx.payment.delete({ where: { id: payment.id } });
+      });
+      throw error;
+    }
   }
 
   async createVendorPayment(data: CreatePaymentDto, requestingUserCompanyId: string, actorId: string) {

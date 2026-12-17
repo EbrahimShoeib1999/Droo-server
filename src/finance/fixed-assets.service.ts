@@ -143,7 +143,7 @@ export class FixedAssetsService {
       },
     });
 
-    await this.audit.record(data.companyId, "system", {
+    await this.audit.record(data.companyId, actorId ?? "system", {
       action: "FIXED_ASSET_CREATED",
       resourceType: "FixedAsset",
       resourceId: asset.id,
@@ -215,7 +215,7 @@ export class FixedAssetsService {
       data: { deletedAt: new Date() },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "FIXED_ASSET_DELETED",
       resourceType: "FixedAsset",
       resourceId: id,
@@ -288,7 +288,7 @@ export class FixedAssetsService {
 
       results.push(entry);
 
-      await this.audit.record(companyId, "system", {
+      await this.audit.record(companyId, actorId ?? "system", {
         action: "FIXED_ASSET_DEPRECIATION_RUN",
         resourceType: "FixedAsset",
         resourceId: asset.id,

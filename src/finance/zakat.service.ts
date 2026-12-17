@@ -116,7 +116,7 @@ export class ZakatService {
       include: { paidBy: true },
     });
 
-    await this.audit.record(data.companyId, "system", {
+    await this.audit.record(data.companyId, actorId ?? "system", {
       action: "ZAKAT_RECORD_CREATED",
       resourceType: "ZakatRecord",
       resourceId: record.id,
@@ -158,7 +158,7 @@ export class ZakatService {
       include: { paidBy: true },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "ZAKAT_RECORD_UPDATED",
       resourceType: "ZakatRecord",
       resourceId: id,
@@ -186,7 +186,7 @@ export class ZakatService {
       data: { deletedAt: new Date() },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "ZAKAT_RECORD_DELETED",
       resourceType: "ZakatRecord",
       resourceId: id,
@@ -248,7 +248,7 @@ export class ZakatService {
       include: { paidBy: true },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "ZAKAT_RECORD_PAID",
       resourceType: "ZakatRecord",
       resourceId: id,

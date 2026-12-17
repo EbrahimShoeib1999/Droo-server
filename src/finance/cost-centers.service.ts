@@ -126,7 +126,7 @@ export class CostCentersService {
       include: { parent: true, children: true },
     });
 
-    await this.audit.record(data.companyId, "system", {
+    await this.audit.record(data.companyId, actorId ?? "system", {
       action: "COST_CENTER_CREATED",
       resourceType: "CostCenter",
       resourceId: costCenter.id,
@@ -215,7 +215,7 @@ export class CostCentersService {
       data: { deletedAt: new Date() },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "COST_CENTER_DELETED",
       resourceType: "CostCenter",
       resourceId: id,

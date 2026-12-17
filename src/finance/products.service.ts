@@ -153,7 +153,7 @@ export class ProductsService {
       include: { taxRate: true },
     });
 
-    await this.audit.record(data.companyId, "system", {
+    await this.audit.record(data.companyId, actorId ?? "system", {
       action: "PRODUCT_CREATED",
       resourceType: "Product",
       resourceId: product.id,
@@ -220,7 +220,7 @@ export class ProductsService {
       include: { taxRate: true },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "PRODUCT_UPDATED",
       resourceType: "Product",
       resourceId: id,
@@ -244,7 +244,7 @@ export class ProductsService {
       data: { deletedAt: new Date() },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "PRODUCT_DELETED",
       resourceType: "Product",
       resourceId: id,
@@ -276,7 +276,7 @@ export class ProductsService {
       data: { currentStock: newStock },
     });
 
-    await this.audit.record(companyId, "system", {
+    await this.audit.record(companyId, actorId ?? "system", {
       action: "PRODUCT_STOCK_ADJUSTED",
       resourceType: "Product",
       resourceId: id,
