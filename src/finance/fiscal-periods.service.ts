@@ -325,8 +325,11 @@ export class DocumentSequencesService {
     companyId: string,
     type: string,
   ): Promise<string> {
-    const prefix =
-      DocumentSequencesService.SEQUENCE_PREFIXES[type] ?? `${type.toUpperCase()}-`;
+    // a qualified type ("invoice:2026") numbers per year but keeps the document
+    // prefix: INV-2026-0001, not INVOICE:2026-0001
+    const [base, qualifier] = type.split(":");
+    const basePrefix = DocumentSequencesService.SEQUENCE_PREFIXES[base] ?? `${base.toUpperCase()}-`;
+    const prefix = qualifier ? `${basePrefix.replace(/-+$/, "")}-${qualifier}-` : basePrefix;
     const rows: Array<{ used: number; prefix: string; padding: number }> = await client.$queryRaw`
       INSERT INTO "DocumentSequence" (id, "companyId", type, prefix, "nextNumber", padding, "createdAt", "updatedAt")
       VALUES (concat('seq-', md5(random()::text || clock_timestamp()::text)), ${companyId}, ${type}, ${prefix}, 2, 4, now(), now())

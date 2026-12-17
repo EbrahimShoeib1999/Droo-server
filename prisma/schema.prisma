@@ -1459,7 +1459,7 @@ model MetricSnapshot {
 model Invoice {
   id                 String           @id @default(cuid())
   companyId          String
-  invoiceNumber      String           @unique
+  invoiceNumber      String?
   status             InvoiceStatus    @default(DRAFT)
   customerId         String?
   customerName       String?
@@ -1490,6 +1490,8 @@ model Invoice {
   @@index([customerId])
   @@index([deletedAt])
   @@index([journalEntryId])
+
+  @@unique([companyId, invoiceNumber])
 }
 
 model InvoiceItem {

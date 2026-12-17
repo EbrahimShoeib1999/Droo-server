@@ -12,7 +12,8 @@ import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateInvoiceDto {
   companyId!: string;
-  invoiceNumber!: string;
+  /** Absent on a draft: the number is assigned when the invoice is issued. */
+  invoiceNumber?: string;
   status?: string;
   customerId?: string;
   customerName?: string;
@@ -42,6 +43,18 @@ export class InvoicesService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
   ) {}
+
+  /**
+   * A draft carries no number. A placeholder a screen sends ("DRAFT", "مسودة")
+   * is not a number either: it would poison search, sorting and the tax record.
+   */
+  private numberOrNull(value: string | undefined | null, status: string): string | null {
+    const cleaned = (value ?? "").trim();
+    const placeholders = new Set(["", "draft", "tbd", "n/a", "new", "مسودة"]);
+    if (placeholders.has(cleaned.toLowerCase())) return null;
+    if (status === "DRAFT") return cleaned.length > 0 ? cleaned : null;
+    return cleaned.length > 0 ? cleaned : null;
+  }
 
   /** Minimal, non-secret invoice snapshot recorded in audit before/after payloads. */
   private invoiceSnapshot(invoice: any) {
@@ -119,7 +132,7 @@ export class InvoicesService {
       const invoice = await this.prisma.invoice.create({
         data: {
           companyId: data.companyId,
-          invoiceNumber: data.invoiceNumber,
+          invoiceNumber: this.numberOrNull(data.invoiceNumber, (data.status as any) ?? "DRAFT"),
           status: (data.status as any) ?? "DRAFT",
           customerId: data.customerId ?? null,
           customerName: data.customerName ?? null,

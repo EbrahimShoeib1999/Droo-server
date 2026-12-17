@@ -24,8 +24,10 @@ export class CreateInvoiceBody {
   @IsString()
   companyId?: string;
 
+  // a draft has no number; the issue step assigns one from the sequence
+  @IsOptional()
   @IsString()
-  invoiceNumber!: string;
+  invoiceNumber?: string;
 
   @IsOptional()
   @IsString()

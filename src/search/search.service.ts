@@ -168,7 +168,7 @@ export class SearchService {
         }),
       ]);
       total += count;
-      collected.push(...rows.map((r) => ({ type: "invoice" as const, id: r.id, title: r.invoiceNumber, metadata: { customerName: r.customerName, status: r.status, grandTotal: r.grandTotal } })));
+      collected.push(...rows.map((r) => ({ type: "invoice" as const, id: r.id, title: r.invoiceNumber ?? "", metadata: { customerName: r.customerName, status: r.status, grandTotal: r.grandTotal } })));
     }
 
     const start = (safePage - 1) * safeLimit;

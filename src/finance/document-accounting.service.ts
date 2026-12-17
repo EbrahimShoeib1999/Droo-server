@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { DocumentSequencesService } from "./fiscal-periods.service.js";
 import { AccountingEngineService } from "./accounting-engine.service.js";
 import { Prisma, AccountType, JournalEntryStatus, PaymentMethod, PaymentType, VoucherType } from "@prisma/client";
 
@@ -379,7 +380,7 @@ export class DocumentAccountingService {
     const required = ["salesRevenue", "tradeReceivables"];
     if ((invoice.totalTax ?? 0) > 0) required.push("vatPayable");
     if ((invoice.totalDiscount ?? 0) > 0) required.push("salesDiscounts");
-    await this.assertMapping(companyId, mapping, required, `invoice ${invoice.invoiceNumber}`);
+    await this.assertMapping(companyId, mapping, required, `invoice ${invoice.invoiceNumber ?? invoice.id}`);
 
     const lines = await this.buildInvoiceLines(invoice, mapping);
 
@@ -391,8 +392,8 @@ export class DocumentAccountingService {
     const entry = await this.accountingEngine.createDraft(companyId, actorId, {
       journalId: journal.id,
       date: invoice.issueDate,
-      reference: invoice.invoiceNumber,
-      notes: `ترحيل تلقائي من فاتورة ${invoice.invoiceNumber}`,
+      reference: invoice.invoiceNumber ?? invoice.id,
+      notes: `ترحيل تلقائي من فاتورة ${invoice.invoiceNumber ?? invoice.id}`,
       lines,
       currency: invoice.currency,
       sourceType: "invoice",
@@ -403,9 +404,22 @@ export class DocumentAccountingService {
     // who posted, and it used to be the entry id, which broke postedById
     const posting = await this.accountingEngine.post(companyId, actorId, entry.id);
 
-    await this.prisma.invoice.update({
-      where: { id: invoiceId },
-      data: { journalEntryId: entry.id, status: "POSTED" },
+    // The number is assigned here, at issue, not when the draft was saved, and
+    // it is allocated in the same transaction that writes it: a failure rolls
+    // the sequence back, so the register never shows a gap.
+    const issuedNumber = await this.prisma.$transaction(async (tx) => {
+      const number =
+        invoice.invoiceNumber ??
+        (await DocumentSequencesService.nextNumber(
+          tx,
+          companyId,
+          `invoice:${invoice.issueDate.getUTCFullYear()}`,
+        ));
+      await tx.invoice.update({
+        where: { id: invoiceId },
+        data: { journalEntryId: entry.id, status: "POSTED", invoiceNumber: number },
+      });
+      return number;
     });
 
     // the caller needs the state after posting: `entry` is the draft snapshot
@@ -415,7 +429,7 @@ export class DocumentAccountingService {
       include: { items: { include: { account: true } }, journal: true },
     });
 
-    return { ...(posted ?? entry), posting };
+    return { ...(posted ?? entry), posting, invoiceNumber: issuedNumber };
   }
 
   /**
