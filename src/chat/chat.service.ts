@@ -277,7 +277,7 @@ export class ChatService {
           .create({
             companyId,
             userId: targetId,
-            title: "New mention in chat",
+            title: "إشارة جديدة في المحادثة",
             message: preview.slice(0, 140),
             type: "chat_mention",
             link: `/chat/${conversationId}`,

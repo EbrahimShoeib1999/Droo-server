@@ -2704,15 +2704,24 @@ model Project {
   id          String              @id @default(cuid())
   companyId   String
   name        String
+  slug        String?
   description String              @default("")
   status      String              @default("planning")
   priority    String              @default("medium")
+  category    String?
+  activityType String?
   startDate   DateTime?
   dueDate     DateTime?
   progress    Int                 @default(0)
   ownerId     String?
   createdById String?
   department  String?
+  budget      Int?
+  currency    String?
+  customFields Json?
+  contactId   String?
+  dealId      String?
+  contractId  String?
   tags        Json?
   archivedAt  DateTime?
   deletedAt   DateTime?
@@ -2726,6 +2735,10 @@ model Project {
   @@index([companyId, status])
   @@index([companyId, ownerId])
   @@index([companyId, deletedAt])
+  @@index([companyId, slug])
+  @@index([contactId])
+  @@index([dealId])
+  @@index([contractId])
   @@index([dueDate])
 }
 
@@ -3683,4 +3696,17 @@ model AttendanceNotification {
   @@index([companyId, isRead])
   @@index([companyId, employeeId, createdAt])
   @@index([companyId, type])
+}
+
+// ============================================================================
+// Platform settings
+// ============================================================================
+
+/// Small key/value store for platform-wide defaults (default currency, etc.).
+/// Company creation reads these instead of hardcoding a currency.
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
 }
