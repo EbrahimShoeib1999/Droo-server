@@ -269,6 +269,18 @@ await section('journals', async () => {
   return rows.length;
 });
 
+await section('company modules', async () => {
+  const keys = ['crm', 'tasks', 'hr_core', 'finance', 'projects', 'chat', 'meetings', 'notifications'];
+  for (const moduleKey of keys) {
+    await prisma.companyModule.upsert({
+      where: { companyId_moduleKey: { companyId: COMPANY, moduleKey } },
+      update: { isEnabled: true },
+      create: { companyId: COMPANY, moduleKey, isEnabled: true },
+    });
+  }
+  return keys.length;
+});
+
 await section('fiscal periods', async () => {
   const periods = [
     ['السنة المالية 2026', new Date('2026-01-01'), new Date('2026-12-31'), false],
