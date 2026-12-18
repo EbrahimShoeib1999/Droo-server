@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "D-Arrow backend — NestJS modular monolith (Phase 2 foundation of the platform transformation; governing design in ../docs/transformation/phase-1/).",
+  "description": "D-Arrow backend \u2014 NestJS modular monolith (Phase 2 foundation of the platform transformation; governing design in ../docs/transformation/phase-1/).",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20.19.0"
@@ -29,7 +29,8 @@
     "check:date-bounds": "node scripts/date-bounds-check.mjs",
     "check:zatca-qr": "node scripts/check-zatca-qr.mjs",
     "seed:platform-admin": "node scripts/seed-platform-admin.mjs",
-    "seed:real-estate": "tsx prisma/seed-realestate.ts"
+    "seed:real-estate": "tsx prisma/seed-realestate.ts",
+    "seed:agency": "tsx prisma/seed-agency.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.4.2",
