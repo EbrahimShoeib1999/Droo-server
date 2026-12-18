@@ -15,6 +15,7 @@ import { IsArray, IsBoolean, IsOptional, IsString } from "class-validator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { NotificationsService } from "./notifications.service.js";
 
 class UpdatePreferencesDto {
@@ -65,6 +66,9 @@ export class NotificationsController {
   }
 
   @Post()
+  // Raising a notification is an action by a working member; a read-only role
+  // cannot write into anyone's inbox, its own included.
+  @RequirePermission("tasks.edit")
   @ApiOperation({ summary: "Create a notification for the current user" })
   async create(@CurrentUser() user: any, @Body() body: any) {
     const recipientId = String(body?.userId ?? user.userId ?? user.id);

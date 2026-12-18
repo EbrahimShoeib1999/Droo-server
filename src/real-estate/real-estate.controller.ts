@@ -231,43 +231,6 @@ export class RealEstateController {
     return this.rem.createOwnership(user.companyId, user.userId || user.id, dto);
   }
 
-  @Get("leases")
-  @RequirePermission("real_estate.view")
-  async listLeases(
-    @CurrentUser() user: any,
-    @Query("unitId") unitId?: string,
-    @Query("status") status?: string,
-  ) {
-    return this.rem.listLeases(user.companyId, { unitId, status });
-  }
-
-  @Post("leases")
-  @RequirePermission("real_estate.create")
-  async createLease(@CurrentUser() user: any, @Body() dto: CreateLeaseBody) {
-    return this.rem.createLease(user.companyId, user.userId || user.id, dto);
-  }
-
-  @Post("leases/:id/activate")
-  @RequirePermission("real_estate.approve")
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: "Activate a draft lease, generate installments, and mark unit occupied" })
-  async activateLease(@CurrentUser() user: any, @Param("id") id: string) {
-    return this.rem.activateLease(user.companyId, user.userId || user.id, id);
-  }
-
-  @Post("payments")
-  @RequirePermission("real_estate.collect")
-  @ApiOperation({ summary: "Record an idempotent rent payment allocated across lease installments" })
-  async recordPayment(@CurrentUser() user: any, @Body() dto: RecordPaymentBody) {
-    return this.rem.recordPayment(user.companyId, user.userId || user.id, dto);
-  }
-
-  @Get("deposits")
-  @RequirePermission("real_estate.deposits")
-  async listDeposits(@CurrentUser() user: any, @Query("leaseId") leaseId?: string) {
-    return this.rem.listDeposits(user.companyId, leaseId);
-  }
-
   @Get("expenses")
   @RequirePermission("real_estate.view")
   async listExpenses(@CurrentUser() user: any, @Query("propertyId") propertyId?: string) {
@@ -287,15 +250,4 @@ export class RealEstateController {
     return this.rem.approveExpense(user.companyId, user.userId || user.id, id);
   }
 
-  @Get("inspections")
-  @RequirePermission("real_estate.view")
-  async listInspections(@CurrentUser() user: any, @Query("unitId") unitId?: string) {
-    return this.rem.listInspections(user.companyId, unitId);
-  }
-
-  @Post("inspections")
-  @RequirePermission("real_estate.create")
-  async createInspection(@CurrentUser() user: any, @Body() dto: CreateInspectionBody) {
-    return this.rem.createInspection(user.companyId, user.userId || user.id, dto);
-  }
 }

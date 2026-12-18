@@ -31,6 +31,7 @@ export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
   @Get()
+  @RequirePermission("tasks.view")
   @ResponseMessage("Tasks listed")
   async findAll(@CurrentUser() user: any, @Query() filter: TaskFilterDto) {
     return this.tasksService.findAll(user.companyId, filter);
@@ -51,6 +52,7 @@ export class TasksController {
   }
 
   @Get(":id")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Task retrieved")
   async findOne(@CurrentUser() user: any, @Param("id") id: string) {
     return this.tasksService.findOne(user.companyId, id);

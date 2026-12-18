@@ -660,6 +660,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "custom_modules.update",
   ],
   viewer: [
+    "tasks.view",
     "portals.crm",
     "portals.chat",
     "company.view",

@@ -43,6 +43,7 @@ export class TasksCompatController {
   }
 
   @Get("tasks/:id/time-logs")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Time logs listed")
   async listTimeLogs(@Param("id") id: string, @CurrentUser() user: any) {
     return this.prisma.taskTimeLog.findMany({
@@ -51,17 +52,8 @@ export class TasksCompatController {
     });
   }
 
-  @Post("tasks/:id/time-logs")
-  @ResponseMessage("Time log created")
-  async createTimeLog(
-    @Param("id") id: string,
-    @Body() dto: CreateTimeLogDto,
-    @CurrentUser() user: any,
-  ) {
-    return this.tasks.createTimeLog(user.companyId, user.id ?? user.userId, id, dto);
-  }
-
   @Get("tasks/:id/subtasks")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Subtasks listed")
   async listSubtasks(@Param("id") id: string, @CurrentUser() user: any) {
     return this.prisma.departmentTask.findMany({

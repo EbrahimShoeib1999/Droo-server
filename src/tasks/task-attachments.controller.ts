@@ -106,6 +106,7 @@ export class TaskAttachmentsController {
   }
 
   @Get("attachments/:id/download")
+  @RequirePermission("tasks.view")
   async downloadAttachment(
     @CurrentUser() user: any,
     @Param("id") id: string,
