@@ -340,6 +340,45 @@ async function main() {
     },
   });
 
+  // ---- one issued invoice, so the profitability report has revenue to show ----
+  // Without it every figure in the report is cost only and the agency looks like
+  // it is losing money, which is a display problem, not a business one.
+  const invoice = await prisma.invoice.upsert({
+    where: { id: `${AGENCY}-inv-1` },
+    update: {},
+    create: {
+      id: `${AGENCY}-inv-1`,
+      companyId: AGENCY,
+      invoiceNumber: "INV-2026-0001",
+      status: "SENT" as never,
+      customerId: client.id,
+      customerName: "Delta Foods",
+      issueDate: day("2026-01-31"),
+      dueDate: day("2026-03-02"),
+      subTotal: 180000,
+      totalTax: 25200,
+      totalDiscount: 0,
+      grandTotal: 205200,
+      amountPaid: 0,
+      currency: "EGP",
+      invoiceType: "standard",
+    },
+  });
+  await prisma.invoiceItem.upsert({
+    where: { id: `${AGENCY}-inv-1-l1` },
+    update: {},
+    create: {
+      id: `${AGENCY}-inv-1-l1`,
+      invoiceId: invoice.id,
+      description: "استراتيجية وحملة إطلاق",
+      quantity: 1,
+      unitPrice: 180000,
+      taxRate: 14,
+      discount: 0,
+      total: 205200,
+    },
+  });
+
   // ---- the retainer that keeps the lights on ----
   const retainer = await prisma.mktRetainer.upsert({
     where: { companyId_code: { companyId: AGENCY, code: "RET-DELTA" } },
@@ -376,7 +415,7 @@ async function main() {
   }
 
   console.log(
-    `[seed:agency] ${AGENCY}: client ${client.id}, deal ${deal.id}, campaign ${campaign.code} (${results.length} results, ${expenses.length} expenses, ${deliverables.length} deliverables), content ${content.code} with 2 versions and 1 pending approval, retainer ${retainer.code} with 3 runs`,
+    `[seed:agency] ${AGENCY}: client ${client.id}, deal ${deal.id}, campaign ${campaign.code} (${results.length} results, ${expenses.length} expenses, ${deliverables.length} deliverables), content ${content.code} with 2 versions and 1 pending approval, invoice INV-2026-0001, retainer ${retainer.code} with 3 runs`,
   );
 }
 
