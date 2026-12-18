@@ -1535,6 +1535,11 @@ model Invoice {
   termsAndConditions String?
   journalEntryId     String?
   journalEntry       JournalEntry?    @relation(fields: [journalEntryId], references: [id])
+  // cancelling an issued invoice writes a posted reversal; the invoice keeps the
+  // link so the paper trail from invoice to reversing entry is one hop
+  reversalJournalEntryId String?
+  reversedAt         DateTime?
+  cancelReason       String?
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
   deletedAt          DateTime?

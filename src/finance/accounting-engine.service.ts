@@ -401,8 +401,9 @@ export class AccountingEngineService {
     entryId: string,
     reason: string,
     reversalDate?: Date,
+    client?: Prisma.TransactionClient,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    const work = async (tx: Prisma.TransactionClient) => {
       const original = await tx.journalEntry.findFirst({
         where: { id: entryId, companyId, status: "POSTED" },
         include: { items: { include: { account: true } } },
@@ -428,7 +429,7 @@ export class AccountingEngineService {
           companyId,
           journalId: original.journalId,
           date: reversalDateToUse,
-          journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "journal_reversal"),
+          journalNumber: await DocumentSequencesService.nextNumber(tx, companyId, "journal_reversal"),
           reference: `REV-${original.journalNumber}`,
           memo: `Reversal of ${original.journalNumber}: ${reason}`,
           status: "POSTED",
@@ -479,7 +480,8 @@ export class AccountingEngineService {
       });
 
       return reversal;
-    });
+    };
+    return client ? work(client) : this.prisma.$transaction(work);
   }
 
   private buildPostingResult(entry: any): PostingResult {

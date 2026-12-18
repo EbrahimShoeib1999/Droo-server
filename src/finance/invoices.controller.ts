@@ -9,7 +9,19 @@ import {
   UseGuards,
   Query,
 } from "@nestjs/common";
-import { IsString, IsOptional, IsInt, Min, Max, IsArray, IsBoolean, IsIn } from "class-validator";
+import {
+  IsString,
+  IsOptional,
+  IsInt,
+  Min,
+  Max,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsDateString,
+  Length,
+} from "class-validator";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { InvoicesService } from "./invoices.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -86,6 +98,16 @@ export class CreateInvoiceBody {
     taxRate?: number;
     discount?: number;
   }>;
+}
+
+export class CancelInvoiceBody {
+  @IsString()
+  @Length(3, 500)
+  reason!: string;
+
+  @IsOptional()
+  @IsDateString()
+  reversalDate?: string;
 }
 
 export class UpdateInvoiceBody {
@@ -176,6 +198,25 @@ export class InvoicesController {
       user.companyId,
       user.id ?? user.userId,
       id,
+    );
+  }
+
+  // cancelling writes the reversing entry on the server: the screen used to
+  // build the reversal itself, which let the paper and the ledger disagree
+  @Post(":id/cancel")
+  @RequirePermission("finance.invoices.manage")
+  @ResponseMessage("Invoice cancelled")
+  async cancel(
+    @Param("id") id: string,
+    @Body() body: CancelInvoiceBody,
+    @CurrentUser() user: any,
+  ) {
+    return this.invoicesService.cancel(
+      id,
+      user.companyId,
+      user.id ?? user.userId,
+      body.reason,
+      body.reversalDate ? new Date(body.reversalDate) : undefined,
     );
   }
 

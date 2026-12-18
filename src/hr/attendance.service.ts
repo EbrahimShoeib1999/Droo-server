@@ -78,6 +78,8 @@ export interface CurrentAttendanceResponse {
     workMode: string | null;
   } | null;
   assignedWorkLocations: { id: string; name: string; isActive: boolean }[];
+  /** Null when the employee has no shift: there is no lateness to report then. */
+  shift: { id: string; name: string; startTime: string; endTime: string } | null;
   openSession: {
     id: string;
     date: string;
@@ -218,16 +220,7 @@ export class AttendanceService {
 
     let lateMinutes = 0;
     if (parsedCheckIn) {
-      // Resolve the effective late policy (branch-specific > company-wide >
-      // built-in default) instead of a hardcoded 9 AM start.
-      const policy = await this.latePolicies.resolve(
-        data.companyId,
-        employee.branchId ?? null,
-        date,
-      );
-      lateMinutes = this.latePolicies.computeLateMinutes(parsedCheckIn, policy, date);
-      // a shift beats the generic policy: lateness is measured against the
-      // employee's own start time, on the company's wall clock
+      // Only an assigned shift defines the working day: no shift, no lateness.
       const shift = await this.shiftFor(data.companyId, data.employeeId, date);
       if (shift) {
         const tz = await companyTimeZone(this.prisma, data.companyId);
@@ -560,9 +553,12 @@ export class AttendanceService {
       if (open) {
         throw new BadRequestException("An open attendance session already exists for this employee");
       }
-      const policy = await this.latePolicies.resolve(companyId, employee.branchId ?? null, date);
-      let lateMinutes = this.latePolicies.computeLateMinutes(now, policy, date);
+      // Lateness is measured against the employee's own shift and nothing else.
+      // Without an assigned shift there is no working day to be late for, so the
+      // record carries zero instead of a number payroll would inherit from a
+      // company-wide default nobody agreed to.
       const shift = await this.shiftFor(companyId, employee.id, date);
+      let lateMinutes = 0;
       if (shift) {
         const tz = await companyTimeZone(tx, companyId);
         const expectedStart = this.minutesOfDay(shift.startTime) + (shift.graceMinutes ?? 0);
@@ -611,6 +607,7 @@ export class AttendanceService {
         employee: null,
         config: null,
         assignedWorkLocations: [],
+        shift: null,
         openSession: null,
         state: "off_duty",
         serverTime: new Date().toISOString(),
@@ -622,6 +619,9 @@ export class AttendanceService {
       where: { employeeId: employee.id, checkOut: null },
       orderBy: { date: "desc" },
     });
+    // The screen shows a lateness figure only when there is a shift to be late
+    // for; otherwise it says the shift is not set instead of inventing a number.
+    const todayShift = await this.shiftFor(companyId, employee.id, new Date());
 
     const state: CurrentAttendanceResponse["state"] = open
       ? open.shiftStatus === "on-break"
@@ -648,6 +648,9 @@ export class AttendanceService {
         name: l.name,
         isActive: l.isActive,
       })),
+      shift: todayShift
+        ? { id: todayShift.id, name: todayShift.name, startTime: todayShift.startTime, endTime: todayShift.endTime }
+        : null,
       openSession: open
         ? {
             id: open.id,

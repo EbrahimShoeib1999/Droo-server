@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { AccountingEngineService } from "./accounting-engine.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
 import { calcInvoice } from "./calc.engine.js";
@@ -46,6 +47,7 @@ export class CreateInvoiceItemDto {
 export class InvoicesService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly accountingEngine: AccountingEngineService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
   ) {}
@@ -247,6 +249,94 @@ export class InvoicesService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Cancelling an invoice is an accounting event, not a status edit.
+   *
+   * A draft that was never issued is simply cancelled. An issued invoice has a
+   * posted entry behind it, so cancelling writes the reversing entry in the same
+   * transaction and only then flips the status: the ledger can never hold an
+   * invoice's revenue with no way back, and a failure leaves the invoice exactly
+   * as it was. An invoice that already received money is refused - the receipts
+   * have to be reversed first, because cancelling it would strand the cash.
+   */
+  async cancel(
+    id: string,
+    companyId: string,
+    actorId: string,
+    reason: string,
+    reversalDate?: Date,
+  ) {
+    const cleanReason = (reason ?? "").trim();
+    if (cleanReason.length < 3) {
+      throw new BadRequestException("اكتب سبب الإلغاء (٣ أحرف على الأقل).");
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
+      const invoice = await tx.invoice.findFirst({
+        where: { id, companyId, deletedAt: null },
+        include: { items: true },
+      });
+      if (!invoice) throw new NotFoundException("Invoice not found");
+      if (invoice.status === "CANCELLED") {
+        throw new BadRequestException("الفاتورة ملغاة بالفعل.");
+      }
+
+      const receipts = await tx.payment.aggregate({
+        where: { invoiceId: id, type: "RECEIPT", status: { not: "CANCELLED" } },
+        _sum: { amount: true },
+      });
+      const legacy = await tx.invoicePayment.aggregate({
+        where: { invoiceId: id },
+        _sum: { amount: true },
+      });
+      const paid = (receipts._sum.amount ?? 0) + (legacy._sum.amount ?? 0);
+      if (paid > 0 || invoice.amountPaid > 0) {
+        throw new BadRequestException(
+          "الفاتورة عليها تحصيل. اعكس الدفعات الأول، وبعدين الغِ الفاتورة.",
+        );
+      }
+
+      let reversalId: string | null = null;
+      if (invoice.journalEntryId) {
+        const reversal = await this.accountingEngine.reverse(
+          companyId,
+          actorId,
+          invoice.journalEntryId,
+          `إلغاء الفاتورة ${invoice.invoiceNumber ?? invoice.id}: ${cleanReason}`,
+          reversalDate ?? new Date(),
+          tx,
+        );
+        reversalId = reversal.id;
+      }
+
+      const cancelled = await tx.invoice.update({
+        where: { id },
+        data: {
+          status: "CANCELLED",
+          reversedAt: new Date(),
+          reversalJournalEntryId: reversalId,
+          cancelReason: cleanReason,
+        },
+        include: { items: true },
+      });
+
+      await this.audit.record(companyId, actorId, {
+        action: "INVOICE_CANCELLED",
+        resourceType: "Invoice",
+        resourceId: id,
+        before: { status: invoice.status, grandTotal: invoice.grandTotal },
+        after: {
+          status: cancelled.status,
+          reason: cleanReason,
+          reversalJournalEntryId: reversalId,
+        },
+      }, tx);
+
+      return cancelled;
+    }, { maxWait: 10000, timeout: 20000 });
   }
 
   /**
