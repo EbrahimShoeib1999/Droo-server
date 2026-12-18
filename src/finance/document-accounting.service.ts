@@ -219,7 +219,11 @@ export class DocumentAccountingService {
         const product = await client.product.findUnique({
           where: { id: item.productId },
         });
-        if (product?.trackInventory && product.costCenterId) {
+        // Cost of goods is an accrual, not an analytic dimension: a cost centre
+        // is optional on the line and must never be the condition for writing
+        // the cost. Requiring one hid the cost on every tenant that does not use
+        // cost centres, and their margin read as 100%.
+        if (product?.trackInventory && (product.purchasePrice ?? 0) > 0) {
           // Cost of goods sold is what the goods cost, not what they sold for.
           // Using the selling price here made every margin in the ledger zero.
           const unitCost = product.purchasePrice ?? 0;
@@ -230,14 +234,14 @@ export class DocumentAccountingService {
               description: `تكلفة مبيعات ${item.description}`,
               debit: cogs,
               credit: 0,
-              costCenterId: product.costCenterId,
+              ...(product.costCenterId ? { costCenterId: product.costCenterId } : {}),
             });
             lines.push({
               accountId: mapping.inventoryAccountId!,
               description: `تخفيض مخزون ${item.description}`,
               debit: 0,
               credit: cogs,
-              costCenterId: product.costCenterId,
+              ...(product.costCenterId ? { costCenterId: product.costCenterId } : {}),
             });
           }
         }
