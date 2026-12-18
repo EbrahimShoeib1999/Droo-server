@@ -90,6 +90,17 @@ export async function resolvePlatformDefaultCurrency(prisma: any): Promise<strin
   return (top?.defaultCurrency ?? "SAR").toUpperCase();
 }
 
+/** The activity values a tenant can be created with. The tenant's own screens
+ *  are gated on exactly these strings, so the API refuses anything else. */
+export const PLATFORM_ACTIVITIES = [
+  "REAL_ESTATE_MANAGEMENT",
+  "REAL_ESTATE_DEVELOPMENT",
+  "MARKETING_AGENCY",
+  "GENERAL_BUSINESS",
+  "FACILITIES_MANAGEMENT",
+  "SCHOOL_MANAGEMENT",
+] as const;
+
 export class CreateCompanyPlatformDto {
   @ApiProperty({ description: "Company name (unique).", example: "Acme Corp" })
   @IsString()
@@ -97,9 +108,20 @@ export class CreateCompanyPlatformDto {
   @MaxLength(255)
   name!: string;
 
-  @ApiPropertyOptional({ description: "Primary business activity.", example: "Technology" })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
+  nameAr?: string;
+
+  @ApiPropertyOptional({
+    description: "Primary business activity (one of the platform's activity values).",
+    example: "REAL_ESTATE_MANAGEMENT",
+  })
+  @IsOptional()
+  @IsIn(PLATFORM_ACTIVITIES, {
+    message:
+      "\u0627\u0644\u0646\u0634\u0627\u0637 \u063a\u064a\u0631 \u0645\u0639\u0631\u0648\u0641. \u0627\u062e\u062a\u0631 \u0646\u0634\u0627\u0637 \u0645\u0646 \u0627\u0644\u0642\u0627\u0626\u0645\u0629.",
+  })
   primaryActivity?: string;
 
   @ApiPropertyOptional({ description: "Default currency (ISO 4217, 3 chars).", example: "SAR" })
@@ -803,6 +825,9 @@ export class PlatformController {
               errors: { ownerEmail: ["already a member of another company"] },
             });
           }
+          if (body.ownerPassword) {
+            throw new ConflictException("الحساب موجود بالفعل. تحقّق من بريد المالك من جديد.");
+          }
           ownerId = owner.id;
         } else {
           if (!body.ownerPassword) {
@@ -828,6 +853,7 @@ export class PlatformController {
         data: {
           id: uuidv4(),
           name: body.name,
+          nameAr: body.nameAr?.trim() || "",
           code,
           ownerId,
           primaryActivity: body.primaryActivity ?? null,
