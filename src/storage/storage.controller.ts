@@ -62,6 +62,7 @@ export class StorageController {
   }
 
   @Get("download")
+  @RequirePermission("tasks.view")
   async download(
     @CurrentUser() user: any,
     @Query("path") key: string,

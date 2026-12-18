@@ -119,6 +119,8 @@ export class NotesController {
   }
 
   @Delete(":id")
+  // Deleting a CRM note is a delete, not a read: a viewer could remove records.
+  @RequirePermission("crm.delete")
   @ResponseMessage("Note deleted successfully")
   async remove(
     @CurrentUser() user: { companyId: string },

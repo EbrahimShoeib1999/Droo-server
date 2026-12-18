@@ -169,6 +169,7 @@ export class CrmTasksController {
   }
 
   @Delete(":id")
+  @RequirePermission("crm.delete")
   @ResponseMessage("Task deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     return this.crmTasksService.remove(id, user.companyId);

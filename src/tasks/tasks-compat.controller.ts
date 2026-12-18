@@ -33,6 +33,7 @@ export class TasksCompatController {
   ) {}
 
   @Get("sprints/:id")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Sprint fetched")
   async getSprint(@Param("id") id: string, @CurrentUser() user: any) {
     const sprint = await this.prisma.sprint.findFirst({
