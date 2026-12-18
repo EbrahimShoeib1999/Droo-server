@@ -16,6 +16,7 @@ import { ResponseMessage } from "../common/decorators/response-message.decorator
 import { PrismaService } from "../common/prisma.service.js";
 import { TasksService } from "./tasks.service.js";
 import { CreateTimeLogDto } from "./dto/create-time-log.dto.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 
 /**
  * Routes the tasks screens call that the tasks controllers did not expose.
@@ -70,6 +71,7 @@ export class TasksCompatController {
   }
 
   @Post("tasks/:id/subtasks")
+  @RequirePermission("tasks.create")
   @ResponseMessage("Subtask created")
   async createSubtask(
     @Param("id") id: string,
@@ -83,6 +85,7 @@ export class TasksCompatController {
   }
 
   @Post("tasks/:id/smart-assign")
+  @RequirePermission("tasks.approve")
   @ResponseMessage("Assignment suggestion")
   async smartAssign(@Param("id") id: string, @CurrentUser() user: any) {
     const task = await this.prisma.departmentTask.findFirst({

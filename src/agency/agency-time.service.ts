@@ -291,8 +291,21 @@ export class AgencyTimeService {
       perUser.set(row.userId, bucket);
     }
 
+    // The same rule as the list: a row belongs to a person, so the name travels
+    // with the id and the screen never has to print an identifier.
+    const summaryUserIds = [...perUser.keys()];
+    const summaryPeople = summaryUserIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: summaryUserIds } },
+          select: { id: true, name: true, email: true },
+        })
+      : [];
+    const summaryNameOf = new Map(
+      summaryPeople.map((person) => [person.id, person.name || person.email || person.id]),
+    );
     const items = [...perUser.entries()].map(([userId, bucket]) => ({
       userId,
+      userName: summaryNameOf.get(userId) ?? null,
       minutes: bucket.minutes,
       hours: (bucket.minutes / 60).toFixed(2),
       billableMinutes: bucket.billableMinutes,

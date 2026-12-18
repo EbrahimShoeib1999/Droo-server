@@ -21,6 +21,7 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { StorageService } from "../storage/storage.service.js";
 import { validateUploadedFile } from "../crm/utils/file-validation.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 
 const MAX_TASK_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
@@ -34,6 +35,7 @@ export class TaskAttachmentsController {
   ) {}
 
   @Post(":taskId/attachments")
+  @RequirePermission("tasks.edit")
   @UseInterceptors(
     FileInterceptor("file", {
       limits: { fileSize: MAX_TASK_FILE_SIZE },
@@ -134,6 +136,8 @@ export class TaskAttachmentsController {
   }
 
   @Delete("attachments/:id")
+  // The uploader or an administrator may remove a file; anyone else may not.
+  @RequirePermission("company.manage")
   async deleteAttachment(@CurrentUser() user: any, @Param("id") id: string) {
     const attachment = await this.prisma.taskAttachment.findFirst({
       where: { id, companyId: user.companyId },

@@ -49,6 +49,9 @@ export class ImportsController {
   }
 
   @Get()
+  // The import log names customers and balances: reading it is an
+  // administrator action like writing it.
+  @RequirePermission("company.manage")
   async list(@CurrentUser() user: any) {
     return this.imports.list(user.companyId);
   }
