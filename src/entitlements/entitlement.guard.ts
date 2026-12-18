@@ -34,8 +34,15 @@ export class EntitlementGuard implements CanActivate {
     const access = await this.entitlements.explainAccess(companyId, moduleKey);
     if (access.allowed) return true;
 
+    // Arabic-first product: the sentence a person reads is Arabic, the machine
+    // code stays English for the client to switch on.
     throw new ForbiddenException({
-      message: "This module is not enabled for this company",
+      message:
+        access.reason === "PLAN_NOT_INCLUDED"
+          ? "الموديول ده مش ضمن خطة الشركة الحالية. ارفع الخطة عشان تفتحه"
+          : access.reason === "COMPANY_DISABLED"
+            ? "الموديول ده مقفول للشركة. فعّله من إعدادات الموديولات"
+            : "الموديول ده مش متاح للشركة دلوقتي",
       code: "MODULE_DISABLED",
       moduleKey,
       reason: access.reason,

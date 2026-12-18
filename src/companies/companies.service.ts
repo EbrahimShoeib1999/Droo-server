@@ -7,6 +7,7 @@ import {
   Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
 import { timeZoneForCurrency } from "../common/company-time.js";
 import { ProvisioningService } from "../entitlements/provisioning.service.js";
 import { CORE_MODULE_KEYS } from "../entitlements/entitlement-keys.js";
@@ -83,6 +84,7 @@ export class CompaniesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly provisioning: ProvisioningService,
+    private readonly entitlements: EntitlementService,
     @Optional() private readonly audit?: AuditService,
   ) {}
 
@@ -563,7 +565,10 @@ export class CompaniesService {
     }
 
     if (existing) {
-      const reactivated = await this.prisma.companyMembership.update({
+      // A reactivated membership is a seat again: same check, same lock.
+      const reactivated = await this.prisma.$transaction(async (tx) => {
+        await this.entitlements.assertSeatAvailable(tx, companyId);
+        return tx.companyMembership.update({
         where: { id: existing.id },
         data: {
           role: data.role,
@@ -575,6 +580,7 @@ export class CompaniesService {
           ...(data.portalSubRoles !== undefined && { portalSubRoles: data.portalSubRoles as any }),
         },
         include: { user: { select: MEMBER_USER_SELECT } },
+        });
       });
       await this.audit?.record(companyId, actorUserId, {
         action: "MEMBERSHIP_REACTIVATED",
@@ -586,7 +592,10 @@ export class CompaniesService {
       return reactivated;
     }
 
-    const created = await this.prisma.companyMembership.create({
+    const created = await this.prisma.$transaction(async (tx) => {
+      // The seat is counted and taken under the company row lock.
+      await this.entitlements.assertSeatAvailable(tx, companyId);
+      return tx.companyMembership.create({
       data: {
         userId: targetUserId,
         companyId,
@@ -599,6 +608,7 @@ export class CompaniesService {
         joinedAt: new Date(),
       },
       include: { user: { select: MEMBER_USER_SELECT } },
+      });
     });
     await this.audit?.record(companyId, actorUserId, {
       action: "MEMBERSHIP_ADDED",

@@ -70,7 +70,9 @@ export function blockedAccessMessage(
   details: { trialEndsAt?: Date | null; companyStatus?: string | null } = {},
 ): BlockedAccess {
   const date = details.trialEndsAt
-    ? details.trialEndsAt.toLocaleDateString("ar-EG", { year: "numeric", month: "long", day: "numeric" })
+    // Latin digits, Arabic month: the product rule is 0-9 everywhere, including
+    // error messages that carry a date.
+    ? details.trialEndsAt.toLocaleDateString("ar-EG-u-nu-latn", { year: "numeric", month: "long", day: "numeric" })
     : null;
   switch (reason) {
     case "TRIAL_EXPIRED":
