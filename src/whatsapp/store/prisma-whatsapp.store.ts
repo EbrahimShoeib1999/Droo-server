@@ -291,16 +291,27 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
       where: { companyId, ...(options.status ? { status: options.status } : {}) },
       orderBy: [{ lastMessageAt: "desc" }, { createdAt: "desc" }],
       take: Math.min(Math.max(options.limit ?? 50, 1), 200),
-      include: { contact: { select: { id: true, waId: true, profileName: true } } },
-    });
-    return rows.map((row) => ({
-      ...this.toConversation(row),
-      contact: {
-        id: row.contact.id,
-        waId: row.contact.waId,
-        profileName: row.contact.profileName,
+      include: {
+        contact: { select: { id: true, waId: true, profileName: true } },
+        // The list is a preview of the thread, so it must read the last message
+        // itself: the conversation row's own timestamps move when anything is
+        // assigned or closed, which made the list disagree with the thread.
+        messages: { orderBy: { occurredAt: "desc" }, take: 1, select: { body: true, occurredAt: true, type: true } },
       },
-    }));
+    });
+    return rows.map((row) => {
+      const last = row.messages[0];
+      return {
+        ...this.toConversation(row),
+        lastMessagePreview: last ? (last.body || `[${last.type}]`) : row.lastMessagePreview,
+        lastMessageAt: last ? last.occurredAt : row.lastMessageAt,
+        contact: {
+          id: row.contact.id,
+          waId: row.contact.waId,
+          profileName: row.contact.profileName,
+        },
+      };
+    });
   }
 
   // ── messages ──────────────────────────────────────────────────────────────
