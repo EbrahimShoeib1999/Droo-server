@@ -12,6 +12,8 @@ import { IS_PUBLIC_KEY } from "../decorators/public.decorator.js";
 import { PLATFORM_ONLY_KEY } from "../decorators/platform-only.decorator.js";
 import { ALLOW_NO_MEMBERSHIP_KEY } from "../decorators/allow-no-membership.decorator.js";
 import { PrismaService } from "../../common/prisma.service.js";
+import { subscriptionBlockReason } from "../../entitlements/entitlement-keys.js";
+import { blockedAccessMessage, isAllowedWhenBlocked } from "../../entitlements/subscription-access.js";
 
 /**
  * Resolves the tenant company for a request from the authenticated user's
@@ -112,6 +114,40 @@ export class PermissionsGuard implements CanActivate {
     // Reject unverified or mismatched tenant context for all users (regular and platform admin).
     if (user.companyId && user.companyId !== membership.companyId) {
       throw new ForbiddenException("Tenant context mismatch or unverified");
+    }
+
+    // A blocked subscription or a suspended company closes the tenant's data.
+    // This lives here because every tenant route already passes through this
+    // guard, so nothing is reachable just because it forgot its own guard. What
+    // stays open is declared once, with a reason, in subscription-access.ts.
+    const subscription = await prisma.subscription.findUnique({
+      where: { companyId: membership.companyId },
+      select: { status: true, currentPeriodEnd: true, trialEndsAt: true },
+    });
+    const companyStatus = (membership.company as any)?.status ?? null;
+    const blockReason =
+      (companyStatus === "SUSPENDED" || companyStatus === "ARCHIVED"
+        ? `COMPANY_${companyStatus}`
+        : null) ??
+      subscriptionBlockReason(
+        subscription?.status,
+        subscription?.currentPeriodEnd,
+        new Date(),
+        subscription?.trialEndsAt,
+      );
+    if (blockReason) {
+      const path = String(request.originalUrl || request.url || "/");
+      if (!isAllowedWhenBlocked(path)) {
+        const blocked = blockedAccessMessage(blockReason, {
+          trialEndsAt: subscription?.trialEndsAt ?? null,
+          companyStatus,
+        });
+        throw new ForbiddenException({
+          message: blocked.message,
+          code: blocked.code,
+          reason: blockReason,
+        });
+      }
     }
 
     // Authoritatively attach resolved company context and role to request and request.user
