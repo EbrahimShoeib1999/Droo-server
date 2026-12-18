@@ -31,6 +31,7 @@ import { StorageModule } from "./storage/storage.module.js";
 import { PayrollModule } from "./payroll/payroll.module.js";
 import { WhatsAppModule } from "./whatsapp/whatsapp.module.js";
 import { SalesModule } from "./real-estate/sales/sales.module.js";
+import { RealEstateReportsModule } from "./real-estate/reports/real-estate-reports.module.js";
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { SalesModule } from "./real-estate/sales/sales.module.js";
     PayrollModule,
     WhatsAppModule,
     SalesModule,
+    RealEstateReportsModule,
   ],
 })
 export class AppModule {}

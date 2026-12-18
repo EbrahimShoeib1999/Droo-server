@@ -46,6 +46,20 @@ function mapPrismaClientError(exception: unknown): HttpException | null {
     if (exception.code === "P2009" || exception.code === "P2023" || exception.code === "P2005") {
       return new HttpException("Invalid value in the request body", HttpStatus.BAD_REQUEST);
     }
+    if (exception.code === "P2002") {
+      // A unique constraint is a conflict the caller can act on, not a server
+      // fault: name the fields so the form can point at them.
+      const target = exception.meta?.target;
+      const fields = Array.isArray(target) ? target.map(String) : typeof target === "string" ? [target] : [];
+      return new HttpException(
+        {
+          message: "This value already exists",
+          code: "DUPLICATE",
+          errors: fields.length ? { [fields.join(",")]: ["already exists"] } : { _form: ["already exists"] },
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
   }
   return null;
 }

@@ -25,7 +25,14 @@ describeSafe("Agency (e2e)", () => {
     await cleanupTenant(prisma, B);
     await app.close();
   });
-  const auth = (t: string) => request(app.getHttpServer()).set("Authorization", `Bearer ${t}`);
+  // supertest 7 no longer carries headers on the root agent: apply them per request.
+  const server = () => app.getHttpServer();
+  const auth = (t: string) => ({
+    get: (path: string) => request(server()).get(path).set("Authorization", `Bearer ${t}`),
+    post: (path: string) => request(server()).post(path).set("Authorization", `Bearer ${t}`),
+    patch: (path: string) => request(server()).patch(path).set("Authorization", `Bearer ${t}`),
+    delete: (path: string) => request(server()).delete(path).set("Authorization", `Bearer ${t}`),
+  });
 
   it("enforces the agency entitlement", async () => {
     const a = await auth(A.token).post("/api/v1/agency/campaigns").send({ name: "Launch", clientId: A.userId, budgetAmount: 1000, currency: "SAR" });
