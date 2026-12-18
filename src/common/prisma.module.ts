@@ -8,11 +8,11 @@ import { PrismaService } from "./prisma.service.js";
  * builds a new client per module — a request touching several modules opened
  * several connection pools, and a handful of concurrent users exhausted
  * Postgres with "too many clients already". A global module exports the one
- * client, so `providers: []` anywhere else is a bug.
+ * client, so `providers: [PrismaService]` anywhere else is a bug.
  */
 @Global()
 @Module({
-  providers: [],
+  providers: [PrismaService],
   exports: [PrismaService],
 })
 export class PrismaModule {}

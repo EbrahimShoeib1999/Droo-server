@@ -1,5 +1,4 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../../common/prisma.service.js";
 import { EntitlementsModule } from "../../entitlements/entitlements.module.js";
 import { RealEstateReportsController } from "./real-estate-reports.controller.js";
 import { RealEstateReportsService } from "./real-estate-reports.service.js";

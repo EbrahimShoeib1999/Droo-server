@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module.js";
-import { PrismaService } from "../common/prisma.service.js";
 import { NotificationsModule } from "../notifications/notifications.module.js";
 import { ChatController } from "./chat.controller.js";
 import { ChatService } from "./chat.service.js";

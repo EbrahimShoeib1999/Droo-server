@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common";
 import { ScheduleModule } from "@nestjs/schedule";
-import { PrismaService } from "../common/prisma.service.js";
 import { PlatformController } from "./platform.controller.js";
 import { PlatformAuditService } from "./platform-audit.service.js";
 import { PlatformAnalyticsService } from "./platform-analytics.service.js";

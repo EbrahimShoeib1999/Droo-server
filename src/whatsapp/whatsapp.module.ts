@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common";
 import { AuditModule } from "../audit/audit.module.js";
-import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 import { WhatsAppInboxController } from "./admin/whatsapp-inbox.controller.js";
 import { WhatsAppAdminService } from "./admin/whatsapp-admin.service.js";

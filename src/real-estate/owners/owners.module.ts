@@ -1,6 +1,5 @@
 import { Module } from "@nestjs/common";
 import { AuditModule } from "../../audit/audit.module.js";
-import { PrismaService } from "../../common/prisma.service.js";
 import { EntitlementsModule } from "../../entitlements/entitlements.module.js";
 import { ManagementAgreementsController } from "./management-agreements.controller.js";
 import { ManagementAgreementsService } from "./management-agreements.service.js";

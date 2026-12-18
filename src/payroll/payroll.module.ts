@@ -1,5 +1,4 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service.js";
 import { AuditModule } from "../audit/audit.module.js";
 import { HrModule } from "../hr/hr.module.js";
 import { NotificationsModule } from "../notifications/notifications.module.js";
