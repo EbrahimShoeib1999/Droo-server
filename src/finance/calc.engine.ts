@@ -25,7 +25,8 @@ export interface CalcItemResult {
 export interface CalcInvoiceResult {
   subTotal: number; // sum(lineSubtotal)
   totalTax: number; // sum(lineTax)
-  totalDiscount: number; // sum(lineDiscount)
+  totalDiscount: number; // sum(lineDiscount) + invoiceDiscount
+  invoiceDiscount: number; // applied discount across the whole invoice
   grandTotal: number; // subTotal + totalTax - totalDiscount
   items: CalcItemResult[];
 }
@@ -91,21 +92,22 @@ export function calcInvoice(items: CalcItemInput[], invoiceDiscount = 0): CalcIn
       subTotal,
       totalTax,
       totalDiscount: lineDiscountTotal,
+      invoiceDiscount: 0,
       grandTotal: netAfterLines + totalTax,
       items: results,
     };
   }
 
-  const shares: number[] = [];
-  let allocated = 0;
-  results.forEach((row, index) => {
-    const base = row.lineSubtotal - row.lineDiscount;
-    const share =
-      index === results.length - 1
-        ? discount - allocated
-        : Math.floor((discount * base) / Math.max(netAfterLines, 1));
-    shares.push(Math.min(share, base));
-    allocated += share;
+  // Cumulative proportional shares keep every partial allocation bounded by
+  // the line's remaining subtotal. A zero-value last line loses no discount.
+  let prefix = 0n;
+  let allocated = 0n;
+  const shares = results.map((row) => {
+    prefix += BigInt(row.lineSubtotal - row.lineDiscount);
+    const throughThisLine = (BigInt(discount) * prefix) / BigInt(netAfterLines);
+    const share = throughThisLine - allocated;
+    allocated = throughThisLine;
+    return Number(share);
   });
 
   let totalTax = 0;
@@ -121,6 +123,7 @@ export function calcInvoice(items: CalcItemInput[], invoiceDiscount = 0): CalcIn
     subTotal,
     totalTax,
     totalDiscount: lineDiscountTotal + discount,
+    invoiceDiscount: discount,
     grandTotal: netAfterLines - discount + totalTax,
     items: adjusted,
   };

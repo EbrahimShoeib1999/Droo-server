@@ -1,0 +1,1 @@
+ALTER TABLE "Invoice" ADD COLUMN "invoiceDiscount" INTEGER NOT NULL DEFAULT 0;

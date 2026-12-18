@@ -9,7 +9,7 @@ import {
   UseGuards,
   Query,
 } from "@nestjs/common";
-import { IsString, IsOptional } from "class-validator";
+import { IsString, IsOptional, IsInt, Min, Max, IsArray } from "class-validator";
 import { InvoicesService } from "./invoices.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -57,6 +57,12 @@ export class CreateInvoiceBody {
   totalDiscount?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  invoiceDiscount?: number;
+
+  @IsOptional()
   grandTotal?: number;
 
   @IsOptional()
@@ -77,6 +83,7 @@ export class CreateInvoiceBody {
   termsAndConditions?: string;
 
   @IsOptional()
+  @IsArray()
   items?: Array<{
     description: string;
     quantity: number;
@@ -117,6 +124,16 @@ export class UpdateInvoiceBody {
 
   @IsOptional()
   totalDiscount?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  invoiceDiscount?: number;
+
+  @IsOptional()
+  @IsArray()
+  items?: CreateInvoiceBody["items"];
 
   @IsOptional()
   grandTotal?: number;

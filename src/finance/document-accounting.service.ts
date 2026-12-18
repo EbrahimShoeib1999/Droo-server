@@ -201,14 +201,17 @@ export class DocumentAccountingService {
       });
     }
 
-    // Receivable line
-    lines.push({
-      accountId: mapping.tradeReceivables!,
-      description: `العميل ${invoice.customerName} - ${invoice.invoiceNumber}`,
-      debit: invoice.grandTotal,
-      credit: 0,
-      partnerId: invoice.customerId,
-    });
+    // A fully discounted invoice has no receivable; writing a zero journal
+    // line would fail the ledger's debit/credit invariant.
+    if (invoice.grandTotal > 0) {
+      lines.push({
+        accountId: mapping.tradeReceivables!,
+        description: `العميل ${invoice.customerName} - ${invoice.invoiceNumber}`,
+        debit: invoice.grandTotal,
+        credit: 0,
+        partnerId: invoice.customerId,
+      });
+    }
 
     // COGS and Inventory (if items have products)
     for (const item of invoice.items) {

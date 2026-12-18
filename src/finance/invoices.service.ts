@@ -24,6 +24,8 @@ export class CreateInvoiceDto {
   subTotal?: number;
   totalTax?: number;
   totalDiscount?: number;
+  invoiceDiscount?: number;
+  items?: CreateInvoiceItemDto[];
   grandTotal?: number;
   currency?: string;
   /** STANDARD (buyer has a VAT number) or SIMPLIFIED (buyer does not). */
@@ -68,6 +70,28 @@ export class InvoicesService {
       grandTotal: invoice.grandTotal,
       customerId: invoice.customerId,
     };
+  }
+
+  private calculate(items: CreateInvoiceItemDto[], discount: number) {
+    const cap = 2147483647;
+    if (!Number.isInteger(discount) || discount < 0 || discount > cap) {
+      throw new BadRequestException("خصم الفاتورة خارج النطاق المسموح.");
+    }
+    for (const [index, item] of items.entries()) {
+      const rate = item?.taxRate ?? 0;
+      if (!item || typeof item.description !== "string" || !item.description.trim() ||
+          !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > cap ||
+          !Number.isInteger(item.unitPrice) || item.unitPrice < 0 || item.unitPrice > cap ||
+          !Number.isInteger(item.discount ?? 0) || (item.discount ?? 0) < 0 || (item.discount ?? 0) > cap ||
+          !Number.isInteger(rate) || rate < 0 || rate > 100 || item.quantity * item.unitPrice > cap) {
+        throw new BadRequestException(`راجع الوصف والكمية والسعر والخصم والضريبة في البند ${index + 1}.`);
+      }
+    }
+    const result = calcInvoice(items, discount);
+    if ([result.subTotal, result.totalTax, result.totalDiscount, result.grandTotal].some((n) => n > cap)) {
+      throw new BadRequestException("إجمالي الفاتورة يتجاوز الحد المسموح.");
+    }
+    return result;
   }
 
   async create(data: CreateInvoiceDto, items: CreateInvoiceItemDto[], requestingUserCompanyId: string, actorId?: string) {
@@ -121,7 +145,7 @@ export class InvoicesService {
     const parsedDueDate = data.dueDate ? new Date(data.dueDate) : undefined;
 
     // Central calc engine is the single source of truth for item + invoice math.
-    const calc = calcInvoice(pricedItems);
+    const calc = this.calculate(pricedItems, data.invoiceDiscount ?? 0);
 
     // Enforce financial invariants: client-supplied totals must match the
     // engine's computed values (no silent acceptance of arbitrary totals).
@@ -169,6 +193,7 @@ export class InvoicesService {
           subTotal: calc.subTotal,
           totalTax: calc.totalTax,
           totalDiscount: calc.totalDiscount,
+          invoiceDiscount: calc.invoiceDiscount,
           grandTotal: calc.grandTotal,
           amountPaid: 0,
           currency: data.currency ?? (company.defaultCurrency?.trim() || (await resolveCompanyCurrency(this.prisma, company.id))),
@@ -366,16 +391,11 @@ export class InvoicesService {
       throw new NotFoundException("Invoice not found");
     }
 
-    // Totals are DERIVED from items via the central calc engine; client-supplied
-    // subTotal/totalTax/totalDiscount/grandTotal are ignored on update.
-    const calc = calcInvoice(
-      invoice.items.map((it) => ({
-        quantity: it.quantity,
-        unitPrice: it.unitPrice,
-        taxRate: it.taxRate,
-        discount: it.discount,
-      })),
-    );
+    if (invoice.journalEntryId || !["DRAFT", "PENDING", "SENT"].includes(invoice.status)) {
+      throw new BadRequestException("لا يمكن تعديل فاتورة مُرحّلة أو ملغاة.");
+    }
+    const items = data.items ?? invoice.items;
+    const calc = this.calculate(items, data.invoiceDiscount ?? invoice.invoiceDiscount);
 
     const before = this.invoiceSnapshot(invoice);
     const updated = await this.prisma.invoice.update({
@@ -390,11 +410,26 @@ export class InvoicesService {
         subTotal: calc.subTotal,
         totalTax: calc.totalTax,
         totalDiscount: calc.totalDiscount,
+        invoiceDiscount: calc.invoiceDiscount,
         grandTotal: calc.grandTotal,
         ...(data.currency !== undefined && { currency: data.currency }),
         ...(data.notes !== undefined && { notes: data.notes }),
         ...(data.termsAndConditions !== undefined && { termsAndConditions: data.termsAndConditions }),
+        ...(data.items ? { items: {
+          deleteMany: {},
+          create: items.map((item, index) => ({
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            taxRate: item.taxRate ?? 0,
+            discount: calc.items[index].lineDiscount,
+            total: calc.items[index].lineTotal,
+          })),
+        } } : { items: { update: invoice.items.map((item, index) => ({
+          where: { id: item.id }, data: { total: calc.items[index].lineTotal },
+        })) } }),
       },
+      include: { items: true },
     });
     await this.audit.log({
       companyId,

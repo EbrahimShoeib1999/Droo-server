@@ -1510,6 +1510,7 @@ model Invoice {
   subTotal           Int
   totalTax           Int              @default(0)
   totalDiscount      Int              @default(0)
+  invoiceDiscount    Int              @default(0)
   grandTotal         Int
   amountPaid         Int              @default(0)
   currency           String           @default("SAR")

@@ -58,7 +58,8 @@ describe("InvoicesService audit logging", () => {
       status: "DRAFT",
       grandTotal: 100,
       customerId: null,
-      items: [{ quantity: 1, unitPrice: 100, taxRate: 0, discount: 0 }],
+      invoiceDiscount: 0,
+      items: [{ id: "line1", description: "Service", quantity: 1, unitPrice: 100, taxRate: 0, discount: 0 }],
     };
     const updated = {
       ...existing,
