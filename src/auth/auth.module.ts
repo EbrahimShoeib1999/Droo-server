@@ -1,7 +1,6 @@
 import { Module } from "@nestjs/common";
 import { JwtModule } from "@nestjs/jwt";
 import { PassportModule } from "@nestjs/passport";
-import { PrismaService } from "../common/prisma.service.js";
 import { loadEnv } from "../config/env.js";
 import { AuthService } from "./auth.service.js";
 import { AuthController } from "./auth.controller.js";
@@ -24,7 +23,7 @@ import { EntitlementsModule } from "../entitlements/entitlements.module.js";
     EntitlementsModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, PrismaService, JwtStrategy, RateLimitGuard],
+  providers: [AuthService, JwtStrategy, RateLimitGuard],
   exports: [AuthService, JwtModule],
 })
 export class AuthModule {}

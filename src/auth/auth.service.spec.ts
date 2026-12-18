@@ -4,9 +4,11 @@ import { AuthService } from "./auth.service";
 const mockPrisma = {
   user: {
     findUnique: jest.fn(),
+    update: jest.fn().mockResolvedValue({}),
   },
   companyMembership: {
     findUnique: jest.fn(),
+    findFirst: jest.fn().mockResolvedValue(null),
   },
   refreshToken: {
     create: jest.fn(),

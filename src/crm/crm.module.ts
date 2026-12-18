@@ -1,5 +1,4 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service.js";
 import { StorageModule } from "../storage/storage.module.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 import { AuditModule } from "../audit/audit.module.js";
@@ -50,7 +49,6 @@ import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
     ContactClassificationsController,
   ],
   providers: [
-    PrismaService,
     CustomersService,
     LeadsService,
     DealsService,

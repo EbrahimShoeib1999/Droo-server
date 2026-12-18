@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common";
 import { InvitableRole, InviteStatus, Prisma, RoleSlug } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
 
 const INVITABLE_ROLES = new Set<RoleSlug>([
   RoleSlug.MANAGER,
@@ -87,7 +88,30 @@ export class CompanyInvitationsService {
    * dependency wiring when SMTP/transactional email is provisioned. */
   emailProvider: InvitationEmailProvider = new UnconfiguredInvitationEmailProvider();
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly entitlements: EntitlementService,
+  ) {}
+
+  /**
+   * A plan limit that is only displayed is not a limit. Adding a member past
+   * the plan's user count is refused here, with the plan and its ceiling in the
+   * message, using the same usage calculation the plan screens show.
+   */
+  private async assertUserCapacity(companyId: string) {
+    const usage: any = await this.entitlements.getUsageLimits(companyId);
+    const users = usage.checks?.find((check: any) => check.key === "users");
+    if (!users || users.limit?.kind !== "LIMITED") return;
+    if (users.usage < (users.limit.value as number)) return;
+    const planName = usage.plan ?? "الحالية";
+    throw new ForbiddenException({
+      message: `وصلت لحد المستخدمين في خطة ${planName} (${users.limit.value}). ارفع الخطة عشان تضيف`,
+      code: "PLAN_USER_LIMIT_REACHED",
+      limit: users.limit.value,
+      usage: users.usage,
+      plan: usage.plan ?? null,
+    });
+  }
 
   private async getCompany(companyId: string) {
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
@@ -207,6 +231,9 @@ export class CompanyInvitationsService {
     const portalSubRoles = normalizePortalSubRoles(dto.portalSubRoles);
 
     const invite = await this.prisma.$transaction(async (tx) => {
+      // The seat is taken here, under the company row lock, so two invitations
+      // created at once cannot both see the last free seat.
+      await this.entitlements.assertSeatAvailable(tx, companyId);
       await tx.invitation.updateMany({
         where: { companyId, status: InviteStatus.PENDING, expiresAt: { lte: new Date() } },
         data: { status: InviteStatus.EXPIRED },

@@ -253,14 +253,19 @@ export class PayrollService {
     const approvedCases = await this.prisma.deductionCase.findMany({
       where: {
         companyId,
-        status: "APPROVED",
-        amount: { not: null, gt: 0 },
-        decidedAt: { gte: period.startDate, lte: period.endDate },
+        // A case belongs to the run that has not consumed it yet. Dating it by
+        // decidedAt lost every case decided in a month that was already posted:
+        // it fell outside the old period and outside the new one, and stayed
+        // POSTED for ever with no payslip and no entry.
+        status: { in: ["APPROVED", "POSTED"] },
+        journalId: null,
+        amount: { not: null },
       },
     });
     const caseTotals = new Map<string, { total: number; ids: string[] }>();
     for (const deductionCase of approvedCases) {
       if (deductionCase.currency && deductionCase.currency !== currency) continue;
+      if ((deductionCase.amount ?? 0) === 0) continue;
       const bucket = caseTotals.get(deductionCase.employeeId) ?? { total: 0, ids: [] };
       bucket.total += deductionCase.amount ?? 0;
       bucket.ids.push(deductionCase.id);
@@ -532,6 +537,26 @@ export class PayrollService {
     if (netTotal < 0) {
       throw new BadRequestException("Cannot post a payroll run with a negative net total");
     }
+    // A run with no payslips is not a payroll: posting it says "salaries were
+    // paid" while no entry and no money moved.
+    const payslipCount = await this.prisma.payrollPayslip.count({ where: { companyId, runId: run.id } });
+    if (payslipCount === 0) {
+      throw new BadRequestException({
+        message: "مفيش موظف ليه راتب مسجّل — التشغيل مش هيتصرف. سجّل رواتب الموظفين الأول.",
+        code: "PAYROLL_RUN_EMPTY",
+      });
+    }
+    if (netTotal === 0) {
+      const unpaid = await this.prisma.employee.count({ where: { companyId, deletedAt: null, salary: null } });
+      throw new BadRequestException({
+        message:
+          unpaid > 0
+            ? `إجمالي التشغيل صفر — ${unpaid} موظف من غير راتب مسجّل. راجع رواتب الموظفين قبل الترحيل.`
+            : "إجمالي التشغيل صفر — مفيش مبالغ تتصرف.",
+        code: "PAYROLL_RUN_ZERO",
+        employeesWithoutSalary: unpaid,
+      });
+    }
     // posting needs no manual account picking: the chart's salary expense and
     // accrued-expenses accounts are the defaults
     const pick = async (codes: string[], type: "EXPENSE" | "LIABILITY") => {
@@ -648,8 +673,10 @@ export class PayrollService {
       });
       const deductionIds = payslips.flatMap((p) => p.deductionCaseIds);
       if (deductionIds.length > 0) {
+        // No status filter: a case that was already marked POSTED before the run
+        // is still consumed by it, and it is the journalId that proves the link.
         await tx.deductionCase.updateMany({
-          where: { id: { in: deductionIds }, companyId, status: "APPROVED" },
+          where: { id: { in: deductionIds }, companyId },
           data: { status: "POSTED", journalId: journalEntryId },
         });
       }

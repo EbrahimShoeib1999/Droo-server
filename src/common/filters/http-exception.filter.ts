@@ -46,6 +46,20 @@ function mapPrismaClientError(exception: unknown): HttpException | null {
     if (exception.code === "P2009" || exception.code === "P2023" || exception.code === "P2005") {
       return new HttpException("Invalid value in the request body", HttpStatus.BAD_REQUEST);
     }
+    if (exception.code === "P2002") {
+      // A unique constraint is a conflict the caller can act on, not a server
+      // fault: name the fields so the form can point at them.
+      const target = exception.meta?.target;
+      const fields = Array.isArray(target) ? target.map(String) : typeof target === "string" ? [target] : [];
+      return new HttpException(
+        {
+          message: "This value already exists",
+          code: "DUPLICATE",
+          errors: fields.length ? { [fields.join(",")]: ["already exists"] } : { _form: ["already exists"] },
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
   }
   return null;
 }
@@ -91,6 +105,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     let message: string;
     let errors: Record<string, string[]> | undefined;
+    let code: string | undefined;
+    let extra: Record<string, unknown> = {};
 
     if (typeof body === "string") {
       message = body;
@@ -107,6 +123,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       } else {
         message = httpException.message || "Internal server error";
       }
+      const recordCode = (body as { code?: unknown }).code;
+      if (typeof recordCode === "string") code = recordCode;
+      const recordModuleKey = (body as { moduleKey?: unknown }).moduleKey;
+      if (typeof recordModuleKey === "string") extra = { ...extra, moduleKey: recordModuleKey };
+      const recordReason = (body as { reason?: unknown }).reason;
+      if (typeof recordReason === "string") extra = { ...extra, reason: recordReason };
       if (
         record.errors &&
         typeof record.errors === "object" &&
@@ -122,6 +144,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     response.status(status).json({
       message,
       statusCode: status,
+      ...(code ? { code } : {}),
+      ...extra,
       ...(errors ? { errors } : {}),
     });
   }

@@ -25,6 +25,8 @@ import {
 } from "class-validator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
@@ -153,8 +155,9 @@ export class ListPayrollRunsQuery {
 
 @ApiTags("Payroll")
 @ApiBearerAuth("bearer")
+@RequireModule("payroll")
 @Controller("payroll")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 export class PayrollController {
   constructor(private readonly payroll: PayrollService) {}
 

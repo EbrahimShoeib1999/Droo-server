@@ -1,4 +1,4 @@
-import {
+import { ForbiddenException,
   Body,
   Controller,
   Get,
@@ -262,8 +262,9 @@ export class LatenessController {
   async listCases(
     @CurrentUser() user: any,
     @Query("status") status?: string,
+    @Query("mine") mine?: string,
   ) {
-    return this.cases.list(user.companyId, status);
+    return this.cases.list(user.companyId, status, mine === "true" ? (user.id ?? user.userId ?? "") : undefined);
   }
 
   @Get("cases/:id")
@@ -280,6 +281,24 @@ export class LatenessController {
     @Body() body: TransitionDeductionCaseBody,
     @CurrentUser() user: any,
   ) {
+    // Money moves differently per action, so each action has its own atom: a
+    // manager may decide a case, but posting it to the ledger or reversing it
+    // takes the payroll-level grant. One guard on the route cannot say that.
+    const atomFor: Record<string, string> = {
+      approve: "people.decide_deductions",
+      reject: "people.decide_deductions",
+      post: "people.post_deductions",
+      reverse: "people.reverse_deductions",
+    };
+    const atom = atomFor[body.action];
+    const permissions: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
+    if (!atom || !permissions.includes(atom)) {
+      throw new ForbiddenException({
+        message: "مش عندك صلاحية تنفيذ الحركة دي على حالة الخصم",
+        code: "MISSING_PERMISSION",
+        required: atom ?? null,
+      });
+    }
     return this.cases.transition(user.companyId, user.id, id, body);
   }
 

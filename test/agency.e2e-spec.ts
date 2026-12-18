@@ -25,20 +25,36 @@ describeSafe("Agency (e2e)", () => {
     await cleanupTenant(prisma, B);
     await app.close();
   });
-  const auth = (t: string) => request(app.getHttpServer()).set("Authorization", `Bearer ${t}`);
+  // supertest 7 no longer carries headers on the root agent: apply them per request.
+  const server = () => app.getHttpServer();
+  const auth = (t: string) => ({
+    get: (path: string) => request(server()).get(path).set("Authorization", `Bearer ${t}`),
+    post: (path: string) => request(server()).post(path).set("Authorization", `Bearer ${t}`),
+    patch: (path: string) => request(server()).patch(path).set("Authorization", `Bearer ${t}`),
+    delete: (path: string) => request(server()).delete(path).set("Authorization", `Bearer ${t}`),
+  });
 
   it("enforces the agency entitlement", async () => {
-    const a = await auth(A.token).post("/api/v1/agency/campaigns").send({ name: "Launch", clientId: A.userId, budgetAmount: 1000, currency: "SAR" });
+    // a campaign belongs to a CRM customer, not to a user id
+    const customer = await auth(A.token).post("/api/v1/crm/customers").send({ entityType: "COMPANY", legalName: `Client ${suffix}`, fullName: `Client ${suffix}` });
+    const clientId = customer.body?.data?.id;
+    expect(clientId).toBeTruthy();
+    const a = await auth(A.token).post("/api/v1/agency/campaigns").send({ name: "Launch", clientId, budgetAmount: 1000, currency: "SAR" });
     expect(a.status).toBe(201);
     campaignId = a.body.data.id;
-    const b = await auth(B.token).post("/api/v1/agency/campaigns").send({ name: "X", clientId: B.userId });
+    const b = await auth(B.token).post("/api/v1/agency/campaigns").send({ name: "X", clientId });
     expect(b.status).toBe(403);
   });
 
   it("runs status transitions, budget revision, expense, deliverable", async () => {
-    const t = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ to: "active" });
+    // The lifecycle is ordered: draft -> approved -> active (CAMPAIGN_TRANSITIONS).
+    const approve = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ status: "approved" });
+    expect([200, 201]).toContain(approve.status);
+    const t = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ status: "active" });
     expect([200, 201]).toContain(t.status);
-    const br = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/budget-revisions`).send({ newBudgetAmount: 2000, reason: "scope" });
+    const skipped = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ status: "draft" });
+    expect(skipped.status).toBe(400);
+    const br = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/budget-revisions`).send({ newAmount: 2000, reason: "scope" });
     expect(br.status).toBe(201);
     const ex = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/expenses`).send({ description: "ads", amount: 100 });
     expect(ex.status).toBe(201);

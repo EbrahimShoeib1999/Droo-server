@@ -1,5 +1,4 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service.js";
 import { StorageModule } from "../storage/storage.module.js";
 import { AuditModule } from "../audit/audit.module.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
@@ -10,7 +9,7 @@ import { ProjectsService } from "./projects.service.js";
 @Module({
   imports: [StorageModule, AuditModule, EntitlementsModule],
   controllers: [ProjectsController, ProjectAttachmentsController],
-  providers: [ProjectsService, PrismaService],
+  providers: [ProjectsService],
   exports: [ProjectsService],
 })
 export class ProjectsModule {}

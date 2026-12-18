@@ -13,6 +13,7 @@ import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { TasksService } from "./tasks.service.js";
 import { CreateCommentDto, UpdateCommentDto } from "./dto/create-comment.dto.js";
@@ -33,6 +34,7 @@ export class CommentsController {
   }
 
   @Post(":taskId/comments")
+  @RequirePermission("tasks.edit")
   @ResponseMessage("Comment created successfully")
   async createComment(
     @CurrentUser() user: any,
@@ -48,6 +50,7 @@ export class CommentsController {
   }
 
   @Put("comments/:commentId")
+  @RequirePermission("tasks.edit")
   @ResponseMessage("Comment updated successfully")
   async updateComment(
     @CurrentUser() user: any,
@@ -63,6 +66,7 @@ export class CommentsController {
   }
 
   @Delete("comments/:commentId")
+  @RequirePermission("tasks.edit")
   @ResponseMessage("Comment deleted successfully")
   async deleteComment(
     @CurrentUser() user: any,

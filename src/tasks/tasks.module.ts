@@ -1,5 +1,4 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service.js";
 import { StorageModule } from "../storage/storage.module.js";
 import { AuditModule } from "../audit/audit.module.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
@@ -27,7 +26,6 @@ import { TimeTrackingService } from "./time-tracking.service.js";
     TasksService,
     TaskValidationService,
     TimeTrackingService,
-    PrismaService,
   ],
   exports: [TasksService],
 })

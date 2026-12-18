@@ -7,7 +7,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { RoleSlug, MembershipStatus } from "@prisma/client";
-import { PERMISSION_ATOMS } from "./manifest.js";
+import { DEPRECATED_ATOMS, PERMISSION_ATOMS } from "./manifest.js";
 import { PermissionAtom } from "./manifest.js";
 
 export const ALL_ROLE_SLUGS: RoleSlug[] = [
@@ -61,9 +61,13 @@ export class PermissionsService {
       select: { atom: true },
       orderBy: { atom: "asc" },
     });
+    // A switch nobody can honour is worse than a shorter list: atoms with no
+    // route behind them are not offered to the roles screen.
+    const atoms = permissions.map((p) => p.atom).filter((atom) => !DEPRECATED_ATOMS.includes(atom));
     return {
-      atoms: permissions.map((p) => p.atom),
-      count: permissions.length,
+      atoms,
+      count: atoms.length,
+      deprecated: [...DEPRECATED_ATOMS],
     };
   }
 

@@ -74,6 +74,7 @@ export class DailyReportsService {
 
   async list(companyId: string, filters: {
     employeeId?: string;
+    ownerUserId?: string;
     startDate?: string;
     endDate?: string;
     status?: DailyReportStatus;
@@ -82,6 +83,7 @@ export class DailyReportsService {
     offset?: number;
   }) {
     const where: Prisma.DailyReportWhereInput = { companyId };
+    if (filters.ownerUserId !== undefined) where.employee = { userId: filters.ownerUserId };
     if (filters.employeeId) where.employeeId = filters.employeeId;
     if (filters.startDate || filters.endDate) {
       where.date = {};

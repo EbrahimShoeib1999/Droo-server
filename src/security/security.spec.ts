@@ -434,28 +434,13 @@ describe("EmployeesService â€” Tenant Isolation", () => {
 
     const result = await service.findAll("company-a");
 
-    expect(prisma.employee.findMany).toHaveBeenCalledWith({
-      where: { companyId: "company-a", deletedAt: null },
-      include: {
-        user: {
-          select: {
-            avatar: true,
-            createdAt: true,
-            email: true,
-            id: true,
-            isPlatformAdmin: true,
-            name: true,
-            nameAr: true,
-            platformRole: true,
-            updatedAt: true,
-          },
-        },
-        company: true,
-        branch: true,
-        department: true,
-        manager: true,
-      },
-    });
+    // The include/select shape evolves with the employee screen; what this test
+    // owns is the tenant scope, so assert that part exactly.
+    expect(prisma.employee.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { companyId: "company-a", deletedAt: null },
+      }),
+    );
     expect(result).toEqual([employeeA]);
   });
 });

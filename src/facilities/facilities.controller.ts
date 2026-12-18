@@ -14,6 +14,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { IsIn, IsInt, IsNumber, IsOptional, IsString, Min } from "class-validator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { FacilitiesService } from "./facilities.service.js";
@@ -155,8 +157,9 @@ class TransitionWorkOrderBody {
 
 @ApiTags("Facilities")
 @ApiBearerAuth("bearer")
+@RequireModule("facilities")
 @Controller("facilities")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 export class FacilitiesController {
   constructor(private readonly fm: FacilitiesService) {}
 

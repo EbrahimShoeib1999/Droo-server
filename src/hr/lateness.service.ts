@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  NotImplementedException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
@@ -282,8 +283,8 @@ export class DeductionCasesService {
     private readonly auditService: AuditService,
   ) {}
 
-  async list(companyId: string, status?: string) {
-    const where: Prisma.DeductionCaseWhereInput = { companyId };
+  async list(companyId: string, status?: string, subjectUserId?: string) {
+    const where: Prisma.DeductionCaseWhereInput = { companyId, subjectUserId };
     if (status) where.status = status as any;
     return this.prisma.deductionCase.findMany({
       where,
@@ -407,7 +408,43 @@ export class DeductionCasesService {
       updatedAt: new Date(),
     };
 
-    const updated = await this.prisma.deductionCase.update({ where: { id }, data: updateData });
+    // Reversing a deduction that a posted payroll already consumed cannot edit
+    // that month: the money left the company. It creates a negative case in the
+    // open period, which the next run adds to the payslip and books with its own
+    // entry. The original only becomes REVERSED once that case exists.
+    let reversalCaseId: string | null = null;
+    if (dto.action === "reverse" && case_.journalId) {
+      const openPeriodKey = new Date().toISOString().slice(0, 7);
+      const reversal = await this.prisma.deductionCase.create({
+        data: {
+          companyId,
+          employeeId: case_.employeeId,
+          subjectUserId: case_.subjectUserId,
+          periodKey: openPeriodKey,
+          accumulatedMinutes: -Math.abs(case_.accumulatedMinutes ?? 0),
+          contributingAttendanceIds: [],
+          thresholdId: `${case_.thresholdId}-reversal`,
+          policyId: case_.policyId,
+          policySnapshot: case_.policySnapshot as any,
+          kind: case_.kind,
+          status: "APPROVED",
+          deductionDays: case_.deductionDays ? -Math.abs(case_.deductionDays) : null,
+          dailyRate: case_.dailyRate,
+          amount: -Math.abs(case_.amount ?? 0),
+          currency: case_.currency,
+          proposedBy: actorId,
+          decidedBy: actorId,
+          decidedAt: new Date(),
+          decisionNote: `عكس الخصم ${case_.id}`,
+        },
+      });
+      reversalCaseId = reversal.id;
+    }
+
+    const updated = await this.prisma.deductionCase.update({
+      where: { id },
+      data: { ...updateData, ...(reversalCaseId ? { reversedByCaseId: reversalCaseId } : {}) },
+    });
     await this.auditService.record(companyId, actorId, {
       action: `DEDUCTION_CASE_${dto.action.toUpperCase()}`,
       resourceType: "DeductionCase",
@@ -417,10 +454,7 @@ export class DeductionCasesService {
     return updated;
   }
 
-  async evaluateMonthly(companyId: string, periodKey: string, actorId: string) {
-    // This would be called by a scheduled job
-    // For now, return empty - the actual evaluation logic is complex
-    // and would be implemented in a PlatformJob
-    return { evaluated: 0, casesCreated: 0 };
+  async evaluateMonthly(_companyId: string, _periodKey: string, _actorId: string): Promise<never> {
+    throw new NotImplementedException("حساب التأخيرات الشهري غير متاح حاليًا.");
   }
 }

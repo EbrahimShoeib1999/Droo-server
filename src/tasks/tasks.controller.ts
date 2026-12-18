@@ -22,6 +22,7 @@ import { UpdateTaskDto } from "./dto/update-task.dto.js";
 import { TaskFilterDto } from "./dto/task-filter.dto.js";
 import { ConvertContractTasksDto } from "./dto/convert-contract-tasks.dto.js";
 import { CreateTimeLogDto } from "./dto/create-time-log.dto.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("tasks")
@@ -30,12 +31,14 @@ export class TasksController {
   constructor(private readonly tasksService: TasksService) {}
 
   @Get()
+  @RequirePermission("tasks.view")
   @ResponseMessage("Tasks listed")
   async findAll(@CurrentUser() user: any, @Query() filter: TaskFilterDto) {
     return this.tasksService.findAll(user.companyId, filter);
   }
 
   @Post("convert-contract")
+  @RequirePermission("tasks.approve")
   @ResponseMessage("Contract converted to tasks")
   async convertContract(
     @CurrentUser() user: any,
@@ -49,18 +52,21 @@ export class TasksController {
   }
 
   @Get(":id")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Task retrieved")
   async findOne(@CurrentUser() user: any, @Param("id") id: string) {
     return this.tasksService.findOne(user.companyId, id);
   }
 
   @Post()
+  @RequirePermission("tasks.create")
   @ResponseMessage("Task created successfully")
   async create(@CurrentUser() user: any, @Body() dto: CreateTaskDto) {
     return this.tasksService.create(user.companyId, user.id, dto);
   }
 
   @Put(":id")
+  @RequirePermission("tasks.edit")
   @ResponseMessage("Task updated successfully")
   async update(
     @CurrentUser() user: any,
@@ -76,6 +82,7 @@ export class TasksController {
   }
 
   @Patch(":id")
+  @RequirePermission("tasks.edit")
   @ResponseMessage("Task updated successfully")
   async patch(
     @CurrentUser() user: any,
@@ -86,6 +93,7 @@ export class TasksController {
   }
 
   @Delete(":id")
+  @RequirePermission("tasks.delete")
   @ResponseMessage("Task deleted successfully")
   async remove(@CurrentUser() user: any, @Param("id") id: string) {
     await this.tasksService.remove(user.companyId, id);
@@ -93,6 +101,7 @@ export class TasksController {
   }
 
   @Post(":id/time-logs")
+  @RequirePermission("tasks.edit")
   @ResponseMessage("Time logged successfully")
   async createTimeLog(
     @CurrentUser() user: any,

@@ -174,8 +174,9 @@ export class AccountingEngineService {
     companyId: string,
     actorId: string,
     input: CreateJournalEntryInput,
+    client?: Prisma.TransactionClient,
   ) {
-    const journal = await this.prisma.journal.findFirst({
+    const journal = await (client ?? this.prisma).journal.findFirst({
       where: { id: input.journalId, companyId, isActive: true },
     });
 
@@ -186,7 +187,7 @@ export class AccountingEngineService {
     const { totalDebit, totalCredit } = this.validateDoubleEntry(input.lines);
 
     const accountIds = [...new Set(input.lines.map((l) => l.accountId))];
-    const accounts = await this.prisma.account.findMany({
+    const accounts = await (client ?? this.prisma).account.findMany({
       where: { id: { in: accountIds }, companyId, deletedAt: null },
     });
 
@@ -196,19 +197,19 @@ export class AccountingEngineService {
 
     const date = new Date(input.date);
 
-    await this.validateFiscalPeriod(this.prisma, companyId, date);
+    await this.validateFiscalPeriod((client ?? this.prisma), companyId, date);
 
     // the entry is booked in the company's own currency unless the caller names
     // one (documents pass their own). It used to default to a hardcoded "SAR",
     // so an EGP company's ledger recorded foreign-currency entries.
-    const currency = input.currency ?? (await resolveCompanyCurrency(this.prisma, companyId));
+    const currency = input.currency ?? (await resolveCompanyCurrency((client ?? this.prisma), companyId));
 
-    const created = await this.prisma.$transaction(async (tx) => {
+    const work = async (tx: Prisma.TransactionClient) => {
       const entry = await tx.journalEntry.create({
         data: {
           companyId,
           journalId: input.journalId,
-          journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "journal_entry"),
+          journalNumber: await DocumentSequencesService.nextNumber(tx, companyId, "journal_entry"),
           date,
           reference: input.reference ?? "",
           memo: input.notes ?? "",
@@ -259,12 +260,12 @@ export class AccountingEngineService {
           totalCredit,
           lineCount: entry.items.length,
         },
-      });
+      }, tx);
 
       return entry;
-    });
+    };
 
-    return created;
+    return client ? work(client) : this.prisma.$transaction(work);
   }
 
   async post(
@@ -272,8 +273,9 @@ export class AccountingEngineService {
     actorId: string,
     entryId: string,
     input: PostJournalEntryInput = {},
+    client?: Prisma.TransactionClient,
   ): Promise<PostingResult> {
-    return this.prisma.$transaction(async (tx) => {
+    const work = async (tx: Prisma.TransactionClient) => {
       const existing = await tx.journalEntry.findFirst({
         where: { id: entryId, companyId },
         include: { items: { include: { account: true } }, journal: true },
@@ -351,10 +353,11 @@ export class AccountingEngineService {
           status: posted.status,
           postedAt: posted.postedAt?.toISOString(),
         },
-      });
+      }, tx);
 
       return this.buildPostingResult(posted);
-    });
+    };
+    return client ? work(client) : this.prisma.$transaction(work);
   }
 
   private async updateAccountBalances(
@@ -398,8 +401,9 @@ export class AccountingEngineService {
     entryId: string,
     reason: string,
     reversalDate?: Date,
+    client?: Prisma.TransactionClient,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    const work = async (tx: Prisma.TransactionClient) => {
       const original = await tx.journalEntry.findFirst({
         where: { id: entryId, companyId, status: "POSTED" },
         include: { items: { include: { account: true } } },
@@ -425,7 +429,7 @@ export class AccountingEngineService {
           companyId,
           journalId: original.journalId,
           date: reversalDateToUse,
-          journalNumber: await DocumentSequencesService.nextNumber(this.prisma, companyId, "journal_reversal"),
+          journalNumber: await DocumentSequencesService.nextNumber(tx, companyId, "journal_reversal"),
           reference: `REV-${original.journalNumber}`,
           memo: `Reversal of ${original.journalNumber}: ${reason}`,
           status: "POSTED",
@@ -476,7 +480,8 @@ export class AccountingEngineService {
       });
 
       return reversal;
-    });
+    };
+    return client ? work(client) : this.prisma.$transaction(work);
   }
 
   private buildPostingResult(entry: any): PostingResult {

@@ -15,6 +15,7 @@ import {
   ForbiddenException,
   Request,
 } from "@nestjs/common";
+import * as bcrypt from "bcryptjs";
 import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, Max, IsUrl, IsDateString, MinLength, MaxLength, Length, IsObject, IsEmail, Matches, IsIn } from "class-validator";
 import {
   ApiTags,
@@ -43,7 +44,7 @@ import { PlatformAdminGuard } from "./platform-admin.guard.js";
 import { PlatformOnly } from "../auth/decorators/platform-only.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { timeZoneForCurrency } from "../common/company-time.js";
-import { Prisma } from "@prisma/client";
+import { Prisma, TaxProfile } from "@prisma/client";
 import { PlatformAuditService } from "./platform-audit.service.js";
 import { PlatformAnalyticsService } from "./platform-analytics.service.js";
 import { EntitlementService, planRank } from "../entitlements/entitlement.service.js";
@@ -89,6 +90,17 @@ export async function resolvePlatformDefaultCurrency(prisma: any): Promise<strin
   return (top?.defaultCurrency ?? "SAR").toUpperCase();
 }
 
+/** The activity values a tenant can be created with. The tenant's own screens
+ *  are gated on exactly these strings, so the API refuses anything else. */
+export const PLATFORM_ACTIVITIES = [
+  "REAL_ESTATE_MANAGEMENT",
+  "REAL_ESTATE_DEVELOPMENT",
+  "MARKETING_AGENCY",
+  "GENERAL_BUSINESS",
+  "FACILITIES_MANAGEMENT",
+  "SCHOOL_MANAGEMENT",
+] as const;
+
 export class CreateCompanyPlatformDto {
   @ApiProperty({ description: "Company name (unique).", example: "Acme Corp" })
   @IsString()
@@ -96,9 +108,39 @@ export class CreateCompanyPlatformDto {
   @MaxLength(255)
   name!: string;
 
-  @ApiPropertyOptional({ description: "Primary business activity.", example: "Technology" })
   @IsOptional()
   @IsString()
+  @MaxLength(255)
+  nameAr?: string;
+
+  @IsOptional()
+  @IsEnum(TaxProfile)
+  taxProfile?: TaxProfile;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  vatNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  commercialRegister?: string;
+
+  @ApiPropertyOptional({
+    description: "Primary business activity (one of the platform's activity values).",
+    example: "REAL_ESTATE_MANAGEMENT",
+  })
+  @IsOptional()
+  @IsIn(PLATFORM_ACTIVITIES, {
+    message:
+      "\u0627\u0644\u0646\u0634\u0627\u0637 \u063a\u064a\u0631 \u0645\u0639\u0631\u0648\u0641. \u0627\u062e\u062a\u0631 \u0646\u0634\u0627\u0637 \u0645\u0646 \u0627\u0644\u0642\u0627\u0626\u0645\u0629.",
+  })
   primaryActivity?: string;
 
   @ApiPropertyOptional({ description: "Default currency (ISO 4217, 3 chars).", example: "SAR" })
@@ -135,12 +177,30 @@ export class CreateCompanyPlatformDto {
   @IsEmail()
   ownerEmail?: string;
 
+  @ApiPropertyOptional({ description: "Owner display name, used when the owner account is created here." })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  ownerName?: string;
+
+  @ApiPropertyOptional({ description: "Owner password, required only when the owner account does not exist yet." })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  ownerPassword?: string;
+
   @ApiPropertyOptional({ description: "Trial length in days (0 = no trial, subscription starts ACTIVE).", example: 14 })
   @IsOptional()
   @IsInt()
   @Min(0)
   @Max(365)
   trialDays?: number;
+}
+
+export class ChangeCompanyTaxProfileDto {
+  @IsEnum(TaxProfile)
+  taxProfile!: TaxProfile;
 }
 
 export class ChangeCompanyPlanDto {
@@ -756,96 +816,124 @@ export class PlatformController {
   async createCompany(@Request() req: any, @Body() body: CreateCompanyPlatformDto) {
     const actor = actorOf(req);
     const code = body.code?.trim() ? body.code.trim().toLowerCase() : null;
-    if (code) {
-      const existing = await this.prisma.company.findFirst({ where: { code } });
-      if (existing) throw new ConflictException(`Company code "${code}" is already in use`);
-    }
-    const plan = body.planCode
-      ? await this.prisma.subscriptionPlan.findUnique({ where: { code: body.planCode } })
-      : null;
-    if (body.planCode && !plan) throw new BadRequestException(`Unknown plan code ${body.planCode}`);
-    let ownerId: string | null = null;
-    if (body.ownerEmail) {
-      const owner = await this.prisma.user.findFirst({
-        where: { email: body.ownerEmail.trim().toLowerCase(), deletedAt: null },
-      });
-      if (!owner) throw new BadRequestException(`No user found with email ${body.ownerEmail}`);
-      ownerId = owner.id;
-    }
-    // currency: the dialog's field wins, then the platform default, never a
-    // hardcoded SAR
+    const ownerEmail = body.ownerEmail?.trim().toLowerCase() ?? null;
+    const planCode = body.planCode ?? "STARTER";
     const currency = (
       body.currency ??
       body.defaultCurrency ??
       (await resolvePlatformDefaultCurrency(this.prisma))
     ).toUpperCase();
 
-    const company = await this.prisma.company.create({
-      data: {
-        id: uuidv4(),
-        name: body.name,
-        code,
-        ownerId,
-        primaryActivity: body.primaryActivity ?? null,
-        defaultCurrency: currency,
-        timezone: timeZoneForCurrency(currency),
-        settings: (body.settings ?? Prisma.DbNull) as any,
-        status: "PROVISIONING",
-      } as any,
-    });
+    // One transaction for the whole provisioning: a failure at any step leaves
+    // no half-created tenant behind, so a retry starts clean.
+    const company = await this.prisma.$transaction(async (tx) => {
+      if (code) {
+        const existing = await tx.company.findFirst({ where: { code } });
+        if (existing) throw new ConflictException(`Company code "${code}" is already in use`);
+      }
+      const plan = await tx.subscriptionPlan.findUnique({ where: { code: planCode } });
+      if (!plan) throw new BadRequestException(`Unknown plan code ${planCode}`);
 
-    // the same provisioning path a self-signup company takes: chart, journals,
-    // open period, subscription and modules. A company without a subscription
-    // is a dead tenant - its users get 403 on every screen - so a missing plan
-    // means a trial of the starter plan, not nothing.
-    const planCode = body.planCode ?? plan?.code ?? "STARTER";
-    const provision = await this.provisioning.provisionCompany(this.prisma as any, company.id, planCode);
-    if (!provision.provisioned && provision.reason === "NO_ACTIVE_PLAN") {
-      throw new BadRequestException(
-        "No subscription plan is configured on the platform; create a plan before creating companies",
-      );
-    }
+      let ownerId: string | null = null;
+      if (ownerEmail) {
+        const owner = await tx.user.findFirst({ where: { email: ownerEmail, deletedAt: null } });
+        if (owner) {
+          // One account belongs to one company: an existing member cannot own a
+          // second tenant, and silently skipping the membership would leave the
+          // new tenant with no owner at all.
+          const membership = await tx.companyMembership.findUnique({ where: { userId: owner.id } });
+          if (membership) {
+            throw new ConflictException({
+              message: "This owner already belongs to another company",
+              code: "OWNER_HAS_COMPANY",
+              errors: { ownerEmail: ["already a member of another company"] },
+            });
+          }
+          if (body.ownerPassword) {
+            throw new ConflictException("الحساب موجود بالفعل. تحقّق من بريد المالك من جديد.");
+          }
+          ownerId = owner.id;
+        } else {
+          if (!body.ownerPassword) {
+            throw new BadRequestException({
+              message: "ownerPassword is required to create the owner account",
+              errors: { ownerPassword: ["at least 8 characters"] },
+            });
+          }
+          const created = await tx.user.create({
+            data: {
+              id: uuidv4(),
+              email: ownerEmail,
+              name: body.ownerName ?? ownerEmail,
+              nameAr: body.ownerName ?? ownerEmail,
+              passwordHash: await bcrypt.hash(body.ownerPassword, 10),
+            },
+          });
+          ownerId = created.id;
+        }
+      }
 
-    // an explicit trial length from the dialog overrides the plan's own
-    if (body.trialDays !== undefined) {
-      const subscription = await this.prisma.subscription.findUnique({
-        where: { companyId: company.id },
-        select: { id: true },
+      const row = await tx.company.create({
+        data: {
+          id: uuidv4(),
+          name: body.name,
+          nameAr: body.nameAr?.trim() || "",
+          code,
+          ownerId,
+          primaryActivity: body.primaryActivity ?? null,
+          defaultCurrency: currency,
+          taxProfile: body.taxProfile ?? TaxProfile.GENERIC,
+          address: body.address?.trim() || null,
+          vatNumber: body.vatNumber?.trim() || null,
+          commercialRegister: body.commercialRegister?.trim() || null,
+          timezone: timeZoneForCurrency(currency),
+          settings: (body.settings ?? Prisma.DbNull) as any,
+          status: "PROVISIONING",
+        } as any,
       });
-      if (subscription) {
-        const start = new Date();
-        await this.prisma.subscription.update({
-          where: { id: subscription.id },
-          data: {
-            status: body.trialDays > 0 ? "TRIALING" : "ACTIVE",
-            currentPeriodStart: start,
-            currentPeriodEnd: new Date(start.getTime() + (body.trialDays > 0 ? body.trialDays : 365) * 86400000),
-            trialStartedAt: body.trialDays > 0 ? start : null,
-            trialEndsAt: body.trialDays > 0 ? new Date(start.getTime() + body.trialDays * 86400000) : null,
-          },
+
+      const provision = await this.provisioning.provisionCompany(tx as any, row.id, planCode);
+      if (!provision.provisioned && provision.reason === "NO_ACTIVE_PLAN") {
+        throw new BadRequestException(
+          "No subscription plan is configured on the platform; create a plan before creating companies",
+        );
+      }
+
+      if (body.trialDays !== undefined) {
+        const subscription = await tx.subscription.findUnique({
+          where: { companyId: row.id },
+          select: { id: true },
+        });
+        if (subscription) {
+          const start = new Date();
+          await tx.subscription.update({
+            where: { id: subscription.id },
+            data: {
+              status: body.trialDays > 0 ? "TRIALING" : "ACTIVE",
+              currentPeriodStart: start,
+              currentPeriodEnd: new Date(start.getTime() + (body.trialDays > 0 ? body.trialDays : 365) * 86400000),
+              trialStartedAt: body.trialDays > 0 ? start : null,
+              trialEndsAt: body.trialDays > 0 ? new Date(start.getTime() + body.trialDays * 86400000) : null,
+            },
+          });
+        }
+      }
+
+      if (ownerId) {
+        await tx.companyMembership.create({
+          data: { userId: ownerId, companyId: row.id, role: "SUPER_ADMIN", status: "ACTIVE" },
         });
       }
-    }
 
-    // Make the owner a member of the new company (userId is unique: only if they have no membership yet)
-    if (ownerId) {
-      const existingMembership = await this.prisma.companyMembership.findUnique({ where: { userId: ownerId } });
-      if (!existingMembership) {
-        await this.prisma.companyMembership.create({
-          data: { userId: ownerId, companyId: company.id, role: "SUPER_ADMIN", status: "ACTIVE" },
-        });
-      }
-    }
-
-    // Update status to ACTIVE after provisioning
-    const updated = await this.prisma.company.update({
-      where: { id: company.id },
-      data: { status: "ACTIVE" },
-      include: { subscription: { include: { plan: true } } },
+      return tx.company.update({
+        where: { id: row.id },
+        data: { status: "ACTIVE" },
+        include: { subscription: { include: { plan: true } } },
+      });
     });
 
-    await audit(this.prisma, this.audit, actor, "COMPANY_CREATED", "PLATFORM_ADMIN", "Company", company.id, company.id, { name: body.name, planCode: body.planCode });
-    return updated;
+    await audit(this.prisma, this.audit, actor, "COMPANY_CREATED", "PLATFORM_ADMIN", "Company", company.id, company.id, { name: body.name, planCode });
+    return company;
   }
 
   @PlatformOnly()
@@ -1037,6 +1125,31 @@ export class PlatformController {
     await audit(this.prisma, this.audit, actor, "COMPANY_STATUS_CHANGED", "TENANT_LIFECYCLE", "Company", id, company.id, {
       previousStatus: company.status,
       newStatus: body.status,
+    });
+    return updated;
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("companies.write")
+  @Patch("companies/:id/tax-profile")
+  async changeCompanyTaxProfile(@Request() req: any, @Param("id") id: string, @Body() body: ChangeCompanyTaxProfileDto) {
+    const actor = actorOf(req);
+    // The tax profile decides whether a document claims to be a tax invoice, so
+    // it is an explicit, audited choice on the company row and never inferred
+    // from the currency, the country or the numbers on an invoice.
+    const before = await this.prisma.company.findFirst({
+      where: { id, deletedAt: null },
+      select: { taxProfile: true },
+    });
+    if (!before) throw new NotFoundException("الشركة غير موجودة.");
+    const updated = await this.prisma.company.update({
+      where: { id },
+      data: { taxProfile: body.taxProfile },
+      select: { id: true, taxProfile: true },
+    });
+    await audit(this.prisma, this.audit, actor, "COMPANY_TAX_PROFILE_CHANGED", "TENANT_LIFECYCLE", "Company", id, id, {
+      previousTaxProfile: before.taxProfile,
+      newTaxProfile: updated.taxProfile,
     });
     return updated;
   }
@@ -1804,16 +1917,33 @@ export class PlatformController {
       throw new ForbiddenException("Cannot activate modules: company subscription has expired");
     }
 
+    // The switch has to work in both directions: disable writes a DENY override
+    // that wins over the plan, so enable has to clear it BEFORE the plan check.
+    // Otherwise a module switched off from this console can never be switched
+    // back on: enable would answer 403 for a module the plan does not include,
+    // and the console would be a one-way door. Restoring a toggle is not a new
+    // grant, so a cleared DENY does not need plan entitlement; the tenant still
+    // gets 403 afterwards, with reason PLAN_NOT_INCLUDED, which is the truth.
+    const existingOverride = await this.prisma.platformModuleOverride.findUnique({
+      where: { companyId_moduleKey: { companyId, moduleKey } },
+    });
+    const denyIsActive =
+      existingOverride?.overrideType === "DENY" &&
+      (!existingOverride.startsAt || existingOverride.startsAt <= new Date()) &&
+      (!existingOverride.expiresAt || existingOverride.expiresAt > new Date());
+    if (denyIsActive) {
+      await this.prisma.platformModuleOverride.delete({
+        where: { companyId_moduleKey: { companyId, moduleKey } },
+      });
+    }
+
     // Plan entitlement check
     const planEnts = (sub.plan as any)?.entitlements ?? [];
     const entitled = planEnts.some((e: any) => e.moduleKey === moduleKey && e.isIncluded);
-    if (!entitled) {
+    if (!entitled && !denyIsActive) {
       // Check for a platform GRANT override
-      const override = await this.prisma.platformModuleOverride.findUnique({
-        where: { companyId_moduleKey: { companyId, moduleKey } },
-      });
-      const activeOverride = override && (!override.startsAt || override.startsAt <= new Date()) && (!override.expiresAt || override.expiresAt > new Date());
-      if (!activeOverride || override.overrideType !== "GRANT") {
+      const activeOverride = existingOverride && (!existingOverride.startsAt || existingOverride.startsAt <= new Date()) && (!existingOverride.expiresAt || existingOverride.expiresAt > new Date());
+      if (!activeOverride || existingOverride.overrideType !== "GRANT") {
         throw new ForbiddenException(`Module "${module.name}" is not included in the company's plan entitlement`);
       }
     }
@@ -1875,16 +2005,35 @@ export class PlatformController {
       throw new ForbiddenException(`Module "${module.name}" is platform-denied for this company`);
     }
 
-    const cm = await this.prisma.companyModule.findUnique({
+    // A tenant that never had a row for this module can still be denied it: the
+    // operator's switch is about the tenant, not about the row's existence.
+    const updated = await this.prisma.companyModule.upsert({
       where: { companyId_moduleKey: { companyId, moduleKey } },
+      create: { companyId, moduleKey, isEnabled: false, updatedByUserId: actor.actorId },
+      update: { isEnabled: false, updatedByUserId: actor.actorId },
     });
-    if (!cm) {
-      throw new NotFoundException("Company module configuration not found");
-    }
 
-    const updated = await this.prisma.companyModule.update({
+    // The row alone is not enough: a core module is allowed on every plan, so
+    // explainAccess answers ALLOWED before it ever looks at the company toggle
+    // and the module keeps answering 200 after "disabled". A platform DENY
+    // override is checked first for every module, core included, so switching a
+    // module off here actually switches it off.
+    await this.prisma.platformModuleOverride.upsert({
       where: { companyId_moduleKey: { companyId, moduleKey } },
-      data: { isEnabled: false, updatedByUserId: actor.actorId },
+      update: {
+        overrideType: "DENY",
+        reason: "disabled from the platform console",
+        actorUserId: actor.actorId,
+        startsAt: new Date(),
+        expiresAt: null,
+      },
+      create: {
+        companyId,
+        moduleKey,
+        overrideType: "DENY",
+        reason: "disabled from the platform console",
+        actorUserId: actor.actorId,
+      },
     });
 
     await audit(this.prisma, this.audit, actor, "MODULE_DISABLED", "TENANT_LIFECYCLE", "CompanyModule", updated.id, companyId, {
@@ -2678,7 +2827,12 @@ export class PlatformController {
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("notifications/:id/read")
   async markNotificationRead(@Param("id") id: string) {
-    await this.prisma.platformNotification.update({ where: { id }, data: { read: true } });
+    // update() on a missing row throws P2025, which surfaced as a 500. A
+    // notification that is not there is a 404, and the app can say so.
+    const result = await this.prisma.platformNotification.updateMany({ where: { id }, data: { read: true } });
+    if (result.count === 0) {
+      throw new NotFoundException({ message: "الإشعار ده مش موجود", code: "NOTIFICATION_NOT_FOUND" });
+    }
     return { id, read: true };
   }
 

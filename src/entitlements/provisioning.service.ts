@@ -1,3 +1,4 @@
+import { resolveCompanyCurrency } from "../finance/company-currency.js";
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { CORE_MODULE_KEYS } from "./entitlement-keys.js";
@@ -55,11 +56,7 @@ export class ProvisioningService {
     // when a subscription already exists. The acceptance list for any change
     // here is docs/company-provisioning-checklist.md - chart, journals, open
     // period, an invoice that posts, and a balanced trial balance.
-    const company = await tx.company.findUnique({
-      where: { id: companyId },
-      select: { defaultCurrency: true },
-    });
-    await seedCompanyAccounting(tx, companyId, company?.defaultCurrency ?? "SAR");
+    await seedCompanyAccounting(tx, companyId, await resolveCompanyCurrency(tx, companyId));
 
     const plan = await this.resolvePlan(tx, planCode);
     if (!plan) return { provisioned: false, reason: "NO_ACTIVE_PLAN" };

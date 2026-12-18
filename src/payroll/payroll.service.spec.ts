@@ -2,8 +2,12 @@ import { BadRequestException, ConflictException } from "@nestjs/common";
 import { PayrollService } from "./payroll.service.js";
 
 describe("PayrollService", () => {
+  // Shifts and notifications are injected since the attendance-aware run: the
+  // summary map is empty here, so absence/late deductions stay at zero.
   function make(prisma: any, audit: any = { record: jest.fn().mockResolvedValue({}) }) {
-    return { svc: new PayrollService(prisma, audit), audit };
+    const shifts = { summary: jest.fn().mockResolvedValue({ employees: [] }) };
+    const notifications = { notifyCompanyAdmins: jest.fn().mockResolvedValue(undefined) };
+    return { svc: new PayrollService(prisma, audit, shifts as any, notifications as any), audit };
   }
 
   const period = {
@@ -21,7 +25,9 @@ describe("PayrollService", () => {
       payrollPayslip: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
       payrollPeriod: { findFirst: jest.fn().mockResolvedValue(period) },
+      payrollRun: { findFirst: jest.fn().mockResolvedValue(null) },
       employee: {
         findMany: jest.fn().mockResolvedValue([
           { id: "emp1", userId: "uEmp1", employeeNumber: "E001", salary: 1000000 },
@@ -36,6 +42,10 @@ describe("PayrollService", () => {
       },
       deductionCase: {
         findMany: jest.fn().mockResolvedValue([{ id: "dc1", employeeId: "emp1", amount: 5000, currency: "SAR" }]),
+      },
+      payrollPayslip: {
+        findMany: jest.fn().mockResolvedValue([]),
+        groupBy: jest.fn().mockResolvedValue([]),
       },
       $transaction: jest.fn(async (fn: (t: any) => Promise<any>) => fn(tx)),
     };
@@ -72,6 +82,7 @@ describe("PayrollService", () => {
 
   it("refuses to generate into a closed period", async () => {
     const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
       payrollPeriod: { findFirst: jest.fn().mockResolvedValue({ ...period, isClosed: true }) },
       employee: { findMany: jest.fn() },
     };
@@ -94,6 +105,7 @@ describe("PayrollService", () => {
 
   it("approve only transitions DRAFT runs", async () => {
     const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
       payrollRun: {
         findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "APPROVED", netTotal: 1 }),
         update: jest.fn(),
@@ -106,6 +118,8 @@ describe("PayrollService", () => {
 
   it("post is idempotent for an already POSTED run", async () => {
     const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
+      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]) },
       payrollRun: {
         findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "POSTED", netTotal: 975000, currency: "SAR", journalEntryId: "je1" }),
       },
@@ -121,15 +135,20 @@ describe("PayrollService", () => {
 
   it("post creates a balanced journal entry and marks deduction cases POSTED", async () => {
     const tx: any = {
+      $queryRaw: jest.fn().mockResolvedValue([{ next: 1 }]),
+      account: { update: jest.fn().mockResolvedValue({}) },
+      documentSequence: { upsert: jest.fn().mockResolvedValue({ next: 1 }), update: jest.fn().mockResolvedValue({}) },
       journalEntry: { create: jest.fn(async ({ data }: any) => ({ id: "je1", ...data })) },
       payrollPayslip: { findMany: jest.fn().mockResolvedValue([{ deductionCaseIds: ["dc1"] }]) },
       deductionCase: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       payrollRun: { update: jest.fn(async ({ data }: any) => ({ id: "run1", status: "POSTED", ...data })) },
     };
     const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
       payrollRun: {
         findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "APPROVED", netTotal: 975000, currency: "SAR" }),
       },
+      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]) },
       account: {
         findMany: jest.fn().mockResolvedValue([
           { id: "accExp", type: "EXPENSE" },
@@ -168,6 +187,8 @@ describe("PayrollService", () => {
 
   it("post rejects an expense account that is not EXPENSE type", async () => {
     const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
+      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]) },
       payrollRun: {
         findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "APPROVED", netTotal: 100, currency: "SAR" }),
       },
@@ -188,6 +209,7 @@ describe("PayrollService", () => {
 
   it("listMyPayslips is tenant + self scoped", async () => {
     const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
       employee: { findFirst: jest.fn().mockResolvedValue({ id: "emp1" }) },
       payrollPayslip: { findMany: jest.fn().mockResolvedValue([]) },
     };

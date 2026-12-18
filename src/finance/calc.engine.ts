@@ -25,7 +25,8 @@ export interface CalcItemResult {
 export interface CalcInvoiceResult {
   subTotal: number; // sum(lineSubtotal)
   totalTax: number; // sum(lineTax)
-  totalDiscount: number; // sum(lineDiscount)
+  totalDiscount: number; // sum(lineDiscount) + invoiceDiscount
+  invoiceDiscount: number; // applied discount across the whole invoice
   grandTotal: number; // subTotal + totalTax - totalDiscount
   items: CalcItemResult[];
 }
@@ -51,11 +52,15 @@ export function calcItem(item: CalcItemInput): CalcItemResult {
   }
 
   const lineSubtotal = quantity * unitPrice;
-  const lineTax = roundHalfUp((lineSubtotal * taxRate) / 100);
   // Discount cannot exceed the line subtotal.
   const lineDiscount = clampNonNegative(Math.trunc(item.discount ?? 0));
   const effectiveDiscount = Math.min(lineDiscount, lineSubtotal);
-  const lineTotal = lineSubtotal - effectiveDiscount + lineTax;
+  // Tax is charged on what the customer actually pays for the line, so the
+  // discount comes off before the rate is applied. Charging tax on the
+  // pre-discount amount overstates the tax and the total.
+  const taxableBase = lineSubtotal - effectiveDiscount;
+  const lineTax = roundHalfUp((taxableBase * taxRate) / 100);
+  const lineTotal = taxableBase + lineTax;
 
   return {
     lineSubtotal,
@@ -65,11 +70,61 @@ export function calcItem(item: CalcItemInput): CalcItemResult {
   };
 }
 
-export function calcInvoice(items: CalcItemInput[]): CalcInvoiceResult {
+/**
+ * Totals for an invoice.
+ *
+ * `invoiceDiscount` is a discount on the invoice as a whole, on top of any
+ * per-line discount. It is allocated across the lines in proportion to what is
+ * left of each line after its own discount, so tax on every line is charged on
+ * the amount the customer pays for that line, and the line totals always add
+ * up to the invoice total.
+ */
+export function calcInvoice(items: CalcItemInput[], invoiceDiscount = 0): CalcInvoiceResult {
   const results = items.map(calcItem);
   const subTotal = results.reduce((s, r) => s + r.lineSubtotal, 0);
-  const totalTax = results.reduce((s, r) => s + r.lineTax, 0);
-  const totalDiscount = results.reduce((s, r) => s + r.lineDiscount, 0);
-  const grandTotal = subTotal + totalTax - totalDiscount;
-  return { subTotal, totalTax, totalDiscount, grandTotal, items: results };
+  const lineDiscountTotal = results.reduce((s, r) => s + r.lineDiscount, 0);
+  const netAfterLines = subTotal - lineDiscountTotal;
+  const discount = Math.min(clampNonNegative(Math.trunc(invoiceDiscount)), netAfterLines);
+
+  if (discount === 0) {
+    const totalTax = results.reduce((s, r) => s + r.lineTax, 0);
+    return {
+      subTotal,
+      totalTax,
+      totalDiscount: lineDiscountTotal,
+      invoiceDiscount: 0,
+      grandTotal: netAfterLines + totalTax,
+      items: results,
+    };
+  }
+
+  // Cumulative proportional shares keep every partial allocation bounded by
+  // the line's remaining subtotal. A zero-value last line loses no discount.
+  let prefix = 0n;
+  let allocated = 0n;
+  const shares = results.map((row) => {
+    prefix += BigInt(row.lineSubtotal - row.lineDiscount);
+    const throughThisLine = (BigInt(discount) * prefix) / BigInt(netAfterLines);
+    const share = throughThisLine - allocated;
+    allocated = throughThisLine;
+    return Number(share);
+  });
+
+  let totalTax = 0;
+  const adjusted = results.map((row, index) => {
+    const base = row.lineSubtotal - row.lineDiscount - shares[index];
+    const taxRate = items[index].taxRate ?? 0;
+    const lineTax = roundHalfUp((base * taxRate) / 100);
+    totalTax += lineTax;
+    return { ...row, lineTax, lineTotal: base + lineTax };
+  });
+
+  return {
+    subTotal,
+    totalTax,
+    totalDiscount: lineDiscountTotal + discount,
+    invoiceDiscount: discount,
+    grandTotal: netAfterLines - discount + totalTax,
+    items: adjusted,
+  };
 }

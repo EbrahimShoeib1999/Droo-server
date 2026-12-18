@@ -16,6 +16,7 @@ import { ResponseMessage } from "../common/decorators/response-message.decorator
 import { PrismaService } from "../common/prisma.service.js";
 import { TasksService } from "./tasks.service.js";
 import { CreateTimeLogDto } from "./dto/create-time-log.dto.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 
 /**
  * Routes the tasks screens call that the tasks controllers did not expose.
@@ -32,6 +33,7 @@ export class TasksCompatController {
   ) {}
 
   @Get("sprints/:id")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Sprint fetched")
   async getSprint(@Param("id") id: string, @CurrentUser() user: any) {
     const sprint = await this.prisma.sprint.findFirst({
@@ -42,6 +44,7 @@ export class TasksCompatController {
   }
 
   @Get("tasks/:id/time-logs")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Time logs listed")
   async listTimeLogs(@Param("id") id: string, @CurrentUser() user: any) {
     return this.prisma.taskTimeLog.findMany({
@@ -50,17 +53,8 @@ export class TasksCompatController {
     });
   }
 
-  @Post("tasks/:id/time-logs")
-  @ResponseMessage("Time log created")
-  async createTimeLog(
-    @Param("id") id: string,
-    @Body() dto: CreateTimeLogDto,
-    @CurrentUser() user: any,
-  ) {
-    return this.tasks.createTimeLog(user.companyId, user.id ?? user.userId, id, dto);
-  }
-
   @Get("tasks/:id/subtasks")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Subtasks listed")
   async listSubtasks(@Param("id") id: string, @CurrentUser() user: any) {
     return this.prisma.departmentTask.findMany({
@@ -70,6 +64,7 @@ export class TasksCompatController {
   }
 
   @Post("tasks/:id/subtasks")
+  @RequirePermission("tasks.create")
   @ResponseMessage("Subtask created")
   async createSubtask(
     @Param("id") id: string,
@@ -83,6 +78,7 @@ export class TasksCompatController {
   }
 
   @Post("tasks/:id/smart-assign")
+  @RequirePermission("tasks.approve")
   @ResponseMessage("Assignment suggestion")
   async smartAssign(@Param("id") id: string, @CurrentUser() user: any) {
     const task = await this.prisma.departmentTask.findFirst({

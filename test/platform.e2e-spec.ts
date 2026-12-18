@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app-setup";
 import { PrismaService } from "../src/common/prisma.service";
-const { loadEnv } = require("../src/config/env");
+import { loadEnv } from "../src/config/env.js";
 
 /**
  * Platform Control Plane e2e — exercises the real auth chain, granular RBAC,
@@ -107,6 +107,10 @@ describeSafe("Platform APIs (e2e) — auth, RBAC, persistence, audit, jobs", () 
     await prisma.companyMembership.deleteMany({ where: { userId: tenantUserId } });
     await prisma.user.deleteMany({ where: { email: { in: [superEmail, auditorEmail, tenantEmail] } } });
     await app?.close();
+  });
+
+  it("registers exactly one PrismaService across the full application", () => {
+    expect(app.get(PrismaService, { each: true })).toEqual([prisma]);
   });
 
   it("rejects unauthenticated platform reads with 401", async () => {

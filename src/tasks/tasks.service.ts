@@ -151,7 +151,8 @@ export class TasksService {
     }
 
     const page = Math.max(1, Number(filter?.page) || 1);
-    const pageSize = Math.max(1, Number(filter?.pageSize) || 20);
+    const requestedSize = Number(filter?.pageSize ?? filter?.limit);
+    const pageSize = Math.min(200, Math.max(1, Number.isFinite(requestedSize) && requestedSize > 0 ? requestedSize : 20));
     const skip = (page - 1) * pageSize;
 
     const sortBy = filter?.sortBy || "createdAt";

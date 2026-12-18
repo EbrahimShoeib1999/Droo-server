@@ -32,6 +32,22 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * A notification is company-scoped: the recipient must be an active member of
+   * the sender's own company. Without this check a member could address any user
+   * id in the database and reach across tenants.
+   */
+  async assertSameCompanyRecipient(companyId: string, userId: string, actorId?: string): Promise<void> {
+    if (actorId && userId === actorId) return;
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: { userId, companyId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new ForbiddenException("A notification can only be sent to an active member of your own company");
+    }
+  }
+
   async create(input: CreateNotificationInput) {
     this.assertCompany(input.companyId);
     return this.prisma.appNotification.create({

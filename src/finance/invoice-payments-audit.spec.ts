@@ -8,9 +8,18 @@ describe("InvoicePaymentsService audit logging (F-06)", () => {
   function buildService(audit: any) {
     const tx = {
       $queryRawUnsafe: jest.fn().mockResolvedValue([]),
-      invoicePayment: { delete: jest.fn().mockResolvedValue({}) },
+      payment: { delete: jest.fn().mockResolvedValue({}) },
     };
     const prisma: any = {
+      payment: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: "pay1",
+          invoiceId: "inv1",
+          companyId: "c1",
+          amount: 250,
+          journalEntryId: null,
+        }),
+      },
       invoicePayment: {
         findFirst: jest.fn().mockResolvedValue({
           id: "pay1",

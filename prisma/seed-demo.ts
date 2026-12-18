@@ -103,6 +103,7 @@ async function main() {
     update: {
       name: COMPANY_NAME,
       defaultCurrency: CURRENCY,
+      taxProfile: "SA_ZATCA_PHASE1",
       timezone: TIMEZONE,
       vatNumber: COMPANY_VAT,
       commercialRegister: COMPANY_CR,
@@ -113,6 +114,7 @@ async function main() {
       id: COMPANY_ID,
       name: COMPANY_NAME,
       defaultCurrency: CURRENCY,
+      taxProfile: "SA_ZATCA_PHASE1",
       timezone: TIMEZONE,
       vatNumber: COMPANY_VAT,
       commercialRegister: COMPANY_CR,
@@ -165,8 +167,17 @@ async function main() {
     });
   }
 
-  // a subscription: every module gate answers 403 without one, core or not
-  const plan = await prisma.subscriptionPlan.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
+  // A subscription: every module gate answers 403 without one, core or not.
+  // The plan has to hold the members this seed creates: a demo tenant sitting
+  // over its own ceiling refuses every invitation from the first click.
+  const memberCount = await prisma.companyMembership.count({ where: { companyId: COMPANY_ID } });
+  const plans = await prisma.subscriptionPlan.findMany({
+    where: { isActive: true },
+    orderBy: { maxUsers: "asc" },
+  });
+  const plan =
+    plans.find((candidate) => candidate.maxUsers === 0 || candidate.maxUsers >= memberCount) ??
+    plans[plans.length - 1];
   if (plan) {
     await prisma.subscription.upsert({
       where: { companyId: COMPANY_ID },
@@ -236,6 +247,44 @@ async function main() {
     await prisma.fiscalPeriod.create({
       data: { id: `fp-demo-${YEAR}`, companyId: COMPANY_ID, name: `سنة ${YEAR}`, startDate: periodStart, endDate: periodEnd },
     });
+  }
+
+  // The Egyptian demo company is the one a reviewer signs in to, so it needs its
+  // own customers: a CRM screen that opens empty reads as "not built". The ids
+  // are built per company, so nothing here depends on a company that a loop
+  // later introduces.
+  const egyptCustomerTemplate = [
+    { slug: "1", type: "COMPANY" as const, name: "شركة النيل للتجارة", email: "info@nile.example", phone: "+201001234567", city: "القاهرة", vat: "200-123-456", cr: "1010987654" },
+    { slug: "2", type: "COMPANY" as const, name: "مؤسسة الدلتا للمقاولات", email: "sales@delta.example", phone: "+201112345678", city: "الجيزة", vat: "201-234-567", cr: "4030111222" },
+    { slug: "3", type: "COMPANY" as const, name: "مجموعة الأهرام للصناعة", email: "ops@ahram.example", phone: "+201223456789", city: "الإسكندرية", vat: "202-345-678", cr: "2050333444" },
+    { slug: "4", type: "INDIVIDUAL" as const, name: "منى الشاذلي", email: "mona@example.com", phone: "+201334567890", city: "بورسعيد", vat: null, cr: null },
+  ];
+  const egyptCompanies = await prisma.company.findMany({
+    where: { id: { in: [LEGACY_COMPANY_ID, "cmp-demo-dev"] }, deletedAt: null },
+    select: { id: true },
+  });
+  for (const egyptCompany of egyptCompanies) {
+    for (const customer of egyptCustomerTemplate) {
+      const id = `cus-demo-eg-${customer.slug}-${egyptCompany.id}`;
+      await prisma.customer.upsert({
+        where: { id },
+        update: { accountName: customer.name, phone: customer.phone, city: customer.city, taxNumber: customer.vat },
+        create: {
+          id,
+          companyId: egyptCompany.id,
+          type: customer.type,
+          accountName: customer.name,
+          email: customer.email,
+          phone: customer.phone,
+          city: customer.city,
+          country: "EG",
+          taxNumber: customer.vat,
+          commercialRegister: customer.cr,
+          status: "active",
+        },
+      });
+    }
+    console.log(`[seed-demo] egypt customers: ${egyptCustomerTemplate.length} on ${egyptCompany.id}`);
   }
 
   for (const customer of CUSTOMERS) {

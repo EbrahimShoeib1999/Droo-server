@@ -9,6 +9,7 @@ import { AuditService } from "../audit/audit.service.js";
 import { AccountingEngineService } from "./accounting-engine.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { Prisma, PaymentMethod, PaymentType } from "@prisma/client";
+import { resolveCompanyCurrency } from "./company-currency.js";
 import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreatePaymentDto {
@@ -102,7 +103,7 @@ export class PaymentsService {
     if (!data.invoiceId) {
       throw new BadRequestException("Customer payment requires an invoiceId");
     }
-    if (!data.amount || data.amount <= 0) {
+    if (!Number.isInteger(data.amount) || data.amount <= 0 || data.amount > 2147483647) {
       throw new BadRequestException("Payment amount must be greater than zero");
     }
 
@@ -111,7 +112,8 @@ export class PaymentsService {
       { value: (data as any).voucherId, model: this.prisma.voucher, label: "voucher" },
     ]);
 
-    const payment = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${data.invoiceId!} AND "companyId" = ${data.companyId} FOR UPDATE`;
       const invoice = await tx.invoice.findFirst({
         where: { id: data.invoiceId, companyId: data.companyId, deletedAt: null },
       });
@@ -119,7 +121,13 @@ export class PaymentsService {
         throw new NotFoundException("Invoice not found");
       }
 
-      const amount = Math.trunc(data.amount);
+      if (invoice.status !== "POSTED" || !invoice.journalEntryId) {
+        throw new BadRequestException("مينفعش تسجيل دفعة إلا على فاتورة مُرحّلة وغير مسددة بالكامل.");
+      }
+      if (data.currency && data.currency.toUpperCase() !== invoice.currency) {
+        throw new BadRequestException("عملة الدفعة لازم تطابق عملة الفاتورة.");
+      }
+      const amount = data.amount;
       const grandTotal = invoice.grandTotal;
       const [legacyPaid, receiptPaid] = await Promise.all([
         tx.invoicePayment.aggregate({ where: { invoiceId: data.invoiceId }, _sum: { amount: true } }),
@@ -144,7 +152,7 @@ export class PaymentsService {
           paymentNumber: `PAY-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
           method: data.paymentMethod,
           amount,
-          currency: data.currency ?? "SAR",
+          currency: invoice.currency,
           reference: data.reference ?? null,
           notes: data.notes ?? null,
           paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),
@@ -158,36 +166,20 @@ export class PaymentsService {
       await tx.invoice.update({
         where: { id: data.invoiceId },
         data: {
-          amountPaid: { increment: amount },
-          status: invoice.amountPaid + amount >= invoice.grandTotal ? "PAID" : invoice.status,
+          amountPaid: currentPaid + amount,
+          status: currentPaid + amount >= invoice.grandTotal ? "PAID" : invoice.status,
         },
       });
 
+      const posting = await this.documentAccounting.postPayment(data.companyId, actorId, payment.id, undefined, tx);
       await this.audit.record(data.companyId, actorId, {
         action: "CUSTOMER_PAYMENT_CREATED",
         resourceType: "Payment",
         resourceId: payment.id,
-        after: this.paymentSnapshot(payment),
-      });
-
-      return payment;
-    });
-
-    // a receipt moves cash into the bank and settles the receivable, so the
-    // ledger has to carry it too; if it refuses, the receipt is undone
-    try {
-      const posting = await this.documentAccounting.postPayment(data.companyId, actorId, payment.id);
-      return { ...payment, journalEntryId: posting.id, journalEntry: posting };
-    } catch (error) {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.invoice.update({
-          where: { id: data.invoiceId! },
-          data: { amountPaid: { decrement: payment.amount } },
-        });
-        await tx.payment.delete({ where: { id: payment.id } });
-      });
-      throw error;
-    }
+        after: this.paymentSnapshot({ ...payment, status: "POSTED" }),
+      }, tx);
+      return { ...payment, status: "POSTED", journalEntryId: posting.id, journalEntry: posting };
+    }, { timeout: 15000 });
   }
 
   async createVendorPayment(data: CreatePaymentDto, requestingUserCompanyId: string, actorId: string) {
@@ -215,6 +207,9 @@ export class PaymentsService {
       previousBillStatus = bill.status;
 
       const amount = Math.trunc(data.amount);
+      if (data.currency && data.currency.toUpperCase() !== bill.currency) {
+        throw new BadRequestException("عملة الدفعة لازم تطابق عملة فاتورة المورد.");
+      }
       const grandTotal = bill.grandTotal;
       const agg = await tx.payment.aggregate({
         where: { billId: data.billId, type: "PAYMENT" },
@@ -236,7 +231,7 @@ export class PaymentsService {
           paymentNumber: `PAY-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
           method: data.paymentMethod,
           amount,
-          currency: data.currency ?? "SAR",
+          currency: bill.currency,
           reference: data.reference ?? null,
           notes: data.notes ?? null,
           paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),
@@ -287,7 +282,9 @@ export class PaymentsService {
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot create a payment for another company");
     }
-    if (data.type !== "TRANSFER" && !data.invoiceId && !data.billId) {
+    if (data.type === "RECEIPT" && data.invoiceId) return this.createCustomerPayment(data, requestingUserCompanyId, actorId);
+    if (data.type === "PAYMENT" && data.billId) return this.createVendorPayment(data, requestingUserCompanyId, actorId);
+    if (data.type !== "TRANSFER" || data.invoiceId || data.billId) {
       throw new BadRequestException("General payment requires either invoiceId, billId, or type TRANSFER");
     }
 
@@ -299,7 +296,7 @@ export class PaymentsService {
           paymentNumber: `PAY-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 1e6).toString(36).toUpperCase()}`,
           method: data.paymentMethod,
           amount: Math.trunc(data.amount),
-          currency: data.currency ?? "SAR",
+          currency: await resolveCompanyCurrency(tx, data.companyId),
           reference: data.reference ?? null,
           notes: data.notes ?? null,
           paidAt: data.paidAt ? new Date(data.paidAt) : new Date(),

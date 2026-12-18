@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "D-Arrow backend — NestJS modular monolith (Phase 2 foundation of the platform transformation; governing design in ../docs/transformation/phase-1/).",
+  "description": "D-Arrow backend \u2014 NestJS modular monolith (Phase 2 foundation of the platform transformation; governing design in ../docs/transformation/phase-1/).",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20.19.0"
   },
   "scripts": {
     "dev": "nest start --watch",
-    "build": "tsc -p tsconfig.json && node scripts/check-esm-entry.mjs",
+    "build": "prisma validate && tsc -p tsconfig.json && node scripts/check-esm-entry.mjs",
     "check:esm": "node scripts/check-esm-entry.mjs",
     "test:esm-check": "node scripts/check-esm-entry.test.mjs",
     "start": "node dist/src/main.js",
@@ -28,7 +28,10 @@
     "seed:demo": "tsx prisma/seed-demo.ts",
     "check:date-bounds": "node scripts/date-bounds-check.mjs",
     "check:zatca-qr": "node scripts/check-zatca-qr.mjs",
-    "seed:platform-admin": "node scripts/seed-platform-admin.mjs"
+    "seed:platform-admin": "node scripts/seed-platform-admin.mjs",
+    "seed:real-estate": "tsx prisma/seed-realestate.ts",
+    "seed:agency": "tsx prisma/seed-agency.ts",
+    "db:validate": "prisma validate"
   },
   "dependencies": {
     "@nestjs/common": "^12.4.2",

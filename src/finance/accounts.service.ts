@@ -324,11 +324,7 @@ export class AccountsService {
       return { message: "Chart of accounts already exists", count: existing };
     }
 
-    const company = await this.prisma.company.findUnique({
-      where: { id: companyId },
-      select: { defaultCurrency: true },
-    });
-    const result = await seedCompanyAccounting(this.prisma, companyId, company?.defaultCurrency ?? "SAR");
+    const result = await seedCompanyAccounting(this.prisma, companyId, await resolveCompanyCurrency(this.prisma, companyId));
 
     await this.auditService.record(companyId, actorId, {
       action: "CHART_OF_ACCOUNTS_SEEDED",

@@ -78,6 +78,8 @@ export interface CurrentAttendanceResponse {
     workMode: string | null;
   } | null;
   assignedWorkLocations: { id: string; name: string; isActive: boolean }[];
+  /** Null when the employee has no shift: there is no lateness to report then. */
+  shift: { id: string; name: string; startTime: string; endTime: string } | null;
   openSession: {
     id: string;
     date: string;
@@ -102,6 +104,73 @@ export class AttendanceService {
     return this.prisma.employee.findFirst({
       where: { userId, companyId, deletedAt: null },
     });
+  }
+
+  /**
+   * A person who joined the company through a membership is staff from day one:
+   * without an employee file the attendance screen answered 404 "Employee not
+   * found" and the new hire could not punch in, and payroll and the attendance
+   * reports stayed empty with nothing on screen explaining why.
+   *
+   * The file is created on first use from the membership that already grants
+   * access. HR can then edit the title, department, salary and shift; this only
+   * supplies the identity link attendance needs. A user with no active
+   * membership in the company gets no file.
+   */
+  private async ensureEmployee(companyId: string, userId: string) {
+    const existing = await this.findEmployeeByUserId(userId, companyId);
+    if (existing) return existing;
+
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: { userId, companyId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (!membership) return null;
+
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { code: true, defaultCurrency: true },
+    });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true, nameAr: true },
+    });
+    const [firstName, ...rest] = (user?.nameAr?.trim() || user?.name?.trim() || "").split(/\s+/);
+    const prefix = (company?.code ?? "EMP").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "EMP";
+
+    // The number is allocated by the database's unique constraint: a concurrent
+    // first punch loses the race and simply reads the file the winner wrote.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const last = await this.prisma.employee.findMany({
+        where: { companyId, employeeNumber: { startsWith: `${prefix}-` } },
+        select: { employeeNumber: true },
+      });
+      const highest = last.reduce((max, row) => {
+        const match = /-(\d+)$/.exec(row.employeeNumber ?? "");
+        return match ? Math.max(max, Number(match[1])) : max;
+      }, 0);
+      try {
+        return await this.prisma.employee.create({
+          data: {
+            userId,
+            companyId,
+            employeeNumber: `${prefix}-${String(highest + attempt + 1).padStart(4, "0")}`,
+            jobTitle: "Employee",
+            jobTitleAr: "موظف",
+            firstName: firstName || null,
+            lastName: rest.join(" ") || null,
+            joiningDate: new Date(),
+            employmentStatus: "ACTIVE",
+            currency: company?.defaultCurrency ?? "SAR",
+          },
+        });
+      } catch (error: any) {
+        if (error?.code !== "P2002") throw error;
+        const raced = await this.findEmployeeByUserId(userId, companyId);
+        if (raced) return raced;
+      }
+    }
+    return this.findEmployeeByUserId(userId, companyId);
   }
 
   async create(data: CreateAttendanceDto, requestingUserCompanyId: string, callerUser?: any) {
@@ -151,16 +220,7 @@ export class AttendanceService {
 
     let lateMinutes = 0;
     if (parsedCheckIn) {
-      // Resolve the effective late policy (branch-specific > company-wide >
-      // built-in default) instead of a hardcoded 9 AM start.
-      const policy = await this.latePolicies.resolve(
-        data.companyId,
-        employee.branchId ?? null,
-        date,
-      );
-      lateMinutes = this.latePolicies.computeLateMinutes(parsedCheckIn, policy, date);
-      // a shift beats the generic policy: lateness is measured against the
-      // employee's own start time, on the company's wall clock
+      // Only an assigned shift defines the working day: no shift, no lateness.
       const shift = await this.shiftFor(data.companyId, data.employeeId, date);
       if (shift) {
         const tz = await companyTimeZone(this.prisma, data.companyId);
@@ -429,9 +489,9 @@ export class AttendanceService {
 
     // Resolve the employee from the authenticated user (self) or an explicit
     // target with people.correct_attendance. Never trust a client companyId.
-    const ownEmployee = await this.prisma.employee.findFirst({
-      where: { userId: callerUserId, companyId, deletedAt: null },
-    });
+    // A self punch works from the first day of the membership: the employee
+    // file is created here if HR has not made one yet.
+    const ownEmployee = await this.ensureEmployee(companyId, callerUserId);
 
     let employee = ownEmployee;
     if (dto.employeeId && dto.employeeId !== ownEmployee?.id) {
@@ -493,9 +553,12 @@ export class AttendanceService {
       if (open) {
         throw new BadRequestException("An open attendance session already exists for this employee");
       }
-      const policy = await this.latePolicies.resolve(companyId, employee.branchId ?? null, date);
-      let lateMinutes = this.latePolicies.computeLateMinutes(now, policy, date);
+      // Lateness is measured against the employee's own shift and nothing else.
+      // Without an assigned shift there is no working day to be late for, so the
+      // record carries zero instead of a number payroll would inherit from a
+      // company-wide default nobody agreed to.
       const shift = await this.shiftFor(companyId, employee.id, date);
+      let lateMinutes = 0;
       if (shift) {
         const tz = await companyTimeZone(tx, companyId);
         const expectedStart = this.minutesOfDay(shift.startTime) + (shift.graceMinutes ?? 0);
@@ -537,15 +600,14 @@ export class AttendanceService {
   // ---- Current attendance (timer bootstrap) -----------------------------
 
   async getCurrent(companyId: string, userId: string): Promise<CurrentAttendanceResponse> {
-    const employee = await this.prisma.employee.findFirst({
-      where: { userId, companyId, deletedAt: null },
-    });
+    const employee = await this.ensureEmployee(companyId, userId);
 
     if (!employee) {
       return {
         employee: null,
         config: null,
         assignedWorkLocations: [],
+        shift: null,
         openSession: null,
         state: "off_duty",
         serverTime: new Date().toISOString(),
@@ -557,6 +619,9 @@ export class AttendanceService {
       where: { employeeId: employee.id, checkOut: null },
       orderBy: { date: "desc" },
     });
+    // The screen shows a lateness figure only when there is a shift to be late
+    // for; otherwise it says the shift is not set instead of inventing a number.
+    const todayShift = await this.shiftFor(companyId, employee.id, new Date());
 
     const state: CurrentAttendanceResponse["state"] = open
       ? open.shiftStatus === "on-break"
@@ -583,6 +648,9 @@ export class AttendanceService {
         name: l.name,
         isActive: l.isActive,
       })),
+      shift: todayShift
+        ? { id: todayShift.id, name: todayShift.name, startTime: todayShift.startTime, endTime: todayShift.endTime }
+        : null,
       openSession: open
         ? {
             id: open.id,
@@ -606,9 +674,9 @@ export class AttendanceService {
     dto: { employeeId?: string; attendanceId?: string },
   ) {
     const callerUserId = callerUser.userId || callerUser.id;
-    const ownEmployee = await this.prisma.employee.findFirst({
-      where: { userId: callerUserId, companyId, deletedAt: null },
-    });
+    // A self punch works from the first day of the membership: the employee
+    // file is created here if HR has not made one yet.
+    const ownEmployee = await this.ensureEmployee(companyId, callerUserId);
 
     let employee = ownEmployee;
     if (dto.employeeId && dto.employeeId !== ownEmployee?.id) {

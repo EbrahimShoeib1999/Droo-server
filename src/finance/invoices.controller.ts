@@ -9,7 +9,20 @@ import {
   UseGuards,
   Query,
 } from "@nestjs/common";
-import { IsString, IsOptional } from "class-validator";
+import {
+  IsString,
+  IsOptional,
+  IsInt,
+  Min,
+  Max,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsDateString,
+  Length,
+  MaxLength,
+} from "class-validator";
+import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { InvoicesService } from "./invoices.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -24,14 +37,9 @@ export class CreateInvoiceBody {
   @IsString()
   companyId?: string;
 
-  // a draft has no number; the issue step assigns one from the sequence
   @IsOptional()
-  @IsString()
-  invoiceNumber?: string;
-
-  @IsOptional()
-  @IsString()
-  status?: string;
+  @IsBoolean()
+  requestApproval?: boolean;
 
   @IsOptional()
   @IsString()
@@ -55,6 +63,12 @@ export class CreateInvoiceBody {
 
   @IsOptional()
   totalDiscount?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  invoiceDiscount?: number;
 
   @IsOptional()
   grandTotal?: number;
@@ -77,6 +91,7 @@ export class CreateInvoiceBody {
   termsAndConditions?: string;
 
   @IsOptional()
+  @IsArray()
   items?: Array<{
     description: string;
     quantity: number;
@@ -86,14 +101,20 @@ export class CreateInvoiceBody {
   }>;
 }
 
-export class UpdateInvoiceBody {
-  @IsOptional()
+export class CancelInvoiceBody {
   @IsString()
-  invoiceNumber?: string;
+  @Length(3, 500)
+  reason!: string;
 
   @IsOptional()
-  @IsString()
-  status?: string;
+  @IsDateString()
+  reversalDate?: string;
+}
+
+export class UpdateInvoiceBody {
+  @IsOptional()
+  @IsIn(["DRAFT", "PENDING", "CANCELLED"], { message: "الترحيل والسداد لهما إجراءات مستقلة." })
+  status?: "DRAFT" | "PENDING" | "CANCELLED";
 
   @IsOptional()
   @IsString()
@@ -119,6 +140,16 @@ export class UpdateInvoiceBody {
   totalDiscount?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  invoiceDiscount?: number;
+
+  @IsOptional()
+  @IsArray()
+  items?: CreateInvoiceBody["items"];
+
+  @IsOptional()
   grandTotal?: number;
 
   @IsOptional()
@@ -132,6 +163,19 @@ export class UpdateInvoiceBody {
   @IsOptional()
   @IsString()
   termsAndConditions?: string;
+
+  // sharing metadata: the public token behind the buyer's QR link and the
+  // rendered PDF url. Kept on the invoice so the link survives a reload, and
+  // accepted on posted invoices because sharing edits no number.
+  @IsOptional()
+  @IsString()
+  @Length(8, 200)
+  shareToken?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  pdfUrl?: string;
 }
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
@@ -168,6 +212,25 @@ export class InvoicesController {
       user.companyId,
       user.id ?? user.userId,
       id,
+    );
+  }
+
+  // cancelling writes the reversing entry on the server: the screen used to
+  // build the reversal itself, which let the paper and the ledger disagree
+  @Post(":id/cancel")
+  @RequirePermission("finance.invoices.manage")
+  @ResponseMessage("Invoice cancelled")
+  async cancel(
+    @Param("id") id: string,
+    @Body() body: CancelInvoiceBody,
+    @CurrentUser() user: any,
+  ) {
+    return this.invoicesService.cancel(
+      id,
+      user.companyId,
+      user.id ?? user.userId,
+      body.reason,
+      body.reversalDate ? new Date(body.reversalDate) : undefined,
     );
   }
 

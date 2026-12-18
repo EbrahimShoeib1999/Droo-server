@@ -1,5 +1,4 @@
 import { Module } from "@nestjs/common";
-import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 import { AuditModule } from "../audit/audit.module.js";
 import { NotificationsModule } from "../notifications/notifications.module.js";
@@ -52,7 +51,6 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
   ],
   providers: [
     EmployeesService,
-    PrismaService,
     AttendanceService,
     ShiftsService,
     LeaveRequestsService,
