@@ -7,7 +7,7 @@ import { CollectionService } from "./collection.service.js";
 
 @Module({
   imports: [AuditModule, EntitlementsModule, NotificationsModule],
-  providers: [CollectionService, PrismaService],
+  providers: [CollectionService],
   exports: [CollectionService],
 })
 export class CollectionModule {}

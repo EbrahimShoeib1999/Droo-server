@@ -7,7 +7,7 @@ import { AuditModule } from "../audit/audit.module.js";
 @Module({
   imports: [AuditModule],
   controllers: [BranchesController],
-  providers: [BranchesService, PrismaService],
+  providers: [BranchesService],
   exports: [BranchesService],
 })
 export class BranchesModule {}

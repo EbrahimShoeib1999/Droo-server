@@ -7,7 +7,7 @@ import { AutomationService } from "./automation.service.js";
 @Module({
   imports: [NotificationsModule],
   controllers: [AutomationController],
-  providers: [AutomationService, PrismaService],
+  providers: [AutomationService],
   exports: [AutomationService],
 })
 export class AutomationModule {}

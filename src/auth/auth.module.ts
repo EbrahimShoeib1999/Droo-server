@@ -24,7 +24,7 @@ import { EntitlementsModule } from "../entitlements/entitlements.module.js";
     EntitlementsModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, PrismaService, JwtStrategy, RateLimitGuard],
+  providers: [AuthService, JwtStrategy, RateLimitGuard],
   exports: [AuthService, JwtModule],
 })
 export class AuthModule {}

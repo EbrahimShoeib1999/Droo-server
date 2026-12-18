@@ -9,7 +9,7 @@ import { PayrollService } from "./payroll.service.js";
 @Module({
   imports: [AuditModule, HrModule, NotificationsModule],
   controllers: [PayrollController],
-  providers: [PayrollService, PrismaService],
+  providers: [PayrollService],
   exports: [PayrollService],
 })
 export class PayrollModule {}

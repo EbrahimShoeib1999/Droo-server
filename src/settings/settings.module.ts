@@ -4,7 +4,7 @@ import { SettingsService } from "./settings.service.js";
 import { SettingsController } from "./settings.controller.js";
 
 @Module({
-  providers: [PrismaService, SettingsService],
+  providers: [SettingsService],
   controllers: [SettingsController],
   exports: [SettingsService],
 })

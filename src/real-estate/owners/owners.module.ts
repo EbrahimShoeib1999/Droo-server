@@ -24,7 +24,6 @@ import { OwnershipsService } from "./ownerships.service.js";
     OwnerStatementsController,
   ],
   providers: [
-    PrismaService,
     OwnersService,
     OwnershipsService,
     ManagementAgreementsService,

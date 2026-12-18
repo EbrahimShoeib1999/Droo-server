@@ -9,7 +9,7 @@ import { RealtimeGatewayService } from "./realtime-gateway.service.js";
 @Module({
   imports: [AuthModule, NotificationsModule],
   controllers: [ChatController],
-  providers: [ChatService, RealtimeGatewayService, PrismaService],
+  providers: [ChatService, RealtimeGatewayService],
   exports: [ChatService, RealtimeGatewayService],
 })
 export class ChatModule {}

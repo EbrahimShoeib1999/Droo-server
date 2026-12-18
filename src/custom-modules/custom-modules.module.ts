@@ -7,7 +7,7 @@ import { CustomModulesService } from "./custom-modules.service.js";
 @Module({
   imports: [AuditModule],
   controllers: [CustomModulesController],
-  providers: [CustomModulesService, PrismaService],
+  providers: [CustomModulesService],
   exports: [CustomModulesService],
 })
 export class CustomModulesModule {}

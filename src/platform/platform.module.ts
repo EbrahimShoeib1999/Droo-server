@@ -12,7 +12,7 @@ import { ReconciliationModule } from "../reconciliation/reconciliation.module.js
 @Module({
   imports: [ScheduleModule.forRoot(), EntitlementsModule, ReconciliationModule],
   controllers: [PlatformController],
-  providers: [PrismaService, PlatformAuditService, PlatformAnalyticsService, PlatformOpsService, PlatformJobsService],
+  providers: [PlatformAuditService, PlatformAnalyticsService, PlatformOpsService, PlatformJobsService],
   exports: [PlatformAuditService, PlatformAnalyticsService, PlatformOpsService, PlatformJobsService],
 })
 export class PlatformModule {}

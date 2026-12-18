@@ -36,7 +36,7 @@ import { RealEstateServicesModule } from "./services/services.module.js";
   // Order is the route resolution order: the slice controllers must be declared
   // before the legacy controller so their paths win where both declare one.
   controllers: [LeasesController, CollectionController, MaintenanceController, RealEstateController],
-  providers: [RealEstateService, PrismaService],
+  providers: [RealEstateService],
   exports: [
     RealEstateService,
     LeasingModule,

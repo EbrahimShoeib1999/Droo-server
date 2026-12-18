@@ -30,7 +30,6 @@ import { WHATSAPP_CONFIG, loadWhatsAppConfig } from "./whatsapp.config.js";
   imports: [EntitlementsModule, AuditModule],
   controllers: [WhatsAppWebhookController, WhatsAppSettingsController, WhatsAppInboxController],
   providers: [
-    PrismaService,
     { provide: WHATSAPP_CONFIG, useFactory: () => loadWhatsAppConfig() },
     { provide: WHATSAPP_STORE, useClass: PrismaWhatsAppStore },
     { provide: TENANT_DATA_PORT, useClass: PrismaTenantData },

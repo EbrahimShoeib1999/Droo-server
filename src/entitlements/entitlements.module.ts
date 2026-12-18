@@ -11,7 +11,7 @@ import { ModuleCatalogBootstrap } from "./module-catalog.bootstrap.js";
 @Module({
   imports: [PermissionsModule],
   controllers: [EntitlementsController, MeEntitlementsController],
-  providers: [PrismaService, EntitlementService, EntitlementGuard, ProvisioningService, ModuleCatalogBootstrap],
+  providers: [EntitlementService, EntitlementGuard, ProvisioningService, ModuleCatalogBootstrap],
   exports: [EntitlementService, EntitlementGuard, ProvisioningService],
 })
 export class EntitlementsModule {}

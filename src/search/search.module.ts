@@ -7,7 +7,7 @@ import { SearchService } from "./search.service.js";
 @Module({
   imports: [EntitlementsModule],
   controllers: [SearchController],
-  providers: [SearchService, PrismaService],
+  providers: [SearchService],
   exports: [SearchService],
 })
 export class SearchModule {}

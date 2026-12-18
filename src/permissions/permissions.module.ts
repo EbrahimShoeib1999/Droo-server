@@ -7,7 +7,7 @@ import { PermissionsService } from "./permissions.service.js";
 @Module({
   imports: [AuditModule],
   controllers: [PermissionsController],
-  providers: [PermissionsService, PrismaService],
+  providers: [PermissionsService],
   exports: [PermissionsService],
 })
 export class PermissionsModule {}

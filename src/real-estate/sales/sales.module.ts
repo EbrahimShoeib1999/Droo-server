@@ -32,7 +32,6 @@ import { SalesCommissionsController } from "./commissions.controller.js";
     SalesCommissionsController,
   ],
   providers: [
-    PrismaService,
     SalesLeadsService,
     SalesViewingsService,
     SalesOffersService,

@@ -52,7 +52,6 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
   ],
   providers: [
     EmployeesService,
-    PrismaService,
     AttendanceService,
     ShiftsService,
     LeaveRequestsService,

@@ -32,9 +32,11 @@ import { PayrollModule } from "./payroll/payroll.module.js";
 import { WhatsAppModule } from "./whatsapp/whatsapp.module.js";
 import { SalesModule } from "./real-estate/sales/sales.module.js";
 import { RealEstateReportsModule } from "./real-estate/reports/real-estate-reports.module.js";
+import { PrismaModule } from "./common/prisma.module.js";
 
 @Module({
   imports: [
+    PrismaModule,
     EnvModule,
     HealthModule,
     PermissionsModule,

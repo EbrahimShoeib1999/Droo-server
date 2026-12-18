@@ -11,7 +11,7 @@ import { PricingController } from "./pricing.controller.js";
 @Module({
   imports: [EntitlementsModule, AuditModule],
   controllers: [CompaniesController, CompanyInvitationsController, PricingController],
-  providers: [CompaniesService, CompanyInvitationsService, PrismaService],
+  providers: [CompaniesService, CompanyInvitationsService],
   exports: [CompaniesService, CompanyInvitationsService],
 })
 export class CompaniesModule {}

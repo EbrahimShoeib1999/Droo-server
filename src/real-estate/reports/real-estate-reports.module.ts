@@ -11,7 +11,7 @@ import { RealEstateReportsService } from "./real-estate-reports.service.js";
 @Module({
   imports: [EntitlementsModule],
   controllers: [RealEstateReportsController],
-  providers: [RealEstateReportsService, PrismaService],
+  providers: [RealEstateReportsService],
   exports: [RealEstateReportsService],
 })
 export class RealEstateReportsModule {}

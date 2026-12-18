@@ -92,7 +92,6 @@ import { VendorsService } from "./vendors.service.js";
     BillingSettingsService,
     DocumentSequencesService,
     AccountingEngineService,
-    PrismaService,
   ],
   exports: [
     InvoicesService,

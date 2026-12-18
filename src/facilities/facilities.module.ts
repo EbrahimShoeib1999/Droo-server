@@ -7,7 +7,7 @@ import { FacilitiesService } from "./facilities.service.js";
 @Module({
   imports: [AuditModule],
   controllers: [FacilitiesController],
-  providers: [FacilitiesService, PrismaService],
+  providers: [FacilitiesService],
   exports: [FacilitiesService],
 })
 export class FacilitiesModule {}

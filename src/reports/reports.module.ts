@@ -7,7 +7,7 @@ import { ReportsService } from "./reports.service.js";
 @Module({
   imports: [EntitlementsModule],
   controllers: [ReportsController],
-  providers: [ReportsService, PrismaService],
+  providers: [ReportsService],
   exports: [ReportsService],
 })
 export class ReportsModule {}

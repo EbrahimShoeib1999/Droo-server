@@ -6,7 +6,7 @@ import { MaintenanceService } from "./maintenance.service.js";
 
 @Module({
   imports: [AuditModule, EntitlementsModule],
-  providers: [MaintenanceService, PrismaService],
+  providers: [MaintenanceService],
   exports: [MaintenanceService],
 })
 export class MaintenanceModule {}

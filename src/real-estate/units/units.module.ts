@@ -8,7 +8,7 @@ import { UnitsService } from "./units.service.js";
 @Module({
   imports: [AuditModule, EntitlementsModule],
   controllers: [UnitsController, AvailabilityController],
-  providers: [UnitsService, PrismaService],
+  providers: [UnitsService],
   exports: [UnitsService],
 })
 export class UnitsModule {}

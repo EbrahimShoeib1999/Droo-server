@@ -50,7 +50,6 @@ import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
     ContactClassificationsController,
   ],
   providers: [
-    PrismaService,
     CustomersService,
     LeadsService,
     DealsService,

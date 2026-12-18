@@ -27,7 +27,6 @@ import { TimeTrackingService } from "./time-tracking.service.js";
     TasksService,
     TaskValidationService,
     TimeTrackingService,
-    PrismaService,
   ],
   exports: [TasksService],
 })

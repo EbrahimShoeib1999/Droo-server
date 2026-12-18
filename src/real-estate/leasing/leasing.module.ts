@@ -6,7 +6,7 @@ import { LeasesService } from "./leases.service.js";
 
 @Module({
   imports: [AuditModule, EntitlementsModule],
-  providers: [LeasesService, PrismaService],
+  providers: [LeasesService],
   exports: [LeasesService],
 })
 export class LeasingModule {}

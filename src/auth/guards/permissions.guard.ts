@@ -82,7 +82,11 @@ export class PermissionsGuard implements CanActivate {
       throw new ForbiddenException("Authentication required");
     }
 
-    const prisma = this.prisma || new PrismaService();
+    // The client is injected; a guard never opens a second connection pool.
+    const prisma = this.prisma;
+    if (!prisma) {
+      throw new ForbiddenException("Database is not available");
+    }
     const membership = await prisma.companyMembership.findUnique({
       where: { userId },
       include: { company: true },

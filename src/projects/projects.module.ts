@@ -10,7 +10,7 @@ import { ProjectsService } from "./projects.service.js";
 @Module({
   imports: [StorageModule, AuditModule, EntitlementsModule],
   controllers: [ProjectsController, ProjectAttachmentsController],
-  providers: [ProjectsService, PrismaService],
+  providers: [ProjectsService],
   exports: [ProjectsService],
 })
 export class ProjectsModule {}

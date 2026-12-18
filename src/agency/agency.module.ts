@@ -33,7 +33,6 @@ import { AgencyTimeService } from "./agency-time.service.js";
     AgencyRetainersService,
     AgencyPipelineService,
     AgencyReportsService,
-    PrismaService,
   ],
   exports: [AgencyService, AgencyContentService, AgencyPipelineService, AgencyReportsService],
 })

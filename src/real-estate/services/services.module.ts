@@ -16,7 +16,7 @@ import { ServiceChargesService } from "./service-charges.service.js";
 @Module({
   imports: [AuditModule, EntitlementsModule],
   controllers: [ServiceChargesController, MetersController, MeterReadingsController],
-  providers: [PrismaService, ServiceChargesService, MetersService, MeterReadingsService],
+  providers: [ServiceChargesService, MetersService, MeterReadingsService],
   exports: [ServiceChargesService, MetersService, MeterReadingsService],
 })
 export class RealEstateServicesModule {}
