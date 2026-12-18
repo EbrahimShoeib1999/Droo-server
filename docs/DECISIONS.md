@@ -13,3 +13,16 @@
 ## التأخيرات والخصومات
 
 الحساب الشهري كان بيرجع صفر من غير حساب، والترحيل والعكس كانوا بيغيروا حالة الخصم من غير قيد رواتب. وقفنا العمليات دي صراحة بدل عرض رقم أو حالة غير صحيحة. الحالات الموجودة تفضل قابلة للقراءة في حدود الصلاحيات. لا يُفعّل الحساب من جديد قبل توصيل قاعدة الخصم الموثقة بالسجلات وإثبات أثرها على دفتر الرواتب.
+
+## Applied migrations are immutable (2026-12-18)
+
+`prisma migrate deploy` records a migration as applied by name and never re-runs it,
+and it does not fail on a changed body. Editing a migration that has already run
+therefore changes nothing in any environment that applied the old version: the new
+SQL is skipped silently while the schema and client move ahead. That is how a
+nullable `Company.taxProfile` column met a non-null client and turned every login in
+an existing company into a 500.
+
+Rule: an applied migration is never edited. Every correction is a new migration that
+runs after it. Data backfills go before the constraint change in that new migration,
+so a database with existing rows deploys cleanly.
