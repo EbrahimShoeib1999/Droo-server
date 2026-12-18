@@ -220,20 +220,26 @@ export class DocumentAccountingService {
           where: { id: item.productId },
         });
         if (product?.trackInventory && product.costCenterId) {
-          lines.push({
-            accountId: mapping.costOfGoodsAccountId!,
-            description: `تكلفة مبيعات ${item.description}`,
-            debit: item.unitPrice * item.quantity,
-            credit: 0,
-            costCenterId: product.costCenterId,
-          });
-          lines.push({
-            accountId: mapping.inventoryAccountId!,
-            description: `تخفيض مخزون ${item.description}`,
-            debit: 0,
-            credit: item.unitPrice * item.quantity,
-            costCenterId: product.costCenterId,
-          });
+          // Cost of goods sold is what the goods cost, not what they sold for.
+          // Using the selling price here made every margin in the ledger zero.
+          const unitCost = product.purchasePrice ?? 0;
+          const cogs = unitCost * item.quantity;
+          if (cogs > 0) {
+            lines.push({
+              accountId: mapping.costOfGoodsAccountId!,
+              description: `تكلفة مبيعات ${item.description}`,
+              debit: cogs,
+              credit: 0,
+              costCenterId: product.costCenterId,
+            });
+            lines.push({
+              accountId: mapping.inventoryAccountId!,
+              description: `تخفيض مخزون ${item.description}`,
+              debit: 0,
+              credit: cogs,
+              costCenterId: product.costCenterId,
+            });
+          }
         }
       }
     }

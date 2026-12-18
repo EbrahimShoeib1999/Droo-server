@@ -1,4 +1,4 @@
-import {
+import { ForbiddenException,
   BadRequestException,
   Controller,
   Delete,
@@ -138,13 +138,25 @@ export class TaskAttachmentsController {
 
   @Delete("attachments/:id")
   // The uploader or an administrator may remove a file; anyone else may not.
-  @RequirePermission("company.manage")
+  // A plain company.manage guard blocked the uploader from removing their own
+  // file, which is the one case the screen actually offers.
+  @RequirePermission("tasks.edit")
   async deleteAttachment(@CurrentUser() user: any, @Param("id") id: string) {
     const attachment = await this.prisma.taskAttachment.findFirst({
       where: { id, companyId: user.companyId },
     });
     if (!attachment) {
       throw new NotFoundException("Attachment not found");
+    }
+
+    const permissions: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
+    const isUploader = attachment.uploadedById === (user.userId ?? user.id);
+    const isAdmin = permissions.includes("company.manage");
+    if (!isUploader && !isAdmin) {
+      throw new ForbiddenException({
+        message: "المرفق ده مش بتاعك. اللي رفعه أو الأدمن بس يقدر يمسحه",
+        code: "NOT_ATTACHMENT_OWNER",
+      });
     }
 
     await this.storage.deleteFile(attachment.storageKey);

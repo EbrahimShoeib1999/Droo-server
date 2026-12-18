@@ -130,8 +130,11 @@ export class InvoicesService {
       select: { rate: true },
     });
     const defaultRatePercent = defaultTaxRate ? defaultTaxRate.rate / 10000 : 0;
+    // productId rides along so the line keeps its product: posting computes cost
+    // of goods from it, and dropping it here made every margin zero.
     const pricedItems = items.map((item) => ({
       ...item,
+      productId: (item as { productId?: string | null }).productId ?? null,
       taxRate: item.taxRate ?? defaultRatePercent,
     }));
 
@@ -197,6 +200,10 @@ export class InvoicesService {
           termsAndConditions: data.termsAndConditions ?? null,
           items: {
             create: pricedItems.map((item, i) => ({
+              // The line's product travels with the line: cost of goods is
+              // computed from it at posting, so dropping it here silently turned
+              // every margin into zero.
+              productId: item.productId ?? null,
               description: item.description,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
