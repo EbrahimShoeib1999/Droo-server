@@ -36,7 +36,7 @@ describeSafe("Agency (e2e)", () => {
 
   it("enforces the agency entitlement", async () => {
     // a campaign belongs to a CRM customer, not to a user id
-    const customer = await auth(A.token).post("/api/v1/crm/customers").send({ name: `Client ${suffix}`, type: "COMPANY" });
+    const customer = await auth(A.token).post("/api/v1/crm/customers").send({ entityType: "COMPANY", legalName: `Client ${suffix}`, fullName: `Client ${suffix}` });
     const clientId = customer.body?.data?.id;
     expect(clientId).toBeTruthy();
     const a = await auth(A.token).post("/api/v1/agency/campaigns").send({ name: "Launch", clientId, budgetAmount: 1000, currency: "SAR" });
@@ -47,7 +47,7 @@ describeSafe("Agency (e2e)", () => {
   });
 
   it("runs status transitions, budget revision, expense, deliverable", async () => {
-    const t = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ to: "active" });
+    const t = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ status: "active" });
     expect([200, 201]).toContain(t.status);
     const br = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/budget-revisions`).send({ newBudgetAmount: 2000, reason: "scope" });
     expect(br.status).toBe(201);
