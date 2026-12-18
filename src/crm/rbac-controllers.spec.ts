@@ -100,13 +100,13 @@ describe("NotificationsController actor id normalization (F-05)", () => {
     const controller = new NotificationsController(service as any);
 
     await controller.findAll({ companyId: "c1", userId: "u1", id: "u2", sub: "u3" });
-    expect(service.findAll).toHaveBeenLastCalledWith("c1", "u1");
+    expect(service.findAll).toHaveBeenLastCalledWith("c1", "u1", expect.anything());
 
     await controller.findAll({ companyId: "c1", id: "u2", sub: "u3" });
-    expect(service.findAll).toHaveBeenLastCalledWith("c1", "u2");
+    expect(service.findAll).toHaveBeenLastCalledWith("c1", "u2", expect.anything());
 
     await controller.findAll({ companyId: "c1", sub: "u3" });
-    expect(service.findAll).toHaveBeenLastCalledWith("c1", "u3");
+    expect(service.findAll).toHaveBeenLastCalledWith("c1", "u3", expect.anything());
   });
 
   it("passes the normalized actor (not an undefined user) to create", async () => {

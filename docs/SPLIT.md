@@ -8,7 +8,9 @@
 |---|---|
 | `prisma/schema.prisma` · `prisma/migrations/**` | **القائد فقط** |
 | `src/app.module.ts` · `src/permissions/manifest.ts` · `src/entitlements/**` · `src/platform/**` | **القائد فقط** |
-| `New-Droo/src/app/router.tsx` · `src/lib/i18n.ts` (ملفات الترجمة) · `src/api/base-api.ts` · `package.json` | **القائد فقط** |
+| `New-Droo/src/app/router.tsx` · `src/lib/i18n.ts` · `src/api/base-api.ts` · `package.json` · `public/locales/{ar,en}/` (عدا ملفات الـfeature) | **القائد فقط** |
+| `New-Droo/public/locales/{ar,en}/<feature>.json` | وكيل الفرونت صاحب الـfeature |
+| `src/app-setup.ts` · `src/common/filters/**` · `src/common/dto/**` | **القائد فقط** |
 | `docs/**` | القائد فقط (عدا `docs/PROGRESS-<slice>.md` بتاع كل وكيل) |
 
 أي وكيل بيعدّل ملف مش بتاعه = تعارض مرفوض. لو محتاج تغيير في ملف مشترك، يبعته للقائد كطلب نصي (اسم الملف + التغيير المطلوب) ويكمّل في ملفاته.

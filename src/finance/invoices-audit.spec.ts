@@ -3,7 +3,9 @@ import { InvoicesService } from "./invoices.service.js";
 describe("InvoicesService audit logging", () => {
   it("records INVOICE_CREATED with authenticated actor/company and no secrets", async () => {
     const prisma: any = {
-      company: { findUnique: jest.fn().mockResolvedValue({ id: "c1" }) },
+      company: { findUnique: jest.fn().mockResolvedValue({ id: "c1", defaultCurrency: "SAR" }) },
+      taxRate: { findFirst: jest.fn().mockResolvedValue(null) },
+      invoice: { findFirst: jest.fn().mockResolvedValue(null) },
       customer: { findUnique: jest.fn().mockResolvedValue(null) },
       invoice: {
         create: jest.fn().mockResolvedValue({
@@ -12,7 +14,7 @@ describe("InvoicesService audit logging", () => {
       },
     };
     const audit = { log: jest.fn().mockResolvedValue({}) };
-    const svc = new InvoicesService(prisma, audit as any);
+    const svc = new InvoicesService(prisma, audit as any, { notifyCompanyAdmins: jest.fn().mockResolvedValue(undefined) } as any);
 
     await svc.create(
       { companyId: "c1", invoiceNumber: "INV-1", password: "should-be-redacted" } as any,
@@ -33,12 +35,14 @@ describe("InvoicesService audit logging", () => {
 
   it("does not audit when invoice creation fails", async () => {
     const prisma: any = {
-      company: { findUnique: jest.fn().mockResolvedValue({ id: "c1" }) },
+      company: { findUnique: jest.fn().mockResolvedValue({ id: "c1", defaultCurrency: "SAR" }) },
+      taxRate: { findFirst: jest.fn().mockResolvedValue(null) },
+      invoice: { findFirst: jest.fn().mockResolvedValue(null) },
       customer: { findUnique: jest.fn().mockResolvedValue(null) },
       invoice: { create: jest.fn().mockRejectedValue(new Error("db down")) },
     };
     const audit = { log: jest.fn() };
-    const svc = new InvoicesService(prisma, audit as any);
+    const svc = new InvoicesService(prisma, audit as any, { notifyCompanyAdmins: jest.fn().mockResolvedValue(undefined) } as any);
     await expect(
       svc.create({ companyId: "c1", invoiceNumber: "INV-2" } as any, [], "c1", "user-1"),
     ).rejects.toThrow("db down");
@@ -68,7 +72,7 @@ describe("InvoicesService audit logging", () => {
       },
     };
     const audit = { log: jest.fn().mockResolvedValue({}) };
-    const svc = new InvoicesService(prisma, audit as any);
+    const svc = new InvoicesService(prisma, audit as any, { notifyCompanyAdmins: jest.fn().mockResolvedValue(undefined) } as any);
 
     await svc.update("inv1", { status: "SENT" }, "c1", "user-1");
 
@@ -110,7 +114,7 @@ describe("InvoicesService audit logging", () => {
       },
     };
     const audit = { log: jest.fn().mockResolvedValue({}) };
-    const svc = new InvoicesService(prisma, audit as any);
+    const svc = new InvoicesService(prisma, audit as any, { notifyCompanyAdmins: jest.fn().mockResolvedValue(undefined) } as any);
 
     await svc.remove("inv1", "c1", "user-1");
 
