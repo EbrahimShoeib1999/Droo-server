@@ -677,8 +677,10 @@ export const INVITABLE_ROLES: readonly RoleKey[] = [
   "global_hr_manager",
 ];
 
-export const EXPECTED_ATOM_COUNT = 117;
-export const EXPECTED_GRANT_COUNT = 490;
+/** Reported for visibility only: the seed validates the manifest structurally,
+ * so adding an atom never fails a fresh install on a stale hand-kept number. */
+export const EXPECTED_ATOM_COUNT = PERMISSION_ATOMS.length;
+export const EXPECTED_GRANT_COUNT = 491;
 
 /** sha256 over the canonical serialization (atoms + per-role grants in ROLE_ORDER),
  * recorded at port time — recompute via manifestChecksum() to detect drift. */

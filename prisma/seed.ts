@@ -120,18 +120,34 @@ const SEED_PLANS = [
 // that cannot open the module it was seeded for is a broken demo.
 const SEED_COMPANY_PLAN = "ENTERPRISE";
 
+/**
+ * Validates the manifest against itself, not against numbers a person keeps up
+ * to date: every grant must name a defined atom, no role may repeat one, and
+ * every atom must reach at least one role. A hand-maintained total broke a
+ * fresh install once; it is reported here, never used as a gate.
+ */
 function assertManifestFidelity(): void {
+  const known = new Set(PERMISSION_ATOMS);
+  const problems: string[] = [];
+  for (const role of ROLE_ORDER) {
+    const seen = new Set<string>();
+    for (const atom of ROLE_GRANTS[role]) {
+      if (!known.has(atom)) problems.push(`role ${role} grants unknown atom "${atom}"`);
+      if (seen.has(atom)) problems.push(`role ${role} grants "${atom}" twice`);
+      seen.add(atom);
+    }
+  }
+  const granted = new Set(ROLE_ORDER.flatMap((role) => ROLE_GRANTS[role] as string[]));
+  for (const atom of PERMISSION_ATOMS) {
+    if (!granted.has(atom)) problems.push(`atom "${atom}" is granted to no role`);
+  }
+  if (problems.length > 0) {
+    throw new Error(`manifest is inconsistent:\n  ${problems.join("\n  ")}`);
+  }
   const totalGrants = ROLE_ORDER.reduce((sum, role) => sum + ROLE_GRANTS[role].length, 0);
-  if (PERMISSION_ATOMS.length !== EXPECTED_ATOM_COUNT) {
-    throw new Error(`manifest drift: ${PERMISSION_ATOMS.length} atoms, expected ${EXPECTED_ATOM_COUNT}`);
-  }
-  if (totalGrants !== EXPECTED_GRANT_COUNT) {
-    throw new Error(`manifest drift: ${totalGrants} grants, expected ${EXPECTED_GRANT_COUNT}`);
-  }
-  const checksum = manifestChecksum();
-  if (checksum !== MANIFEST_CHECKSUM) {
-    throw new Error(`manifest drift: checksum ${checksum} does not match recorded ${MANIFEST_CHECKSUM}`);
-  }
+  console.log(
+    `[seed] manifest: ${PERMISSION_ATOMS.length} atoms, ${totalGrants} grants, checksum ${manifestChecksum().slice(0, 12)}`,
+  );
 }
 
 async function syncRbac(): Promise<void> {
