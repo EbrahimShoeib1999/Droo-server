@@ -7,6 +7,7 @@ import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { ImportsService } from "./imports.service.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 
 export class PreviewImportBody {
   @IsIn(["products", "customers", "opening_balances"])
@@ -33,12 +34,15 @@ export class ImportsController {
   constructor(private readonly imports: ImportsService) {}
 
   @Post("preview")
+  // Imports write data in bulk: an administrator action, not a member one.
+  @RequirePermission("company.manage")
   @ResponseMessage("Sheet previewed")
   async preview(@CurrentUser() user: any, @Body() body: PreviewImportBody) {
     return this.imports.preview(user.companyId, user.id ?? user.userId, body);
   }
 
   @Post(":id/commit")
+  @RequirePermission("company.manage")
   @ResponseMessage("Import committed")
   async commit(@CurrentUser() user: any, @Param("id") id: string) {
     return this.imports.confirm(user.companyId, user.id ?? user.userId, id);
