@@ -67,9 +67,11 @@ export class NotificationsController {
   @Post()
   @ApiOperation({ summary: "Create a notification for the current user" })
   async create(@CurrentUser() user: any, @Body() body: any) {
+    const recipientId = String(body?.userId ?? user.userId ?? user.id);
+    await this.notifications.assertSameCompanyRecipient(user.companyId, recipientId, user.userId ?? user.id);
     return this.notifications.create({
       companyId: user.companyId,
-      userId: String(body?.userId ?? user.userId ?? user.id),
+      userId: recipientId,
       title: String(body?.title ?? ""),
       message: String(body?.message ?? body?.body ?? ""),
       type: body?.type ? String(body.type) : undefined,
