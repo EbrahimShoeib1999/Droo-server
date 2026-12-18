@@ -79,38 +79,6 @@ class UpdatePropertyBody {
   notes?: string;
 }
 
-class CreateBuildingBody {
-  @IsString()
-  propertyId!: string;
-
-  @IsString()
-  nameEn!: string;
-
-  @IsOptional()
-  @IsString()
-  nameAr?: string;
-}
-
-class CreateUnitBody {
-  @IsString()
-  propertyId!: string;
-
-  @IsOptional()
-  @IsString()
-  buildingId?: string;
-
-  @IsString()
-  name!: string;
-
-  @IsOptional()
-  @IsString()
-  unitType?: string;
-
-  @IsOptional()
-  @IsNumber()
-  askingRent?: number;
-}
-
 class CreateOwnershipBody {
   @IsString()
   propertyId!: string;
@@ -249,34 +217,6 @@ export class RealEstateController {
     @Body() dto: UpdatePropertyBody,
   ) {
     return this.rem.updateProperty(user.companyId, user.userId || user.id, id, dto);
-  }
-
-  @Get("buildings")
-  @RequirePermission("real_estate.view")
-  async listBuildings(@CurrentUser() user: any, @Query("propertyId") propertyId?: string) {
-    return this.rem.listBuildings(user.companyId, propertyId);
-  }
-
-  @Post("buildings")
-  @RequirePermission("real_estate.create")
-  async createBuilding(@CurrentUser() user: any, @Body() dto: CreateBuildingBody) {
-    return this.rem.createBuilding(user.companyId, user.userId || user.id, dto);
-  }
-
-  @Get("units")
-  @RequirePermission("real_estate.view")
-  async listUnits(
-    @CurrentUser() user: any,
-    @Query("propertyId") propertyId?: string,
-    @Query("occupancyStatus") occupancyStatus?: string,
-  ) {
-    return this.rem.listUnits(user.companyId, { propertyId, occupancyStatus });
-  }
-
-  @Post("units")
-  @RequirePermission("real_estate.create")
-  async createUnit(@CurrentUser() user: any, @Body() dto: CreateUnitBody) {
-    return this.rem.createUnit(user.companyId, user.userId || user.id, dto);
   }
 
   @Get("ownerships")
