@@ -82,8 +82,18 @@ export class AgencyTimeService {
       this.prisma.mktTimeEntry.count({ where }),
     ]);
     const totalMinutes = rows.reduce((sum, row) => sum + row.minutes, 0);
+    // A time row belongs to a person, not to an identifier: the table showed
+    // "usr-agency-am" because only the id travelled. The name travels with it.
+    const userIds = [...new Set(rows.map((row) => row.userId))];
+    const people = userIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, name: true, email: true },
+        })
+      : [];
+    const nameOf = new Map(people.map((person) => [person.id, person.name || person.email || person.id]));
     return {
-      items: rows.map(presentTimeEntry),
+      items: rows.map((row) => ({ ...presentTimeEntry(row), userName: nameOf.get(row.userId) ?? null })),
       total,
       page,
       limit,
