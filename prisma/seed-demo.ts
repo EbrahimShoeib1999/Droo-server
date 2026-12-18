@@ -249,28 +249,28 @@ async function main() {
     });
   }
 
-  // The Egyptian demo company is the one a reviewer signs in to, so it needs
-  // its own customers: a CRM screen that opens empty reads as "not built".
-  const EGYPT_CUSTOMERS = [
-    { id: `cus-demo-eg-1-${egyptCompany.id}`, type: "COMPANY" as const, name: "شركة النيل للتجارة", email: "info@nile.example", phone: "+201001234567", city: "القاهرة", vat: "200-123-456", cr: "1010987654" },
-    { id: `cus-demo-eg-2-${egyptCompany.id}`, type: "COMPANY" as const, name: "مؤسسة الدلتا للمقاولات", email: "sales@delta.example", phone: "+201112345678", city: "الجيزة", vat: "201-234-567", cr: "4030111222" },
-    { id: `cus-demo-eg-3-${egyptCompany.id}`, type: "COMPANY" as const, name: "مجموعة الأهرام للصناعة", email: "ops@ahram.example", phone: "+201223456789", city: "الإسكندرية", vat: "202-345-678", cr: "2050333444" },
-    { id: `cus-demo-eg-4-${egyptCompany.id}`, type: "INDIVIDUAL" as const, name: "منى الشاذلي", email: "mona@example.com", phone: "+201334567890", city: "بورسعيد", vat: null, cr: null },
+  // The Egyptian demo company is the one a reviewer signs in to, so it needs its
+  // own customers: a CRM screen that opens empty reads as "not built". The ids
+  // are built per company, so nothing here depends on a company that a loop
+  // later introduces.
+  const egyptCustomerTemplate = [
+    { slug: "1", type: "COMPANY" as const, name: "شركة النيل للتجارة", email: "info@nile.example", phone: "+201001234567", city: "القاهرة", vat: "200-123-456", cr: "1010987654" },
+    { slug: "2", type: "COMPANY" as const, name: "مؤسسة الدلتا للمقاولات", email: "sales@delta.example", phone: "+201112345678", city: "الجيزة", vat: "201-234-567", cr: "4030111222" },
+    { slug: "3", type: "COMPANY" as const, name: "مجموعة الأهرام للصناعة", email: "ops@ahram.example", phone: "+201223456789", city: "الإسكندرية", vat: "202-345-678", cr: "2050333444" },
+    { slug: "4", type: "INDIVIDUAL" as const, name: "منى الشاذلي", email: "mona@example.com", phone: "+201334567890", city: "بورسعيد", vat: null, cr: null },
   ];
-  // The Egyptian demo company id is not created by this seed: it belongs to the
-  // older demo tenant. Seed the customers into whichever demo company exists,
-  // so a reviewer's CRM is never empty because of a company-id difference.
   const egyptCompanies = await prisma.company.findMany({
     where: { id: { in: [LEGACY_COMPANY_ID, "cmp-demo-dev"] }, deletedAt: null },
     select: { id: true },
   });
   for (const egyptCompany of egyptCompanies) {
-    for (const customer of EGYPT_CUSTOMERS) {
+    for (const customer of egyptCustomerTemplate) {
+      const id = `cus-demo-eg-${customer.slug}-${egyptCompany.id}`;
       await prisma.customer.upsert({
-        where: { id: customer.id },
+        where: { id },
         update: { accountName: customer.name, phone: customer.phone, city: customer.city, taxNumber: customer.vat },
         create: {
-          id: customer.id,
+          id,
           companyId: egyptCompany.id,
           type: customer.type,
           accountName: customer.name,
@@ -284,7 +284,7 @@ async function main() {
         },
       });
     }
-    console.log(`[seed-demo] egypt customers: ${EGYPT_CUSTOMERS.length}`);
+    console.log(`[seed-demo] egypt customers: ${egyptCustomerTemplate.length} on ${egyptCompany.id}`);
   }
 
   for (const customer of CUSTOMERS) {
