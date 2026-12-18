@@ -19,7 +19,8 @@ export interface Tenant {
 
 export async function bootApp(): Promise<{ app: INestApplication; prisma: PrismaService }> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-  const app = moduleRef.createNestApplication();
+  // rawBody: the WhatsApp webhook verifies Meta HMAC over the exact request bytes.
+  const app = moduleRef.createNestApplication({ rawBody: true });
   configureApp(app);
   await app.init();
   const prisma = moduleRef.get(PrismaService);
