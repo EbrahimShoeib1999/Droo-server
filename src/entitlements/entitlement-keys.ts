@@ -162,9 +162,13 @@ export function subscriptionBlockReason(
   status: string | null | undefined,
   currentPeriodEnd: Date | null | undefined,
   now: Date = new Date(),
+  trialEndsAt: Date | null | undefined = null,
 ): string | null {
   if (!status) return "NO_SUBSCRIPTION";
   if (status === "SUSPENDED" || status === "EXPIRED") return `SUBSCRIPTION_${status}`;
+  // A trial that ran out is over. Without this the row kept saying TRIALING
+  // forever and the tenant kept full access months after the trial ended.
+  if (status === "TRIALING" && trialEndsAt && trialEndsAt <= now) return "TRIAL_EXPIRED";
   if (status === "CANCELLED" && currentPeriodEnd && currentPeriodEnd <= now) {
     return "SUBSCRIPTION_EXPIRED";
   }
@@ -175,6 +179,7 @@ export function isSubscriptionUsable(
   status: string | null | undefined,
   currentPeriodEnd: Date | null | undefined,
   now: Date = new Date(),
+  trialEndsAt: Date | null | undefined = null,
 ): boolean {
-  return subscriptionBlockReason(status, currentPeriodEnd, now) === null;
+  return subscriptionBlockReason(status, currentPeriodEnd, now, trialEndsAt) === null;
 }

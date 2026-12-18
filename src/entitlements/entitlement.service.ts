@@ -110,7 +110,7 @@ export class EntitlementService {
         reason: "NO_SUBSCRIPTION",
       };
     }
-    const blockReason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now);
+    const blockReason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now, sub.trialEndsAt);
     const periodEndPassed = !!sub.currentPeriodEnd && sub.currentPeriodEnd <= now;
     return {
       subscriptionId: sub.id,
@@ -119,7 +119,10 @@ export class EntitlementService {
       status: sub.status,
       isUsable: blockReason === null,
       canAccessModules: blockReason === null,
-      isExpired: sub.status === "EXPIRED" || (sub.status === "CANCELLED" && periodEndPassed),
+      isExpired:
+        sub.status === "EXPIRED" ||
+        (sub.status === "CANCELLED" && periodEndPassed) ||
+        (sub.status === "TRIALING" && !!sub.trialEndsAt && sub.trialEndsAt <= now),
       isSuspended: sub.status === "SUSPENDED",
       isCancelled: sub.status === "CANCELLED",
       isTrialing: sub.status === "TRIALING",
@@ -239,7 +242,7 @@ export class EntitlementService {
       return { moduleKey, allowed: false, reason: "PLATFORM_DENY" };
     }
 
-    const blockReason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now);
+    const blockReason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now, sub.trialEndsAt);
     if (blockReason) return { moduleKey, allowed: false, reason: blockReason };
 
     // Suspending or archiving a company is a platform decision about the tenant
