@@ -413,6 +413,17 @@ export class DocumentAccountingService {
         throw new BadRequestException("حالة الفاتورة لا تسمح بالترحيل.");
       }
 
+      // A posted receivable belongs to a customer. A name typed on the document
+      // is not a key: the amount would sit in receivables with nobody to collect
+      // it from, and it never appears on any customer statement.
+      if (!invoice.customerId) {
+        throw new BadRequestException({
+          message: "الفاتورة مش مربوطة بعميل. اربطها بعميل قبل الترحيل.",
+          code: "INVOICE_CUSTOMER_REQUIRED",
+          field: "customerId",
+        });
+      }
+
       // A tax invoice without the seller's registration is not a tax invoice:
       // ZATCA reads the VAT number and the registration straight off the QR, so
       // the document is refused here rather than printed with a blank identity.

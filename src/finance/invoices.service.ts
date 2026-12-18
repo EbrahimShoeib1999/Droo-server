@@ -163,6 +163,17 @@ export class InvoicesService {
         `totalDiscount (${data.totalDiscount}) does not match calculated discount (${calc.totalDiscount})`,
       );
     }
+    // A receivable without a customer is money nobody can collect: it never
+    // shows on a statement, and it inflates receivables with no owner. A typed
+    // name is not a key.
+    if (!data.customerId) {
+      throw new BadRequestException({
+        message: "الفاتورة لازم تكون مربوطة بعميل. اختار عميل قبل الحفظ.",
+        code: "INVOICE_CUSTOMER_REQUIRED",
+        field: "customerId",
+      });
+    }
+
     await assertTenantRefs(data.companyId, [
       ...pricedItems.map((item: any, index: number) => ({
         value: item.productId,

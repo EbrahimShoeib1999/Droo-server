@@ -26,6 +26,7 @@ export const MODULE_CATALOG_LABELS: Record<string, ModuleCatalogLabel> = {
   hr_core: { name: "HR", nameAr: "الموارد البشرية", description: "الموظفون والحضور والإجازات والرواتب", category: "CORE" },
   finance: { name: "Finance", nameAr: "المالية", description: "الفواتير والقيود والتقارير المالية", category: "CORE" },
   projects: { name: "Projects", nameAr: "المشاريع", description: "المشاريع وفرق العمل والتسليم", category: "CORE" },
+  payroll: { name: "Payroll", nameAr: "الرواتب", description: "مسيرات الرواتب والقسائم والترحيل", category: "CORE" },
   real_estate: { name: "Real Estate", nameAr: "العقارات", description: "الوحدات والإيجارات والتحصيل", category: "ADDON" },
   agency: { name: "Agency", nameAr: "الوكالة", description: "الحملات والمحتوى والتسليمات", category: "ADDON" },
   chat: { name: "Chat", nameAr: "المحادثات", description: "محادثات الفريق والقنوات", category: "SHARED" },

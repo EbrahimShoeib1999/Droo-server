@@ -2000,16 +2000,12 @@ export class PlatformController {
       throw new ForbiddenException(`Module "${module.name}" is platform-denied for this company`);
     }
 
-    const cm = await this.prisma.companyModule.findUnique({
+    // A tenant that never had a row for this module can still be denied it: the
+    // operator's switch is about the tenant, not about the row's existence.
+    const updated = await this.prisma.companyModule.upsert({
       where: { companyId_moduleKey: { companyId, moduleKey } },
-    });
-    if (!cm) {
-      throw new NotFoundException("Company module configuration not found");
-    }
-
-    const updated = await this.prisma.companyModule.update({
-      where: { companyId_moduleKey: { companyId, moduleKey } },
-      data: { isEnabled: false, updatedByUserId: actor.actorId },
+      create: { companyId, moduleKey, isEnabled: false, updatedByUserId: actor.actorId },
+      update: { isEnabled: false, updatedByUserId: actor.actorId },
     });
 
     // The row alone is not enough: a core module is allowed on every plan, so

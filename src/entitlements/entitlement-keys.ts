@@ -21,6 +21,7 @@ export const CORE_MODULE_KEYS = [
   "hr_core", // HR/People + Attendance (attendance shares hr_core; no separate key)
   "finance",
   "projects",
+  "payroll",
 ] as const;
 
 /** Optional, independently-enabled per-company add-ons. */

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { AuditService } from "../../audit/audit.service.js";
 import { PrismaService } from "../../common/prisma.service.js";
@@ -263,6 +263,16 @@ export class LeasesService {
     if (depositAmount.lessThan(0)) badField("depositAmount", "must be zero or greater");
 
     const code = await this.nextLeaseCode(companyId);
+    // A unit cannot carry two live leases. The partial unique index guarantees
+    // it under concurrency; this turns the violation into a sentence a person
+    // can read instead of a database error.
+    const openLease = await this.prisma.remLease.findFirst({
+      where: { companyId, unitId: unit.id, status: { notIn: ["terminated", "expired", "cancelled", "rejected"] } },
+      select: { code: true },
+    });
+    if (openLease) {
+      throw new ConflictException(`الوحدة عليها عقد مفتوح بالفعل (${openLease.code}). اقفل العقد ده قبل ما تعمل عقد جديد`);
+    }
     const lease = await this.prisma.remLease.create({
       data: {
         companyId,
