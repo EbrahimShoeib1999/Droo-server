@@ -269,6 +269,91 @@ async function seedDeveloper() {
     create: { id: `${contract.id}-comm`, companyId: DEV, contractId: contract.id, agentId: "usr-dev-agent", amount: D(67000), currency: "EGP", status: "pending" },
   });
 
+  // ---- WhatsApp channel: one account and a live-looking conversation ----
+  // The inbox is the one screen a demo audience judges instantly, and an empty
+  // list says "not built" even when everything behind it works.
+  const waAccount = await prisma.waAccount.upsert({
+    where: { provider_phoneNumberId: { provider: "fake", phoneNumberId: "109999999999001" } },
+    update: { status: "active" },
+    create: {
+      companyId: DEV,
+      provider: "fake",
+      phoneNumberId: "109999999999001",
+      displayPhone: "+20 100 000 0001",
+      wabaId: "WABA-DEMO-001",
+      status: "active",
+    },
+  });
+
+  const waContact = await prisma.waContact.upsert({
+    where: { id: `${waAccount.id}-contact-1` },
+    update: {},
+    create: {
+      id: `${waAccount.id}-contact-1`,
+      companyId: DEV,
+      accountId: waAccount.id,
+      waId: "201011112222",
+      profileName: "ياسمين عادل",
+      lastInboundAt: day("2026-12-17"),
+    },
+  });
+
+  const waConversation = await prisma.waConversation.upsert({
+    where: { id: `${waAccount.id}-conv-1` },
+    update: {},
+    create: {
+      id: `${waAccount.id}-conv-1`,
+      companyId: DEV,
+      accountId: waAccount.id,
+      contactId: waContact.id,
+      status: "open",
+      lastMessageAt: day("2026-12-17"),
+      lastMessagePreview: "تمام، هستنى تأكيد الميعاد",
+      unreadCount: 1,
+      assignedUserId: "usr-dev-manager",
+    },
+  });
+
+  const waMessages = [
+    {
+      id: `${waConversation.id}-m1`,
+      direction: "inbound",
+      body: "مساء الخير، عايزة أعرف لو الوحدة ١٠١ لسه متاحة للإيجار؟",
+      at: "2026-12-17T09:12:00.000Z",
+    },
+    {
+      id: `${waConversation.id}-m2`,
+      direction: "outbound",
+      body: "أهلاً ياسمين، الوحدة متاحة. أقدر أجهزلك معاينة يوم الخميس الساعة ١١؟",
+      at: "2026-12-17T09:20:00.000Z",
+    },
+    {
+      id: `${waConversation.id}-m3`,
+      direction: "inbound",
+      body: "تمام، هستنى تأكيد الميعاد",
+      at: "2026-12-17T09:31:00.000Z",
+    },
+  ];
+  for (const message of waMessages) {
+    await prisma.waMessage.upsert({
+      where: { id: message.id },
+      update: {},
+      create: {
+        id: message.id,
+        companyId: DEV,
+        accountId: waAccount.id,
+        conversationId: waConversation.id,
+        direction: message.direction,
+        waMessageId: `demo-${message.id}`,
+        type: "text",
+        body: message.body,
+        status: message.direction === "outbound" ? "sent" : "received",
+        sentByUserId: message.direction === "outbound" ? "usr-dev-manager" : null,
+        occurredAt: new Date(message.at),
+      },
+    });
+  }
+
   console.log(`[seed:real-estate] developer ${DEV}: project ${project.code}, ${units.length} units, contract ${contract.code}, 24 installments`);
 }
 
