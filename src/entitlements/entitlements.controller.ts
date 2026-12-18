@@ -1,15 +1,4 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  HttpStatus,
-  NotFoundException,
-  Param,
-  Post,
-  UseGuards,
-} from "@nestjs/common";
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, HttpStatus, NotFoundException, Param, Post, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from "@nestjs/swagger";
 import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from "class-validator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -231,10 +220,11 @@ export class EntitlementsController {
   @ResponseMessage("Subscription plan changed")
   @ApiOperation({ summary: "Change plan (any direction) for the current company" })
   async changePlan(@CurrentUser() user: any, @Body() body: TenantChangePlanDto) {
-    return this.entitlements.changePlan(
-      user.companyId,
-      { ...body, requirePublic: true },
-      user.userId || user.id,
+    // A plan decides what the tenant pays and what it is entitled to, so a
+    // tenant admin cannot move itself onto another plan: that is a platform
+    // decision, made from the platform's own endpoint.
+    throw new ForbiddenException(
+      "\u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u062e\u0637\u0629 \u0628\u064a\u062a\u0645 \u0645\u0646 \u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0645\u0646\u0635\u0629. \u0644\u0648 \u0645\u062d\u062a\u0627\u062c \u062a\u0631\u0642\u064a\u0629\u060c \u0627\u0628\u0639\u062a \u0637\u0644\u0628 \u0645\u0646 \u0635\u0641\u062d\u0629 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643.",
     );
   }
 
@@ -243,10 +233,8 @@ export class EntitlementsController {
   @ResponseMessage("Subscription upgraded")
   @ApiOperation({ summary: "Upgrade to a higher-ranked plan" })
   async upgrade(@CurrentUser() user: any, @Body() body: TenantChangePlanDto) {
-    return this.entitlements.changePlan(
-      user.companyId,
-      { ...body, direction: "UPGRADE", requirePublic: true },
-      user.userId || user.id,
+    throw new ForbiddenException(
+      "\u0627\u0644\u062a\u0631\u0642\u064a\u0629 \u0628\u062a\u062a\u0645 \u0645\u0646 \u0625\u062f\u0627\u0631\u0629 \u0627\u0644\u0645\u0646\u0635\u0629. \u0644\u0648 \u0645\u062d\u062a\u0627\u062c \u062a\u0631\u0642\u064a\u0629\u060c \u0627\u0628\u0639\u062a \u0637\u0644\u0628 \u0645\u0646 \u0635\u0641\u062d\u0629 \u0627\u0644\u0627\u0634\u062a\u0631\u0627\u0643.",
     );
   }
 
