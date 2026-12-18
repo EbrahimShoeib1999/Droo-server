@@ -264,6 +264,16 @@ export class EmployeesService {
       throw new BadRequestException("Employee number already exists");
     }
 
+    // Without a userId the lookup below has no key at all and Prisma answers
+    // with "Invalid value for 'where'", which is not a sentence for a person.
+    if (!data.userId) {
+      throw new BadRequestException({
+        message: "اختار الحساب اللي هيتسجل كموظف",
+        code: "EMPLOYEE_USER_REQUIRED",
+        field: "userId",
+      });
+    }
+
     const user = await this.prisma.user.findUnique({ where: { id: data.userId } });
     if (!user) {
       throw new NotFoundException("User not found");
@@ -283,7 +293,10 @@ export class EmployeesService {
 
     const existingByUser = await this.prisma.employee.findUnique({ where: { userId: data.userId } });
     if (existingByUser) {
-      throw new BadRequestException("An employee record already exists for this user");
+      throw new ConflictException({
+        message: "الموظف ده متسجل بالفعل",
+        code: "EMPLOYEE_ALREADY_EXISTS",
+      });
     }
 
     await assertTenantRefs(data.companyId, [
