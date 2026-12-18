@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { PrismaService } from "../common/prisma.service.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { PERMISSION_ATOMS } from "../permissions/manifest.js";
 import { assertTenantRefs } from "../common/tenant-refs.js";
@@ -55,7 +56,29 @@ export class UpdateEmployeeDto {
 
 @Injectable()
 export class EmployeesService {
-  constructor(private readonly prisma: PrismaService, private readonly auditService: AuditService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditService: AuditService,
+    private readonly entitlements: EntitlementService,
+  ) {}
+
+  /**
+   * Hiring a person creates a membership, so it consumes a plan seat. The
+   * limit is read from the same usage calculation the plan screens show.
+   */
+  private async assertUserCapacity(companyId: string) {
+    const usage: any = await this.entitlements.getUsageLimits(companyId);
+    const users = usage.checks?.find((check: any) => check.key === "users");
+    if (!users || users.limit?.kind !== "LIMITED") return;
+    if (users.usage < (users.limit.value as number)) return;
+    throw new ForbiddenException({
+      message: `وصلت لحد المستخدمين في خطة ${usage.plan ?? "الحالية"} (${users.limit.value}). ارفع الخطة عشان تضيف`,
+      code: "PLAN_USER_LIMIT_REACHED",
+      limit: users.limit.value,
+      usage: users.usage,
+      plan: usage.plan ?? null,
+    });
+  }
 
   /** Minimal, non-secret snapshot recorded in audit before/after payloads. */
   private employeeSnapshot(employee: any) {
@@ -216,6 +239,7 @@ export class EmployeesService {
   }
 
   async create(data: CreateEmployeeDto, requestingUserCompanyId: string, actorId?: string) {
+    await this.assertUserCapacity(requestingUserCompanyId);
     // The user can only create employees in their own company
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot create an employee in a company you are not a member of");
