@@ -1936,6 +1936,18 @@ export class PlatformController {
       throw new ForbiddenException(`Cannot activate modules: company is ${company.status}`);
     }
 
+    // The switch has to work in both directions: disable writes a DENY override
+    // that wins over the plan, so enable has to clear it or the module stays
+    // closed with the screen saying it is on.
+    const existingDeny = await this.prisma.platformModuleOverride.findUnique({
+      where: { companyId_moduleKey: { companyId, moduleKey } },
+    });
+    if (existingDeny?.overrideType === "DENY") {
+      await this.prisma.platformModuleOverride.delete({
+        where: { companyId_moduleKey: { companyId, moduleKey } },
+      });
+    }
+
     const cm = await this.prisma.companyModule.upsert({
       where: { companyId_moduleKey: { companyId, moduleKey } },
       create: { companyId, moduleKey, isEnabled: true, updatedByUserId: actor.actorId },
@@ -1979,15 +1991,6 @@ export class PlatformController {
       throw new BadRequestException("Module is not active in the global catalog");
     }
 
-    // A core module is part of every plan and cannot be switched off. Accepting
-    // the call and flipping the row made the screen say "disabled" while the
-    // module kept answering 200, so the operator had no way to tell the truth.
-    if (isCoreModule(moduleKey)) {
-      throw new BadRequestException(
-        `الوحدة "${module.name}" أساسية في كل الخطط ولا يمكن تعطيلها.`,
-      );
-    }
-
     // Platform DENY overrides take precedence — cannot enable while denied, but can disable.
     const override = await this.prisma.platformModuleOverride.findUnique({
       where: { companyId_moduleKey: { companyId, moduleKey } },
@@ -2007,6 +2010,29 @@ export class PlatformController {
     const updated = await this.prisma.companyModule.update({
       where: { companyId_moduleKey: { companyId, moduleKey } },
       data: { isEnabled: false, updatedByUserId: actor.actorId },
+    });
+
+    // The row alone is not enough: a core module is allowed on every plan, so
+    // explainAccess answers ALLOWED before it ever looks at the company toggle
+    // and the module keeps answering 200 after "disabled". A platform DENY
+    // override is checked first for every module, core included, so switching a
+    // module off here actually switches it off.
+    await this.prisma.platformModuleOverride.upsert({
+      where: { companyId_moduleKey: { companyId, moduleKey } },
+      update: {
+        overrideType: "DENY",
+        reason: "disabled from the platform console",
+        actorUserId: actor.actorId,
+        startsAt: new Date(),
+        expiresAt: null,
+      },
+      create: {
+        companyId,
+        moduleKey,
+        overrideType: "DENY",
+        reason: "disabled from the platform console",
+        actorUserId: actor.actorId,
+      },
     });
 
     await audit(this.prisma, this.audit, actor, "MODULE_DISABLED", "TENANT_LIFECYCLE", "CompanyModule", updated.id, companyId, {
