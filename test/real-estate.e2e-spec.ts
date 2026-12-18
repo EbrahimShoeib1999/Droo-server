@@ -41,16 +41,41 @@ describeSafe("Real Estate (e2e)", () => {
     expect(bRes.status).toBe(403);
   });
 
-  it("runs the property → unit → lease → installment → payment lifecycle", async () => {
+  it("runs the property → unit → lease → payment lifecycle", async () => {
     const prop = (await auth(A.token).post("/api/v1/real-estate/properties").send({ nameEn: `Bldg ${suffix}` })).body.data;
     const unit = (await auth(A.token).post("/api/v1/real-estate/units").send({ propertyId: prop.id, name: "101" })).body.data;
-    const lease = (await auth(A.token).post("/api/v1/real-estate/leases").send({ propertyId: prop.id, unitId: unit.id, tenantName: "T", startDate: new Date().toISOString(), endDate: new Date(Date.now() + 86400000).toISOString(), annualRent: 12000 })).body.data;
-    const inst = (await auth(A.token).post("/api/v1/real-estate/installments").send({ leaseId: lease.id, sequenceNo: 1, dueDate: new Date().toISOString(), amount: 1000 })).body.data;
-    const pay = await auth(A.token).post("/api/v1/real-estate/payments").send({ leaseId: lease.id, amount: 1000, allocations: [{ installmentId: inst.id, amount: 1000 }] });
-    expect(pay.status).toBe(201);
-    // Idempotent replay of the same payment code.
-    const replay = await auth(A.token).post("/api/v1/real-estate/payments").send({ leaseId: lease.id, amount: 1000 });
+
+    const leaseRes = await auth(A.token).post("/api/v1/real-estate/leases").send({
+      unitId: unit.id,
+      tenantName: "Tenant One",
+      startDate: new Date().toISOString(),
+      endDate: new Date(Date.now() + 365 * 86400000).toISOString(),
+      annualRent: 12000,
+    });
+    expect(leaseRes.status).toBe(201);
+    const lease = leaseRes.body.data;
+
+    const activated = await auth(A.token).post(`/api/v1/real-estate/leases/${lease.id}/activate`).send({});
+    expect([200, 201]).toContain(activated.status);
+
+    const pay = await auth(A.token).post("/api/v1/real-estate/payments").send({
+      leaseId: lease.id,
+      amount: 1000,
+      method: "cash",
+      idempotencyKey: `pay-${suffix}`,
+    });
+    expect([200, 201]).toContain(pay.status);
+
+    // The same idempotency key must not create a second payment.
+    const replay = await auth(A.token).post("/api/v1/real-estate/payments").send({
+      leaseId: lease.id,
+      amount: 1000,
+      method: "cash",
+      idempotencyKey: `pay-${suffix}`,
+    });
     expect([200, 201, 409]).toContain(replay.status);
+    const rows = await prisma.remPayment.count({ where: { companyId: A.companyId } });
+    expect(rows).toBe(1);
   });
 
   it("validates DTO (rejects unknown fields)", async () => {

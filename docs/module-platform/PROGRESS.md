@@ -104,3 +104,11 @@ _آخر تحديث: ١٨ ديسمبر ٢٠٢٦ — ١:٥٥ ص_
 - **قرار معتمد:** جدول الأقساط = إجمالي العقد، والمقدم أول صف (`isDownPayment=true`، تاريخه `plan.startDate`)، وبعده `installmentsCount` صف على الباقي. ده اللي يخلي «الجدول = الإجمالي» صحيح، والفرونت يبني عليه.
 - **السويت الكامل: ٥٥/٥٥ suite · ٥٤٧/٥٤٧ اختبار PASS.**
 - seed جديد: `prisma/seed-realestate.ts` — مستأجر تطوير (`cmp-demo-dev`: مشروع + ٢٠ وحدة + عقد بيع + ٢٤ قسط) ومستأجر إدارة أملاك (`cmp-demo-pm`: ٦ وحدات + عقدين إيجار + ١٢ قسط لكل + صيانة + خدمة). دخول: `dev.manager@droo.local` / `pm.manager@droo.local` بكلمة `Demo!Pass#2026`.
+
+## ١٨/١٢ — ٢:١٩ ص · e2e حقيقي + مستندات التسليم
+
+- **e2e العقارات على Postgres حقيقي: ٣/٣ PASS** (`test/real-estate.e2e-spec.ts`) — بوابة الموديول (A مسموح، B مرفوض 403)، دورة عقار→وحدة→عقد→تفعيل→دفعة، وidempotency (صف دفع واحد بعد إعادة الإرسال)، ورفض حقول غير معروفة.
+- **e2e المبيعات: ١٥/١٥ PASS** (`test/real-estate-sales.e2e-spec.ts`) — منها: ٦ حجوزات متزامنة → واحد بس يفوز، ٦ عقود متزامنة → مشتري واحد، idempotency متزامن، جدول أقساط = إجمالي العقد، عكس دفعة مرحّلة بدل تعديلها، عزل مستأجر تاني.
+- **إصلاحات e2e:** `test/helpers/e2e-harness.ts` (lowercase للبريد — اللوجين بيصغّر) و`test/real-estate.e2e-spec.ts` (supertest 7 شال `.set` من الجذر + payloads مطابقة للـDTOs الحالية).
+- **مستندات التسليم:** `docs/STATUS.md` (تقرير بأرقام وأوامر) · `docs/PRODUCT.md` (شرح المنتج والورك فلو بلغة سوق) · `docs/PREVIEW.md` (خطة الـpreview) · قاعدة تباين AA في `docs/DESIGN.md`.
+- `npm run seed:real-estate` بقى سكربت في `package.json`.
