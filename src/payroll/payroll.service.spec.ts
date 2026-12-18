@@ -136,6 +136,8 @@ describe("PayrollService", () => {
   it("post creates a balanced journal entry and marks deduction cases POSTED", async () => {
     const tx: any = {
       $queryRaw: jest.fn().mockResolvedValue([{ next: 1 }]),
+      account: { update: jest.fn().mockResolvedValue({}) },
+      documentSequence: { upsert: jest.fn().mockResolvedValue({ next: 1 }), update: jest.fn().mockResolvedValue({}) },
       journalEntry: { create: jest.fn(async ({ data }: any) => ({ id: "je1", ...data })) },
       payrollPayslip: { findMany: jest.fn().mockResolvedValue([{ deductionCaseIds: ["dc1"] }]) },
       deductionCase: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
@@ -186,6 +188,7 @@ describe("PayrollService", () => {
   it("post rejects an expense account that is not EXPENSE type", async () => {
     const prisma: any = {
       company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
+      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]) },
       payrollRun: {
         findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "APPROVED", netTotal: 100, currency: "SAR" }),
       },
