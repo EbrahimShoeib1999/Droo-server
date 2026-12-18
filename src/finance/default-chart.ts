@@ -73,7 +73,7 @@ export const DEFAULT_CHART_OF_ACCOUNTS = [
 export async function seedChartOfAccounts(
   client: any,
   companyId: string,
-  currency = "SAR",
+  currency: string,
 ): Promise<{ created: number; skipped: boolean }> {
   const existing = await client.account.count({ where: { companyId, deletedAt: null } });
   if (existing > 0) return { created: existing, skipped: true };
@@ -167,7 +167,7 @@ export function defaultVatPercent(currency: string | null | undefined): number {
  * product start at the country's rate instead of at zero. Idempotent: a company
  * that already has a default keeps it.
  */
-export async function seedDefaultTaxRate(client: any, companyId: string, currency = "SAR") {
+export async function seedDefaultTaxRate(client: any, companyId: string, currency: string) {
   const existing = await client.taxRate.findFirst({
     where: { companyId, isDefault: true },
     select: { id: true },
@@ -196,7 +196,7 @@ export async function seedDefaultTaxRate(client: any, companyId: string, currenc
 }
 
 /** Everything a new company needs to keep books: chart, journals, open period, VAT rate. */
-export async function seedCompanyAccounting(client: any, companyId: string, currency = "SAR") {
+export async function seedCompanyAccounting(client: any, companyId: string, currency: string) {
   const chart = await seedChartOfAccounts(client, companyId, currency);
   const journals = await seedDefaultJournals(client, companyId);
   const period = await seedCurrentFiscalPeriod(client, companyId);

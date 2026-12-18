@@ -107,6 +107,11 @@ export class InvoicesService {
       throw new NotFoundException("Company not found");
     }
 
+    const currency = company.defaultCurrency?.trim().toUpperCase() || await resolveCompanyCurrency(this.prisma, company.id);
+    if (data.currency && data.currency.trim().toUpperCase() !== currency) {
+      throw new BadRequestException("عملة الفاتورة لازم تطابق عملة الشركة. الفواتير بالعملة الأجنبية غير متاحة حاليًا.");
+    }
+
     let customerTaxNumber: string | null = null;
     if (data.customerId) {
       const customer = await this.prisma.customer.findUnique({
@@ -196,7 +201,7 @@ export class InvoicesService {
           invoiceDiscount: calc.invoiceDiscount,
           grandTotal: calc.grandTotal,
           amountPaid: 0,
-          currency: data.currency ?? (company.defaultCurrency?.trim() || (await resolveCompanyCurrency(this.prisma, company.id))),
+          currency,
           invoiceType: requestedType ?? (customerTaxNumber ? "STANDARD" : "SIMPLIFIED"),
           notes: data.notes ?? null,
           termsAndConditions: data.termsAndConditions ?? null,
@@ -394,6 +399,9 @@ export class InvoicesService {
     if (invoice.journalEntryId || !["DRAFT", "PENDING", "SENT"].includes(invoice.status)) {
       throw new BadRequestException("لا يمكن تعديل فاتورة مُرحّلة أو ملغاة.");
     }
+    if (data.currency && data.currency.trim().toUpperCase() !== invoice.currency) {
+      throw new BadRequestException("لا يمكن تغيير عملة الفاتورة.");
+    }
     const items = data.items ?? invoice.items;
     const calc = this.calculate(items, data.invoiceDiscount ?? invoice.invoiceDiscount);
 
@@ -412,7 +420,6 @@ export class InvoicesService {
         totalDiscount: calc.totalDiscount,
         invoiceDiscount: calc.invoiceDiscount,
         grandTotal: calc.grandTotal,
-        ...(data.currency !== undefined && { currency: data.currency }),
         ...(data.notes !== undefined && { notes: data.notes }),
         ...(data.termsAndConditions !== undefined && { termsAndConditions: data.termsAndConditions }),
         ...(data.items ? { items: {

@@ -1,3 +1,4 @@
+import { resolveCompanyCurrency } from "./company-currency.js";
 import {
   BadRequestException,
   ForbiddenException,
@@ -160,7 +161,7 @@ export class BillsService {
         totalDiscount: calc.totalDiscount,
         grandTotal: calc.grandTotal,
         amountPaid: 0,
-        currency: data.currency ?? "SAR",
+        currency: data.currency ?? (await resolveCompanyCurrency(this.prisma, data.companyId)),
         notes: data.notes ?? null,
         termsAndConditions: data.termsAndConditions ?? null,
         items: {

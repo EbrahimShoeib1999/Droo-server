@@ -1,3 +1,4 @@
+import { resolveCompanyCurrency } from "./company-currency.js";
 import {
   BadRequestException,
   ForbiddenException,
@@ -110,7 +111,7 @@ export class BankAccountsService {
         iban: data.iban ?? null,
         swift: data.swift ?? null,
         type: data.type ?? "CHECKING",
-        currency: data.currency ?? "SAR",
+        currency: data.currency ?? (await resolveCompanyCurrency(this.prisma, data.companyId)),
         openingBalance: data.openingBalance ?? 0,
         currentBalance: data.openingBalance ?? 0,
         isActive: data.isActive ?? true,

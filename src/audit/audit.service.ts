@@ -137,12 +137,13 @@ export class AuditService {
   async record(
     companyId: string,
     actorUserId: string,
-    dto: CreateAuditDto
+    dto: CreateAuditDto,
+    client: Prisma.TransactionClient = this.prisma,
   ): Promise<AuditLogResponse> {
     const sanitizedBefore = redactSensitiveData(dto.before);
     const sanitizedAfter = redactSensitiveData(dto.after);
 
-    const created = await this.prisma.auditLog.create({
+    const created = await client.auditLog.create({
       data: {
         companyId,
         actorUserId,

@@ -91,8 +91,8 @@ export class DocumentAccountingService {
     { key: "purchaseDiscounts", label: "purchase discounts (خصم مكتسب)", codes: ["5000"], types: [AccountType.INCOME, AccountType.EXPENSE], match: /discount|خصم/i },
   ];
 
-  async getDefaultAccounts(companyId: string) {
-    const accounts = await this.prisma.account.findMany({
+  async getDefaultAccounts(companyId: string, client: Prisma.TransactionClient = this.prisma) {
+    const accounts = await client.account.findMany({
       where: { companyId, isActive: true, deletedAt: null },
       select: { id: true, code: true, name: true, type: true, isSystemAccount: true },
     });
@@ -284,7 +284,7 @@ export class DocumentAccountingService {
     return lines;
   }
 
-  private async buildPaymentLines(payment: any, mapping: any): Promise<any[]> {
+  private async buildPaymentLines(payment: any, mapping: any, client: Prisma.TransactionClient): Promise<any[]> {
     const lines = [];
 
     if (payment.type === "RECEIPT") {
@@ -334,7 +334,7 @@ export class DocumentAccountingService {
 
     // Bank fees
     if (payment.bankAccountId && payment.method !== "CASH") {
-      const bankAccount = await this.prisma.bankAccount.findUnique({
+      const bankAccount = await client.bankAccount.findUnique({
         where: { id: payment.bankAccountId },
       });
       if (bankAccount && bankAccount.fees > 0) {
@@ -679,19 +679,22 @@ export class DocumentAccountingService {
     actorId: string,
     paymentId: string,
     customMapping?: Partial<PaymentAccountingMapping>,
-  ) {
-    const payment = await this.prisma.payment.findFirst({
+    client?: Prisma.TransactionClient,
+  ): Promise<any> {
+    if (!client) return this.prisma.$transaction((tx) => this.postPayment(companyId, actorId, paymentId, customMapping, tx), { timeout: 15000 });
+    await client.$queryRaw`SELECT id FROM "Payment" WHERE id = ${paymentId} AND "companyId" = ${companyId} FOR UPDATE`;
+    const payment = await client.payment.findFirst({
       where: { id: paymentId, companyId },
     });
     if (!payment) throw new NotFoundException("Payment not found");
     if (payment.journalEntryId) throw new BadRequestException("Payment already posted");
 
-    const defaultAccounts = await this.getDefaultAccounts(companyId);
+    const defaultAccounts = await this.getDefaultAccounts(companyId, client);
     const mapping = { ...defaultAccounts, ...customMapping };
 
-    const lines = await this.buildPaymentLines(payment, mapping);
+    const lines = await this.buildPaymentLines(payment, mapping, client);
 
-    const journal = await this.prisma.journal.findFirst({
+    const journal = await client.journal.findFirst({
       where: { companyId, code: "BNK" },
     });
     if (!journal) throw new BadRequestException("Bank journal not configured");
@@ -705,20 +708,20 @@ export class DocumentAccountingService {
       currency: payment.currency,
       sourceType: "payment",
       sourceId: payment.id,
-    });
+    }, client);
 
     // engine signature is (companyId, actorId, entryId): the actor is the user
     // who posted, and it used to be the entry id, which broke postedById
-    const posting = await this.accountingEngine.post(companyId, actorId, entry.id);
+    const posting = await this.accountingEngine.post(companyId, actorId, entry.id, {}, client);
 
-    await this.prisma.payment.update({
+    await client.payment.update({
       where: { id: paymentId },
-      data: { journalEntryId: entry.id },
+      data: { journalEntryId: entry.id, status: "POSTED" },
     });
 
     // the caller needs the state after posting: `entry` is the draft snapshot
     // taken before it, with status DRAFT and postedAt null
-    const posted = await this.prisma.journalEntry.findUnique({
+    const posted = await client.journalEntry.findUnique({
       where: { id: entry.id },
       include: { items: { include: { account: true } }, journal: true },
     });

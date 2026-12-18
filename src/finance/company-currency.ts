@@ -1,3 +1,5 @@
+import { BadRequestException } from "@nestjs/common";
+
 /**
  * The currency a ledger row is booked in when the caller names none.
  *
@@ -12,9 +14,9 @@ export async function resolveCompanyCurrency(prisma: any, companyId: string): Pr
     where: { id: companyId },
     select: { defaultCurrency: true },
   });
-  const currency = company?.defaultCurrency?.trim();
+  const currency = company?.defaultCurrency?.trim().toUpperCase();
   if (!currency) {
-    throw new Error(`Company ${companyId} has no defaultCurrency; refusing to guess a currency`);
+    throw new BadRequestException("حدّد العملة الافتراضية للشركة قبل تسجيل مبلغ.");
   }
   return currency;
 }
