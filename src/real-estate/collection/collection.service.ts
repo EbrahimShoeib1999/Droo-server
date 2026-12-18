@@ -106,16 +106,36 @@ export class CollectionService {
   async listInstallments(companyId: string, query: ListQuery) {
     const where: Prisma.RemInstallmentWhereInput = { companyId };
     if (query.raw?.leaseId) where.leaseId = String(query.raw.leaseId);
-    if (query.raw?.status) {
-      const statuses = String(query.raw.status).split(",").map((value) => value.trim()).filter(Boolean);
-      where.status = statuses.length > 1 ? { in: statuses } : statuses[0];
+    // "overdue" is a fact about the money, not only a stored word. An installment
+    // past its due date is overdue whether a writer flipped its status or not, so
+    // asking for overdue also returns pending and partially paid rows whose date
+    // has passed. The filter used to look for pending/partial alone, which hid
+    // every row the seed had already marked "overdue" and made the arrears read
+    // as zero while 244,000 was outstanding.
+    const overdueAsOf = new Date();
+    const overdueClause: Prisma.RemInstallmentWhereInput = {
+      OR: [
+        { status: "overdue" },
+        { status: { in: ["pending", "partial"] }, dueDate: { lt: overdueAsOf } },
+      ],
+    };
+    const requested = query.raw?.status
+      ? String(query.raw.status).split(",").map((value) => value.trim()).filter(Boolean)
+      : [];
+    const wantsOverdue = requested.includes("overdue") || String(query.raw?.overdueOnly ?? "false") === "true";
+    const otherStatuses = requested.filter((status) => status !== "overdue");
+    if (wantsOverdue) {
+      const parts: Prisma.RemInstallmentWhereInput[] = [overdueClause];
+      if (otherStatuses.length) parts.push({ status: { in: otherStatuses } });
+      where.AND = parts;
+    } else if (otherStatuses.length) {
+      where.status = otherStatuses.length > 1 ? { in: otherStatuses } : otherStatuses[0];
     }
     const dueFrom = dayStart(query.raw?.dueFrom, "dueFrom");
     const dueTo = dayStart(query.raw?.dueTo, "dueTo");
     if (dueFrom || dueTo) where.dueDate = { ...(dueFrom ? { gte: dueFrom } : {}), ...(dueTo ? { lte: dueTo } : {}) };
-    if (String(query.raw?.overdueOnly ?? "false") === "true") {
-      where.dueDate = { ...(where.dueDate as object), lt: new Date() };
-      where.status = { in: ["pending", "partial"] };
+    if (String(query.raw?.overdueOnly ?? "false") === "true" && !dueTo) {
+      where.dueDate = { ...(where.dueDate as object), lt: overdueAsOf };
     }
     if (query.q) {
       where.lease = {
@@ -513,7 +533,10 @@ export class CollectionService {
     const installments = await this.prisma.remInstallment.findMany({
       where: {
         companyId,
-        status: { in: ["pending", "partial"] },
+        // "overdue" is a stored word AND a fact about the money. Rows a writer
+        // already flipped to overdue are the oldest arrears there are, so leaving
+        // them out made the arrears report say zero while 218,000 was outstanding.
+        status: { in: ["pending", "partial", "overdue"] },
         dueDate: { lt: asOf },
         lease: { status: { in: ["active", "expired", "terminated"] } },
       },

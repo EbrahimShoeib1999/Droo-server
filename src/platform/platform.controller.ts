@@ -1979,6 +1979,15 @@ export class PlatformController {
       throw new BadRequestException("Module is not active in the global catalog");
     }
 
+    // A core module is part of every plan and cannot be switched off. Accepting
+    // the call and flipping the row made the screen say "disabled" while the
+    // module kept answering 200, so the operator had no way to tell the truth.
+    if (isCoreModule(moduleKey)) {
+      throw new BadRequestException(
+        `الوحدة "${module.name}" أساسية في كل الخطط ولا يمكن تعطيلها.`,
+      );
+    }
+
     // Platform DENY overrides take precedence — cannot enable while denied, but can disable.
     const override = await this.prisma.platformModuleOverride.findUnique({
       where: { companyId_moduleKey: { companyId, moduleKey } },

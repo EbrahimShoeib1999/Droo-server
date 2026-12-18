@@ -90,7 +90,7 @@ async function main() {
   // ---- the client ----
   const client = await prisma.customer.upsert({
     where: { id: `${AGENCY}-cli-1` },
-    update: {},
+    update: { legalName: "دلتا فودز", accountName: "دلتا فودز" },
     create: {
       id: `${AGENCY}-cli-1`,
       companyId: AGENCY,
@@ -192,7 +192,9 @@ async function main() {
 
   const campaign = await prisma.mktCampaign.upsert({
     where: { companyId_code: { companyId: AGENCY, code: "CMP-2026-01" } },
-    update: {},
+    // re-running the seed repairs an older row: the name and the dates are part
+    // of the demo's story, and a stale copy prints "—" in every date column
+    update: { name: "دلتا فودز — إطلاق الربع الأول", startDate: new Date("2026-01-15"), endDate: new Date("2026-03-31") },
     create: {
       companyId: AGENCY,
       code: "CMP-2026-01",
@@ -392,7 +394,7 @@ async function main() {
   for (const row of extraCampaigns) {
     await prisma.mktCampaign.upsert({
       where: { companyId_code: { companyId: AGENCY, code: row.code } },
-      update: {},
+      update: { name: row.name, startDate: new Date(row.start), endDate: new Date(row.end) },
       create: {
         companyId: AGENCY,
         code: row.code,

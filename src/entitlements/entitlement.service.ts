@@ -242,6 +242,19 @@ export class EntitlementService {
     const blockReason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now);
     if (blockReason) return { moduleKey, allowed: false, reason: blockReason };
 
+    // Suspending or archiving a company is a platform decision about the tenant
+    // itself, so it has to be enforced here - the one path every module guard
+    // asks. It used to be checked only when activating a module, so a suspended
+    // company kept full read and write access to every screen.
+    const company = await this.prisma.company.findUnique({
+      where: { id: sub.companyId },
+      select: { status: true, deletedAt: true },
+    });
+    if (company?.deletedAt) return { moduleKey, allowed: false, reason: "COMPANY_DELETED" };
+    if (company?.status === "SUSPENDED" || company?.status === "ARCHIVED") {
+      return { moduleKey, allowed: false, reason: `COMPANY_${company.status}` };
+    }
+
     const cm = await this.prisma.companyModule.findUnique({
       where: { companyId_moduleKey: { companyId: sub.companyId, moduleKey } },
     });
