@@ -63,7 +63,9 @@ export class TaskFilterDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(200)
+  // The kanban board has no paging: it asks for the whole board in one call and
+  // a cap below what it asks for made every board load answer 400 first.
+  @Max(500)
   // no initializer: a default here would always win over the `limit` alias
   pageSize?: number;
 
@@ -76,7 +78,7 @@ export class TaskFilterDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(200)
+  @Max(500)
   limit?: number;
 
   @IsOptional()
