@@ -1540,6 +1540,11 @@ model Invoice {
   reversalJournalEntryId String?
   reversedAt         DateTime?
   cancelReason       String?
+  // the public link the buyer's QR points at: a token the screen mints once and
+  // the server stores, so the same invoice always resolves to the same page and
+  // sharing a posted document never edits a number
+  shareToken         String?          @unique
+  pdfUrl             String?
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
   deletedAt          DateTime?

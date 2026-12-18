@@ -429,8 +429,10 @@ export class InvoicesService {
   }
 
   async findOne(id: string, companyId: string) {
+    // A link to an invoice may carry either the row id or the number printed on
+    // the paper; both resolve to the same invoice inside the company.
     const invoice = await this.prisma.invoice.findFirst({
-      where: { id, companyId },
+      where: { companyId, OR: [{ id }, { invoiceNumber: id }] },
       include: { items: true, customer: true, payments: true },
     });
     if (!invoice || invoice.deletedAt) {
@@ -463,13 +465,35 @@ export class InvoicesService {
     };
   }
 
-  async update(id: string, data: Partial<CreateInvoiceDto>, companyId: string, actorId?: string) {
+  async update(
+    id: string,
+    data: Partial<CreateInvoiceDto> & { shareToken?: string; pdfUrl?: string },
+    companyId: string,
+    actorId?: string,
+  ) {
     const invoice = await this.prisma.invoice.findFirst({
       where: { id, companyId },
       include: { items: true },
     });
     if (!invoice || invoice.deletedAt) {
       throw new NotFoundException("Invoice not found");
+    }
+
+    // Sharing a document is not editing it. The screen mints a public token for
+    // the QR and stores the rendered PDF url; both are metadata about how the
+    // invoice is handed over, so a posted invoice may receive them. Every other
+    // field stays frozen once the invoice carries a journal entry.
+    const shareFields = ["shareToken", "pdfUrl"];
+    const touched = Object.keys(data ?? {}).filter((key) => (data as any)[key] !== undefined);
+    const shareOnly = touched.length > 0 && touched.every((key) => shareFields.includes(key));
+    if (shareOnly) {
+      return this.prisma.invoice.update({
+        where: { id, companyId },
+        data: {
+          ...(data.shareToken !== undefined && { shareToken: data.shareToken }),
+          ...(data.pdfUrl !== undefined && { pdfUrl: data.pdfUrl }),
+        },
+      });
     }
 
     if (invoice.journalEntryId || !["DRAFT", "PENDING", "SENT"].includes(invoice.status)) {

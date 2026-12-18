@@ -20,6 +20,7 @@ import {
   IsIn,
   IsDateString,
   Length,
+  MaxLength,
 } from "class-validator";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { InvoicesService } from "./invoices.service.js";
@@ -162,6 +163,19 @@ export class UpdateInvoiceBody {
   @IsOptional()
   @IsString()
   termsAndConditions?: string;
+
+  // sharing metadata: the public token behind the buyer's QR link and the
+  // rendered PDF url. Kept on the invoice so the link survives a reload, and
+  // accepted on posted invoices because sharing edits no number.
+  @IsOptional()
+  @IsString()
+  @Length(8, 200)
+  shareToken?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  pdfUrl?: string;
 }
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
