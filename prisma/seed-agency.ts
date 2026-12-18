@@ -379,6 +379,80 @@ async function main() {
     },
   });
 
+  // ---- more campaigns, in different states, so the list shows a pipeline ----
+  const extraCampaigns = [
+    { code: "CMP-2026-02", name: "Delta Foods — حملة رمضان", status: "completed", budget: 120000, channels: ["instagram", "facebook"] },
+    { code: "CMP-2026-03", name: "Delta Foods — ترويج المنتج الجديد", status: "paused", budget: 80000, channels: ["tiktok"] },
+  ];
+  for (const row of extraCampaigns) {
+    await prisma.mktCampaign.upsert({
+      where: { companyId_code: { companyId: AGENCY, code: row.code } },
+      update: {},
+      create: {
+        companyId: AGENCY,
+        code: row.code,
+        name: row.name,
+        clientId: client.id,
+        channels: row.channels,
+        status: row.status,
+        budgetAmount: D(row.budget),
+        currency: "EGP",
+        budgetRevisions: [],
+        statusHistory: [{ at: "2026-11-01T09:00:00.000Z", status: row.status, by: "usr-agency-manager" }],
+      },
+    });
+  }
+
+  // ---- staff salaries: the report prices an hour from the salary, so without
+  // an employee row the logged time costs nothing and the margin looks unreal.
+  const staff = [
+    { id: "emp-agency-am", userId: "usr-agency-am", first: "أحمد", last: "فؤاد", title: "Account Manager", salary: 24000 },
+    { id: "emp-agency-mgr", userId: "usr-agency-manager", first: "منى", last: "الشاذلي", title: "Agency Director", salary: 45000 },
+  ];
+  for (const person of staff) {
+    await prisma.employee.upsert({
+      where: { id: person.id },
+      update: {},
+      create: {
+        id: person.id,
+        userId: person.userId,
+        companyId: AGENCY,
+        employeeNumber: person.id.toUpperCase(),
+        jobTitle: person.title,
+        firstName: person.first,
+        lastName: person.last,
+        employmentStatus: "ACTIVE",
+        joiningDate: day("2026-01-01"),
+        salary: D(person.salary),
+        currency: "EGP",
+      },
+    });
+  }
+
+  // ---- logged time, so the profitability report has a cost to subtract ----
+  const timeEntries = [
+    { id: "te-1", user: "usr-agency-am", minutes: 480, billable: true, start: "2026-12-02T09:00:00.000Z" },
+    { id: "te-2", user: "usr-agency-manager", minutes: 240, billable: true, start: "2026-12-03T10:00:00.000Z" },
+    { id: "te-3", user: "usr-agency-am", minutes: 180, billable: false, start: "2026-12-04T11:00:00.000Z" },
+  ];
+  for (const entry of timeEntries) {
+    await prisma.mktTimeEntry.upsert({
+      where: { id: `${AGENCY}-${entry.id}` },
+      update: {},
+      create: {
+        id: `${AGENCY}-${entry.id}`,
+        companyId: AGENCY,
+        userId: entry.user,
+        projectId: project.id,
+        startedAt: new Date(entry.start),
+        minutes: entry.minutes,
+        billable: entry.billable,
+        hourlyRate: D(600),
+        currency: "EGP",
+      },
+    });
+  }
+
   // ---- the retainer that keeps the lights on ----
   const retainer = await prisma.mktRetainer.upsert({
     where: { companyId_code: { companyId: AGENCY, code: "RET-DELTA" } },

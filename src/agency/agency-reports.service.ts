@@ -38,6 +38,18 @@ export class AgencyReportsService {
    * against it, and the response says so instead of splitting the client's
    * invoices across projects by a rule nobody agreed to.
    */
+  /**
+   * A report with no invoices still has to name a currency: the tenant's own,
+   * never a hardcoded one, so an Egyptian company does not read its figures in SAR.
+   */
+  private async companyCurrency(companyId: string): Promise<string> {
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { defaultCurrency: true },
+    });
+    return company?.defaultCurrency ?? "SAR";
+  }
+
   async profitability(companyId: string, query: ProfitabilityQuery = {}) {
     const groupBy = query.groupBy ?? "client";
     if (groupBy !== "client" && groupBy !== "project") {
@@ -258,7 +270,7 @@ export class AgencyReportsService {
       groupBy,
       from: from.toISOString(),
       to: to.toISOString(),
-      currency: invoices[0]?.currency ?? "SAR",
+      currency: invoices[0]?.currency ?? (await this.companyCurrency(companyId)),
       revenueBasis: groupBy === "client" ? "invoices" : "billable_time",
       assumptions: {
         hourlyCost: `salary / ${WORKING_DAYS_PER_MONTH} / ${HOURS_PER_WORK_DAY}`,

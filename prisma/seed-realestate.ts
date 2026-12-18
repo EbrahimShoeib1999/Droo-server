@@ -269,6 +269,84 @@ async function seedDeveloper() {
     create: { id: `${contract.id}-comm`, companyId: DEV, contractId: contract.id, agentId: "usr-dev-agent", amount: D(67000), currency: "EGP", status: "pending" },
   });
 
+  // ---- a live lease with money on it ----
+  // The demo has to show rent being billed and collected, not an empty screen:
+  // four monthly installments, two paid, one overdue, one ahead.
+  const leaseUnit = await prisma.remUnit.findFirst({
+    where: { companyId: DEV },
+    orderBy: { code: "asc" },
+    select: { id: true, code: true, propertyId: true, buildingId: true },
+  });
+  if (leaseUnit) {
+    const lease = await prisma.remLease.upsert({
+      where: { companyId_code: { companyId: DEV, code: "LS-1001" } },
+      update: {},
+      create: {
+        companyId: DEV,
+        code: "LS-1001",
+        unitId: leaseUnit.id,
+        propertyId: leaseUnit.propertyId,
+        tenantName: "ياسمين عادل",
+        tenantPhone: "+201000000030",
+        tenantEmail: "yasmine@example.com",
+        status: "active",
+        startDate: day("2026-09-01"),
+        endDate: day("2027-08-31"),
+        annualRent: D(144000),
+        currency: "EGP",
+        paymentFrequency: "monthly",
+        depositAmount: D(12000),
+        activatedAt: day("2026-09-01"),
+      },
+    });
+
+    const installments = [
+      { seq: 1, due: "2026-09-01", amount: 12000, paid: 12000, status: "paid" },
+      { seq: 2, due: "2026-10-01", amount: 12000, paid: 12000, status: "paid" },
+      { seq: 3, due: "2026-11-01", amount: 12000, paid: 0, status: "overdue" },
+      { seq: 4, due: "2026-12-01", amount: 12000, paid: 0, status: "pending" },
+    ];
+    for (const row of installments) {
+      await prisma.remInstallment.upsert({
+        where: { id: `${lease.id}-i${row.seq}` },
+        update: {},
+        create: {
+          id: `${lease.id}-i${row.seq}`,
+          companyId: DEV,
+          leaseId: lease.id,
+          sequenceNo: row.seq,
+          dueDate: day(row.due),
+          amount: D(row.amount),
+          paidAmount: D(row.paid),
+          status: row.status,
+        },
+      });
+    }
+
+    await prisma.remPayment.upsert({
+      where: { companyId_code: { companyId: DEV, code: "RCP-1001" } },
+      update: {},
+      create: {
+        companyId: DEV,
+        code: "RCP-1001",
+        leaseId: lease.id,
+        amount: D(24000),
+        method: "bank_transfer",
+        reference: "TRF-99821",
+        paidAt: day("2026-10-02"),
+        status: "posted",
+        idempotencyKey: "seed-rcp-1001",
+        recordedById: "usr-dev-manager",
+        allocations: [
+          { installmentId: `${lease.id}-i1`, amount: 12000 },
+          { installmentId: `${lease.id}-i2`, amount: 12000 },
+        ],
+      },
+    });
+
+    await prisma.remUnit.update({ where: { id: leaseUnit.id }, data: { occupancyStatus: "occupied" } });
+  }
+
   // ---- WhatsApp channel: one account and a live-looking conversation ----
   // The inbox is the one screen a demo audience judges instantly, and an empty
   // list says "not built" even when everything behind it works.
