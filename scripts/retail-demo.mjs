@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 const API = process.env.API_URL ?? "http://127.0.0.1:3001/api/v1";
 const COMPANY_ID = "cmp-demo-sa";
 const EMAIL = "demo.owner@droo.local";
-const PASSWORD = "Demo!Pass#2026";
+const PASSWORD = process.env.DROO_DEMO_PASSWORD ?? "Demo!Pass#2026";
 
 try {
   for (const line of readFileSync(new URL("../.env", import.meta.url), "utf8").split("\n")) {
