@@ -763,6 +763,10 @@ model DeductionCase {
   @@unique([employeeId, periodKey, thresholdId])
   @@index([companyId, periodKey])
   @@index([companyId, status])
+  // These two are created by 20261218010000_deduction_reversal_link. They are
+  // declared here as well, or the next `migrate dev` generates a DROP for them.
+  @@index([journalId])
+  @@index([reversedByCaseId])
 }
 
 model DailyReport {

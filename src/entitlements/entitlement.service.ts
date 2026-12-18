@@ -495,7 +495,17 @@ export class EntitlementService {
       (!override.startsAt || override.startsAt <= now) &&
       (!override.expiresAt || override.expiresAt > now);
     if (activeOverride && override.overrideType === "DENY") {
-      throw new ForbiddenException(`Module "${module.name}" is platform-denied for this company`);
+      // Clearing the platform's DENY is restoring the tenant's own toggle, not a
+      // new grant: it happens whatever the plan includes, otherwise a module
+      // denied once could never be enabled again.
+      await this.prisma.platformModuleOverride.delete({
+        where: { companyId_moduleKey: { companyId, moduleKey } },
+      });
+      return this.prisma.companyModule.upsert({
+        where: { companyId_moduleKey: { companyId, moduleKey } },
+        create: { companyId, moduleKey, isEnabled: true, updatedByUserId: actorUserId ?? null },
+        update: { isEnabled: true, updatedByUserId: actorUserId ?? null },
+      });
     }
 
     const entitled =

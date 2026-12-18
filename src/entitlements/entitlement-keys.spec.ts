@@ -10,7 +10,7 @@ import {
 
 describe("entitlement-keys", () => {
   it("core modules are the approved set", () => {
-    expect([...CORE_MODULE_KEYS]).toEqual(["crm", "tasks", "hr_core", "finance", "projects"]);
+    expect([...CORE_MODULE_KEYS]).toEqual(["crm", "tasks", "hr_core", "finance", "projects", "payroll"]);
   });
 
   it("optional add-ons are real_estate + agency only", () => {

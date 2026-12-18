@@ -273,27 +273,51 @@ export class LeasesService {
     if (openLease) {
       throw new ConflictException(`الوحدة عليها عقد مفتوح بالفعل (${openLease.code}). اقفل العقد ده قبل ما تعمل عقد جديد`);
     }
-    const lease = await this.prisma.remLease.create({
-      data: {
-        companyId,
-        propertyId: unit.propertyId ?? null,
-        unitId: unit.id,
-        code,
-        tenantName: dto.tenantName,
-        tenantPhone: dto.tenantPhone,
-        tenantEmail: dto.tenantEmail,
-        tenantCustomerId: dto.tenantCustomerId,
-        status: "draft",
-        startDate,
-        endDate,
-        annualRent,
-        currency: dto.currency ?? unit.currency ?? "SAR",
-        paymentFrequency: dto.paymentFrequency ?? "monthly",
-        depositAmount,
-        terms: dto.terms,
-      },
-      include: LEASE_INCLUDE,
-    });
+    let lease;
+    try {
+      lease = await this.prisma.remLease.create({
+        data: {
+          companyId,
+          propertyId: unit.propertyId ?? null,
+          unitId: unit.id,
+          code,
+          tenantName: dto.tenantName,
+          tenantPhone: dto.tenantPhone,
+          tenantEmail: dto.tenantEmail,
+          tenantCustomerId: dto.tenantCustomerId,
+          status: "draft",
+          startDate,
+          endDate,
+          annualRent,
+          currency: dto.currency ?? unit.currency ?? "SAR",
+          paymentFrequency: dto.paymentFrequency ?? "monthly",
+          depositAmount,
+          terms: dto.terms,
+        },
+        include: LEASE_INCLUDE,
+      });
+    } catch (error) {
+      // Two people taking the same unit at the same moment both pass the check
+      // above; the database's partial unique index is what actually decides. The
+      // loser gets the same Arabic sentence, not "This value already exists".
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const rival = await this.prisma.remLease.findFirst({
+          where: {
+            companyId,
+            unitId: unit.id,
+            status: { notIn: ["terminated", "expired", "cancelled", "rejected"] },
+          },
+          select: { code: true },
+        });
+        if (rival) {
+          throw new ConflictException(
+            `الوحدة عليها عقد مفتوح بالفعل (${rival.code}). اقفل العقد ده قبل ما تعمل عقد جديد`,
+          );
+        }
+        throw new ConflictException("تعذّر حجز كود عقد جديد دلوقتي، جرّب تاني");
+      }
+      throw error;
+    }
 
     await this.audit.log({
       companyId,
@@ -381,6 +405,11 @@ export class LeasesService {
 
     try {
       const result = await this.prisma.$transaction(async (tx) => {
+        // One active lease per unit has to survive two people pressing "activate"
+        // at the same moment. The rival lookup alone races: both transactions
+        // read "no rival" and both activate. Locking the unit row first makes the
+        // second activation wait, then see the first one.
+        await tx.$executeRaw`SELECT id FROM "RemUnit" WHERE id = ${lease.unitId} FOR UPDATE`;
         const rival = await tx.remLease.findFirst({
           where: { companyId, unitId: lease.unitId, id: { not: lease.id }, status: { in: ["active", "renewed"] } },
         });
@@ -388,7 +417,7 @@ export class LeasesService {
           if (rival.endDate <= lease.startDate) {
             await tx.remLease.update({ where: { id: rival.id }, data: { status: "expired" } });
           } else {
-            conflictForm(`Unit already has lease ${rival.code} running until ${rival.endDate.toISOString()}`);
+            conflictForm(`الوحدة عليها عقد شغّال (${rival.code}) لحد ${rival.endDate.toISOString().slice(0, 10)}. اقفله أو استنى ينتهي`);
           }
         }
 
@@ -439,7 +468,7 @@ export class LeasesService {
       return this.presentation(result);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        conflictForm("Unit already has an active lease");
+        conflictForm("الوحدة عليها عقد شغّال بالفعل. اقفله قبل ما تفعّل عقد جديد");
       }
       throw error;
     }

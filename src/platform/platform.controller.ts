@@ -1917,16 +1917,33 @@ export class PlatformController {
       throw new ForbiddenException("Cannot activate modules: company subscription has expired");
     }
 
+    // The switch has to work in both directions: disable writes a DENY override
+    // that wins over the plan, so enable has to clear it BEFORE the plan check.
+    // Otherwise a module switched off from this console can never be switched
+    // back on: enable would answer 403 for a module the plan does not include,
+    // and the console would be a one-way door. Restoring a toggle is not a new
+    // grant, so a cleared DENY does not need plan entitlement; the tenant still
+    // gets 403 afterwards, with reason PLAN_NOT_INCLUDED, which is the truth.
+    const existingOverride = await this.prisma.platformModuleOverride.findUnique({
+      where: { companyId_moduleKey: { companyId, moduleKey } },
+    });
+    const denyIsActive =
+      existingOverride?.overrideType === "DENY" &&
+      (!existingOverride.startsAt || existingOverride.startsAt <= new Date()) &&
+      (!existingOverride.expiresAt || existingOverride.expiresAt > new Date());
+    if (denyIsActive) {
+      await this.prisma.platformModuleOverride.delete({
+        where: { companyId_moduleKey: { companyId, moduleKey } },
+      });
+    }
+
     // Plan entitlement check
     const planEnts = (sub.plan as any)?.entitlements ?? [];
     const entitled = planEnts.some((e: any) => e.moduleKey === moduleKey && e.isIncluded);
-    if (!entitled) {
+    if (!entitled && !denyIsActive) {
       // Check for a platform GRANT override
-      const override = await this.prisma.platformModuleOverride.findUnique({
-        where: { companyId_moduleKey: { companyId, moduleKey } },
-      });
-      const activeOverride = override && (!override.startsAt || override.startsAt <= new Date()) && (!override.expiresAt || override.expiresAt > new Date());
-      if (!activeOverride || override.overrideType !== "GRANT") {
+      const activeOverride = existingOverride && (!existingOverride.startsAt || existingOverride.startsAt <= new Date()) && (!existingOverride.expiresAt || existingOverride.expiresAt > new Date());
+      if (!activeOverride || existingOverride.overrideType !== "GRANT") {
         throw new ForbiddenException(`Module "${module.name}" is not included in the company's plan entitlement`);
       }
     }
@@ -1934,18 +1951,6 @@ export class PlatformController {
     // Company status gating
     if (company.status === "SUSPENDED" || company.status === "ARCHIVED") {
       throw new ForbiddenException(`Cannot activate modules: company is ${company.status}`);
-    }
-
-    // The switch has to work in both directions: disable writes a DENY override
-    // that wins over the plan, so enable has to clear it or the module stays
-    // closed with the screen saying it is on.
-    const existingDeny = await this.prisma.platformModuleOverride.findUnique({
-      where: { companyId_moduleKey: { companyId, moduleKey } },
-    });
-    if (existingDeny?.overrideType === "DENY") {
-      await this.prisma.platformModuleOverride.delete({
-        where: { companyId_moduleKey: { companyId, moduleKey } },
-      });
     }
 
     const cm = await this.prisma.companyModule.upsert({
@@ -2822,7 +2827,12 @@ export class PlatformController {
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("notifications/:id/read")
   async markNotificationRead(@Param("id") id: string) {
-    await this.prisma.platformNotification.update({ where: { id }, data: { read: true } });
+    // update() on a missing row throws P2025, which surfaced as a 500. A
+    // notification that is not there is a 404, and the app can say so.
+    const result = await this.prisma.platformNotification.updateMany({ where: { id }, data: { read: true } });
+    if (result.count === 0) {
+      throw new NotFoundException({ message: "الإشعار ده مش موجود", code: "NOTIFICATION_NOT_FOUND" });
+    }
     return { id, read: true };
   }
 
