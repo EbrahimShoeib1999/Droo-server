@@ -65,6 +65,21 @@ export function roleHasPermission(role: PlatformRole | null, permission: Platfor
   return ROLE_PERMISSIONS[role]?.includes(permission) ?? false;
 }
 
+/** Does this role hold any write permission at all? A read-only role (AUDITOR)
+ *  must never reach a write route, even one that forgot to declare which
+ *  permission it needs. */
+export function roleHasAnyWrite(role: PlatformRole | null): boolean {
+  if (!role) return false;
+  return (ROLE_PERMISSIONS[role] ?? []).some(
+    (permission) =>
+      permission.endsWith(".write") ||
+      permission === "staff.manage" ||
+      permission === "sessions.revoke" ||
+      permission === "impersonation.start" ||
+      permission === "operations.manage",
+  );
+}
+
 /** All permissions for a role (used by the staff/roles UI). */
 export function permissionsForRole(role: PlatformRole | null): PlatformPermission[] {
   if (!role) return [];
