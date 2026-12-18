@@ -35,10 +35,14 @@ describeSafe("Agency (e2e)", () => {
   });
 
   it("enforces the agency entitlement", async () => {
-    const a = await auth(A.token).post("/api/v1/agency/campaigns").send({ name: "Launch", clientId: A.userId, budgetAmount: 1000, currency: "SAR" });
+    // a campaign belongs to a CRM customer, not to a user id
+    const customer = await auth(A.token).post("/api/v1/crm/customers").send({ name: `Client ${suffix}`, type: "COMPANY" });
+    const clientId = customer.body?.data?.id;
+    expect(clientId).toBeTruthy();
+    const a = await auth(A.token).post("/api/v1/agency/campaigns").send({ name: "Launch", clientId, budgetAmount: 1000, currency: "SAR" });
     expect(a.status).toBe(201);
     campaignId = a.body.data.id;
-    const b = await auth(B.token).post("/api/v1/agency/campaigns").send({ name: "X", clientId: B.userId });
+    const b = await auth(B.token).post("/api/v1/agency/campaigns").send({ name: "X", clientId });
     expect(b.status).toBe(403);
   });
 

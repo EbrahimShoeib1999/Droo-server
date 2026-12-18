@@ -11,10 +11,10 @@ _كل رقم هنا من أمر تشغيل حقيقي، مش تقدير._
 
 | القياس | الأمر | النتيجة |
 |---|---|---|
-| اختبارات الباك (unit) | `PATH=~/node24/bin:$PATH node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs` | **٥٥ suite / ٥٤٧ اختبار — كلها PASS** |
+| اختبارات الباك (unit) | `PATH=~/node24/bin:$PATH node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs` | **٦٣ suite / ٦٥١ اختبار — كلها PASS** |
 | بناء الباك | `npm run build` (tsc + esm-check) | **PASS** |
 | قاعدة من الصفر | `npx prisma migrate deploy` على قاعدة فاضية | **٣٢ migration → ١٨٦ جدول** |
-| اختبارات العقارات e2e (HTTP حقيقي) | `test/real-estate.e2e-spec.ts` على `darrow_test` | ٢/٣ PASS (الثالث قيد الإصلاح: توكنات/تدفّق دفع) |
+| اختبارات العقارات e2e (HTTP حقيقي على Postgres) | `test/real-estate.e2e-spec.ts` + `real-estate-sales.e2e-spec.ts` + `real-estate-reports.e2e-spec.ts` على `darrow_test` | **٢٨/٢٨ PASS** (3 suites) |
 | الفرونت | `vite dev` | **٢٠٠** (البناء الإنتاجي على الجهاز ده مستحيل — OOM على ٢ جيجا، مسجل كقيد بيئي) |
 | baseline قبل الشغل | نفس أمر الاختبارات | ٣٣/٤٤ suite · ٤١١/٤٤٥ اختبار |
 
@@ -95,3 +95,15 @@ _كل رقم هنا من أمر تشغيل حقيقي، مش تقدير._
 6. الصناعة بتختار الافتراضيات فقط؛ السلوك بيحدده الموديولات المفعّلة (ممنوع `if (industry === ...)` في منطق العمل).
 7. كل migration additive؛ أي تغيير هدّام يتسجل BLOCKED.
 8. جدول الأقساط = إجمالي العقد، والمقدم أول صف فيه (`isDownPayment`).
+
+## ٧. حالة الـe2e بالتفصيل (آخر تشغيل)
+
+| Suite | النتيجة |
+|---|---|
+| `real-estate.e2e-spec.ts` | ٣/٣ PASS — بوابة الموديول، دورة عقار→وحدة→عقد→دفعة، idempotency، رفض حقول غريبة |
+| `real-estate-sales.e2e-spec.ts` | ١٥/١٥ PASS — منها ٦ حجوزات متزامنة → واحد، ٦ عقود متزامنة → واحد، جدول أقساط = الإجمالي، عكس دفعة مرحّلة |
+| `real-estate-reports.e2e-spec.ts` | ١٠/١٠ PASS — الإشغال، المبيعات، التحصيل، المتأخرات، ربحية المشروع، كشف المالك، وتوقيت الشركة |
+| `agency.e2e-spec.ts` | **١/٣** — الاختبارات القديمة بتستخدم `clientId` = معرّف مستخدم؛ الـAPI بيطلب عميل CRM حقيقي. مسجّل كبند إصلاح (مش عيب في كود S7) |
+
+**ملاحظة بيئية:** قاعدة الاختبار محتاجة `max_connections=300` (كل تطبيق Nest بيفتح pool)، والأمر:
+`pg_ctl -D ~/pgdata restart -o "-p 5433 -c max_connections=300"`.
