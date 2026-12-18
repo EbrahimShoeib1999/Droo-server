@@ -95,3 +95,12 @@ _آخر تحديث: ١٨ ديسمبر ٢٠٢٦ — ١:٥٥ ص_
 5. الباك محتاج preview deployment كمان، مع الالتزام بحد ١٠٠ نشر/يوم.
 
 **خطة مقترحة:** Neon branch للـpreview → prisma migrate deploy عليه → Vercel project للباك من الفرع (env: DATABASE_URL للفرع) → Vercel preview للفرونت بـVITE_API_URL → اختبار دخول حقيقي → أرشيف zip للريبوين.
+
+## ١٨/١٢ — ٢:١٦ ص · S3 (المبيعات) مدموج
+
+- patch S3 اتطبّق: `cedc5b2` — leads/viewings/offers/reservations (بانتهاء) / عقود بيع بجدول أقساط دقيق / تحصيل بعكس / عمولات.
+- `SalesModule` مسجّل في `app.module.ts` (السطر اللي طلبه).
+- **فجوات الـschema اتقفلت:** `RemReceipt.voidedAt/voidReason`، `RemCommission.contract` relation، `RemSaleInstallment.isDownPayment`.
+- **قرار معتمد:** جدول الأقساط = إجمالي العقد، والمقدم أول صف (`isDownPayment=true`، تاريخه `plan.startDate`)، وبعده `installmentsCount` صف على الباقي. ده اللي يخلي «الجدول = الإجمالي» صحيح، والفرونت يبني عليه.
+- **السويت الكامل: ٥٥/٥٥ suite · ٥٤٧/٥٤٧ اختبار PASS.**
+- seed جديد: `prisma/seed-realestate.ts` — مستأجر تطوير (`cmp-demo-dev`: مشروع + ٢٠ وحدة + عقد بيع + ٢٤ قسط) ومستأجر إدارة أملاك (`cmp-demo-pm`: ٦ وحدات + عقدين إيجار + ١٢ قسط لكل + صيانة + خدمة). دخول: `dev.manager@droo.local` / `pm.manager@droo.local` بكلمة `Demo!Pass#2026`.

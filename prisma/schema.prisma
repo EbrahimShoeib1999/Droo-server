@@ -4423,6 +4423,7 @@ model RemSaleContract {
   plan              RemInstallmentPlan?
   installments      RemSaleInstallment[]
   payments          RemPayment[]
+  commissions       RemCommission[]
 
   @@unique([companyId, code])
   @@index([companyId, unitId, status])
@@ -4450,11 +4451,12 @@ model RemSaleInstallment {
   id         String    @id @default(cuid())
   companyId  String
   contractId String
-  sequenceNo Int
-  dueDate    DateTime
-  amount     Decimal   @db.Decimal(14, 2)
-  paidAmount Decimal   @default(0) @db.Decimal(14, 2)
-  status     String    @default("pending")
+  sequenceNo    Int
+  dueDate       DateTime
+  amount        Decimal   @db.Decimal(14, 2)
+  paidAmount    Decimal   @default(0) @db.Decimal(14, 2)
+  status        String    @default("pending")
+  isDownPayment Boolean   @default(false)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
@@ -4478,6 +4480,7 @@ model RemCommission {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contract    RemSaleContract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
 
   @@index([companyId, status, agentId])
 }
@@ -4493,6 +4496,8 @@ model RemReceipt {
   issuedById String?
   partyName  String
   notes      String?
+  voidedAt   DateTime?
+  voidReason String?
   createdAt  DateTime @default(now())
   company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
