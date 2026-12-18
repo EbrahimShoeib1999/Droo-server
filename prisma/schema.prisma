@@ -3211,6 +3211,7 @@ model RemOwnership {
   id             String      @id @default(cuid())
   companyId      String
   propertyId     String
+  ownerId        String?
   ownerName      String
   ownerType      String      @default("individual")
   sharePercent   Float       @default(100)
@@ -3223,8 +3224,10 @@ model RemOwnership {
   updatedAt      DateTime    @updatedAt
   company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
   property       RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  owner          RemOwner?   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
 
   @@index([companyId, propertyId])
+  @@index([ownerId])
 }
 
 model RemLease {
@@ -3247,6 +3250,7 @@ model RemLease {
   terms            String?
   activatedAt      DateTime?
   terminatedAt     DateTime?
+  renewedFromId    String?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
   deposits         RemDeposit[]
@@ -3255,9 +3259,12 @@ model RemLease {
   property         RemProperty?     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   unit             RemUnit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
   payments         RemPayment[]
+  renewedFrom      RemLease?        @relation("LeaseRenewal", fields: [renewedFromId], references: [id], onDelete: SetNull)
+  renewals         RemLease[]       @relation("LeaseRenewal")
 
   @@unique([companyId, code])
   @@index([companyId, unitId, status])
+  @@index([renewedFromId])
 }
 
 model RemInstallment {
@@ -4214,12 +4221,39 @@ model RemOwner {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  agreements  RemManagementAgreement[]
-  statements  RemOwnerStatement[]
-  unitShares  RemUnitOwnership[]
+  agreements    RemManagementAgreement[]
+  statements    RemOwnerStatement[]
+  unitShares    RemUnitOwnership[]
+  propertyShares RemOwnership[]
+  payouts       RemOwnerPayout[]
 
   @@unique([companyId, code])
   @@index([companyId, archived])
+}
+
+/// A payout to an owner: how the money actually left (transfer, cheque, cash),
+/// with the bank/cheque reference kept for reconciliation. `RemOwnerStatement`
+/// only records that the statement was settled.
+model RemOwnerPayout {
+  id          String    @id @default(cuid())
+  companyId   String
+  ownerId     String
+  statementId String?
+  amount      Decimal   @db.Decimal(14, 2)
+  currency    String    @default("SAR")
+  method      String    @default("bank_transfer") // bank_transfer | cheque | cash
+  reference   String?
+  paidAt      DateTime  @default(now())
+  notes       String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  owner       RemOwner  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  statement   RemOwnerStatement? @relation(fields: [statementId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, ownerId, paidAt])
+  @@index([statementId])
 }
 
 model RemManagementAgreement {
@@ -4282,6 +4316,8 @@ model RemOwnerStatement {
   owner          RemOwner  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, code])
+  payouts     RemOwnerPayout[]
+
   @@index([companyId, ownerId, status])
 }
 

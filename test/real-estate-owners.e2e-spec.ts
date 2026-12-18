@@ -185,7 +185,7 @@ describeSafe("Real Estate S2 — owners, shares, statements, payouts (e2e)", () 
           tenantName: "Tenant",
           startDate: new Date(Date.now() - 30 * 86400000).toISOString(),
           endDate: new Date(Date.now() + 335 * 86400000).toISOString(),
-          annualRent: 12000,
+          annualRent: "12000.00",
         })
     ).body.data;
     const activated = await auth(A.token).post(`/api/v1/real-estate/leases/${lease.id}/activate`);
@@ -193,7 +193,7 @@ describeSafe("Real Estate S2 — owners, shares, statements, payouts (e2e)", () 
 
     const payment = await auth(A.token)
       .post("/api/v1/real-estate/payments")
-      .send({ leaseId: lease.id, amount: 1000, idempotencyKey: `pay-${suffix}` });
+      .send({ leaseId: lease.id, amount: "1000.00", idempotencyKey: `pay-${suffix}` });
     expect(payment.status).toBe(201);
 
     // ---- an approved expense on the unit: 200.00, owner A bears 50% ----
