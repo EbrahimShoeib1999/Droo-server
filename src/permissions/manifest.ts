@@ -67,6 +67,10 @@ export const PERMISSION_ATOMS = [
   "facilities.view",
   "facilities.manage",
   "facilities.delete",
+  "portals.retail",
+  "retail.view",
+  "retail.manage",
+  "retail.sell",
   "portals.agency",
   "marketing.view",
   "marketing.manage",
@@ -159,6 +163,10 @@ export const ROLE_ORDER = [
 
 export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
   platform_admin: [
+    "portals.retail",
+    "retail.view",
+    "retail.manage",
+    "retail.sell",
     "portals.tasks",
     "portals.crm",
     "portals.people",
@@ -274,6 +282,10 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.post",
   ],
   super_admin: [
+    "portals.retail",
+    "retail.view",
+    "retail.manage",
+    "retail.sell",
     "portals.tasks",
     "portals.crm",
     "portals.people",
@@ -389,6 +401,10 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.post",
   ],
   admin: [
+    "portals.retail",
+    "retail.view",
+    "retail.manage",
+    "retail.sell",
     "portals.tasks",
     "portals.crm",
     "portals.people",
@@ -503,6 +519,10 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.post",
   ],
   manager: [
+    "portals.retail",
+    "retail.view",
+    "retail.manage",
+    "retail.sell",
     "portals.tasks",
     "portals.crm",
     "portals.people",
@@ -610,6 +630,9 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.manage",
   ],
   employee: [
+    "portals.retail",
+    "retail.view",
+    "retail.sell",
     "portals.tasks",
     "portals.crm",
     "portals.people",
@@ -641,6 +664,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "custom_modules.update",
   ],
   viewer: [
+    "retail.view",
     "tasks.view",
     "portals.crm",
     "portals.chat",

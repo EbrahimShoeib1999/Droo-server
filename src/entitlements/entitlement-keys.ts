@@ -12,6 +12,7 @@
  */
 
 export const REAL_ESTATE_MODULE_KEY = "real_estate";
+export const RETAIL_MODULE_KEY = "retail";
 export const AGENCY_MODULE_KEY = "agency";
 
 /** Core company-management modules — required on every plan. */
@@ -25,7 +26,7 @@ export const CORE_MODULE_KEYS = [
 ] as const;
 
 /** Optional, independently-enabled per-company add-ons. */
-export const OPTIONAL_ADDON_MODULE_KEYS = [REAL_ESTATE_MODULE_KEY, AGENCY_MODULE_KEY] as const;
+export const OPTIONAL_ADDON_MODULE_KEYS = [REAL_ESTATE_MODULE_KEY, AGENCY_MODULE_KEY, RETAIL_MODULE_KEY] as const;
 
 /** Shared capabilities — not paid add-ons. */
 export const SHARED_MODULE_KEYS = ["chat", "meetings", "notifications", "whatsapp"] as const;

@@ -357,6 +357,10 @@ export class DocumentSequencesService {
     bank_reconciliation: "REC-",
     payroll: "PAY-",
     sales_return: "SR-",
+    retail_sale: "POS-",
+    retail_return: "PRT-",
+    retail_transfer: "TRF-",
+    retail_count: "CNT-",
   };
 
   async getNextNumber(companyId: string, type: string): Promise<string> {
