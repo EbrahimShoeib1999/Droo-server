@@ -95,8 +95,8 @@ async function main() {
       id: `${AGENCY}-cli-1`,
       companyId: AGENCY,
       type: CustomerType.COMPANY,
-      legalName: "Delta Foods",
-      accountName: "Delta Foods",
+      legalName: "دلتا فودز",
+      accountName: "دلتا فودز",
       email: "marketing@delta-foods.example",
       phone: "+201000000100",
       city: "القاهرة",
@@ -113,13 +113,13 @@ async function main() {
     create: {
       id: `${AGENCY}-quo-1`,
       companyId: AGENCY,
-      title: "عرض حملة إطلاق Delta Foods — الربع الأول",
+      title: "عرض حملة إطلاق دلتا فودز — الربع الأول",
       status: "accepted",
       currency: "EGP",
       total: 480000,
       approvalStatus: "approved",
       form: {
-        client: "Delta Foods",
+        client: "دلتا فودز",
         clientId: client.id,
         validUntil: "2026-02-15",
         lines: [
@@ -137,7 +137,7 @@ async function main() {
     create: {
       id: `${AGENCY}-con-1`,
       companyId: AGENCY,
-      title: "عقد خدمات تسويق — Delta Foods 2026",
+      title: "عقد خدمات تسويق — دلتا فودز 2026",
       status: "signed",
       currency: "EGP",
       approvalStatus: "approved",
@@ -158,7 +158,7 @@ async function main() {
     create: {
       id: `${AGENCY}-deal-1`,
       companyId: AGENCY,
-      title: "Delta Foods — retainer سنوي",
+      title: "دلتا فودز — retainer سنوي",
       amount: 480000,
       currency: "EGP",
       stage: DealStage.CLOSED_WON,
@@ -174,7 +174,7 @@ async function main() {
     create: {
       id: `${AGENCY}-prj-1`,
       companyId: AGENCY,
-      name: "Delta Foods — إطلاق 2026",
+      name: "دلتا فودز — إطلاق 2026",
       description: "حملة إطلاق متكاملة: استراتيجية، سوشيال، وفيديو.",
       status: "ACTIVE",
       priority: "HIGH",
@@ -196,7 +196,9 @@ async function main() {
     create: {
       companyId: AGENCY,
       code: "CMP-2026-01",
-      name: "Delta Foods — إطلاق الربع الأول",
+      name: "دلتا فودز — إطلاق الربع الأول",
+      startDate: new Date("2026-01-15"),
+      endDate: new Date("2026-03-31"),
       clientId: client.id,
       channels: ["instagram", "tiktok", "youtube"],
       status: "active",
@@ -290,7 +292,7 @@ async function main() {
     create: {
       companyId: AGENCY,
       code: "CNT-0001",
-      title: "كاروسيل إطلاق منتج Delta — النسخة النهائية",
+      title: "كاروسيل إطلاق منتج دلتا — النسخة النهائية",
       kind: "carousel",
       channel: "instagram",
       status: "in_review",
@@ -355,7 +357,7 @@ async function main() {
       invoiceNumber: "INV-2026-0001",
       status: "SENT" as never,
       customerId: client.id,
-      customerName: "Delta Foods",
+      customerName: "دلتا فودز",
       issueDate: day("2026-12-01"),
       dueDate: day("2026-12-31"),
       subTotal: 180000,
@@ -384,8 +386,8 @@ async function main() {
 
   // ---- more campaigns, in different states, so the list shows a pipeline ----
   const extraCampaigns = [
-    { code: "CMP-2026-02", name: "Delta Foods — حملة رمضان", status: "completed", budget: 120000, channels: ["instagram", "facebook"] },
-    { code: "CMP-2026-03", name: "Delta Foods — ترويج المنتج الجديد", status: "paused", budget: 80000, channels: ["tiktok"] },
+    { code: "CMP-2026-02", name: "دلتا فودز — حملة رمضان", status: "completed", budget: 120000, channels: ["instagram", "facebook"], start: "2026-02-20", end: "2026-03-20" },
+    { code: "CMP-2026-03", name: "دلتا فودز — ترويج المنتج الجديد", status: "paused", budget: 80000, channels: ["tiktok"], start: "2026-11-01", end: "2026-12-15" },
   ];
   for (const row of extraCampaigns) {
     await prisma.mktCampaign.upsert({
@@ -400,6 +402,10 @@ async function main() {
         status: row.status,
         budgetAmount: D(row.budget),
         currency: "EGP",
+        // a campaign without dates prints "—" in every date column, which reads
+        // as a broken screen rather than as missing data
+        startDate: new Date(row.start),
+        endDate: new Date(row.end),
         budgetRevisions: [],
         statusHistory: [{ at: "2026-11-01T09:00:00.000Z", status: row.status, by: "usr-agency-manager" }],
       },
