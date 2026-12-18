@@ -195,6 +195,7 @@ export class DailyReportsController {
   @RequirePermission("people.view")
   async list(
     @CurrentUser() user: any,
+    @Query("mine") mine?: string,
     @Query("employeeId") employeeId?: string,
     @Query("startDate") startDate?: string,
     @Query("endDate") endDate?: string,
@@ -205,6 +206,7 @@ export class DailyReportsController {
   ) {
     return this.service.list(user.companyId, {
       employeeId,
+      ownerUserId: mine === "true" ? (user.id ?? user.userId ?? "") : undefined,
       startDate,
       endDate,
       status,

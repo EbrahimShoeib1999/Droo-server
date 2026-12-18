@@ -262,8 +262,9 @@ export class LatenessController {
   async listCases(
     @CurrentUser() user: any,
     @Query("status") status?: string,
+    @Query("mine") mine?: string,
   ) {
-    return this.cases.list(user.companyId, status);
+    return this.cases.list(user.companyId, status, mine === "true" ? (user.id ?? user.userId ?? "") : undefined);
   }
 
   @Get("cases/:id")

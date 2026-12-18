@@ -109,6 +109,10 @@ describeSafe("Platform APIs (e2e) — auth, RBAC, persistence, audit, jobs", () 
     await app?.close();
   });
 
+  it("registers exactly one PrismaService across the full application", () => {
+    expect(app.get(PrismaService, { each: true })).toEqual([prisma]);
+  });
+
   it("rejects unauthenticated platform reads with 401", async () => {
     await request(app.getHttpServer()).get("/api/v1/platform/companies").expect(401);
   });

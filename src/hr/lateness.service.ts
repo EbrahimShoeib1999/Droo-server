@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  NotImplementedException,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
@@ -282,8 +283,8 @@ export class DeductionCasesService {
     private readonly auditService: AuditService,
   ) {}
 
-  async list(companyId: string, status?: string) {
-    const where: Prisma.DeductionCaseWhereInput = { companyId };
+  async list(companyId: string, status?: string, subjectUserId?: string) {
+    const where: Prisma.DeductionCaseWhereInput = { companyId, subjectUserId };
     if (status) where.status = status as any;
     return this.prisma.deductionCase.findMany({
       where,
@@ -362,6 +363,9 @@ export class DeductionCasesService {
   }
 
   async transition(companyId: string, actorId: string, id: string, dto: DeductionCaseTransitionDto) {
+    if (["post", "reverse"].includes(dto.action)) {
+      throw new NotImplementedException("ترحيل خصومات التأخير للرواتب وعكسها غير متاحين حاليًا.");
+    }
     const case_ = await this.get(companyId, id);
     const transitions: Record<string, string[]> = {
       PENDING_REVIEW: ["APPROVED", "REJECTED"],
@@ -417,10 +421,7 @@ export class DeductionCasesService {
     return updated;
   }
 
-  async evaluateMonthly(companyId: string, periodKey: string, actorId: string) {
-    // This would be called by a scheduled job
-    // For now, return empty - the actual evaluation logic is complex
-    // and would be implemented in a PlatformJob
-    return { evaluated: 0, casesCreated: 0 };
+  async evaluateMonthly(_companyId: string, _periodKey: string, _actorId: string): Promise<never> {
+    throw new NotImplementedException("حساب التأخيرات الشهري غير متاح حاليًا.");
   }
 }
