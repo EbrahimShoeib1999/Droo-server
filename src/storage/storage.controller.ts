@@ -14,6 +14,8 @@ import {
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { StorageService } from "./storage.service.js";
 import { Readable } from "node:stream";
@@ -21,11 +23,15 @@ import { Readable } from "node:stream";
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 @Controller("storage")
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 export class StorageController {
   constructor(private readonly storage: StorageService) {}
 
   @Post("upload")
+  // Uploading into the tenant's storage is a working-member action: a read-only
+  // role does not write files. company.manage would also lock out employees
+  // attaching their own documents, which is real work.
+  @RequirePermission("tasks.edit")
   @UseInterceptors(FileInterceptor("file"))
   async upload(
     @CurrentUser() user: any,
@@ -67,6 +73,7 @@ export class StorageController {
   }
 
   @Delete("download")
+  @RequirePermission("tasks.edit")
   async remove(
     @CurrentUser() user: any,
     @Query("path") key: string,
