@@ -50,7 +50,7 @@ describeSafe("Real Estate (e2e)", () => {
       tenantName: "Tenant One",
       startDate: new Date().toISOString(),
       endDate: new Date(Date.now() + 365 * 86400000).toISOString(),
-      annualRent: 12000,
+      annualRent: "12000.00",
     });
     expect(leaseRes.status).toBe(201);
     const lease = leaseRes.body.data;
@@ -60,7 +60,7 @@ describeSafe("Real Estate (e2e)", () => {
 
     const pay = await auth(A.token).post("/api/v1/real-estate/payments").send({
       leaseId: lease.id,
-      amount: 1000,
+      amount: "1000.00",
       method: "cash",
       idempotencyKey: `pay-${suffix}`,
     });
@@ -69,12 +69,12 @@ describeSafe("Real Estate (e2e)", () => {
     // The same idempotency key must not create a second payment.
     const replay = await auth(A.token).post("/api/v1/real-estate/payments").send({
       leaseId: lease.id,
-      amount: 1000,
+      amount: "1000.00",
       method: "cash",
       idempotencyKey: `pay-${suffix}`,
     });
     expect([200, 201, 409]).toContain(replay.status);
-    const rows = await prisma.remPayment.count({ where: { companyId: A.companyId } });
+    const rows = await prisma.remPayment.count({ where: { companyId: A.companyId, leaseId: lease.id } });
     expect(rows).toBe(1);
   });
 
