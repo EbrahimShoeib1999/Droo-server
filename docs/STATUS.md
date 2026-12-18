@@ -96,14 +96,58 @@ _كل رقم هنا من أمر تشغيل حقيقي، مش تقدير._
 7. كل migration additive؛ أي تغيير هدّام يتسجل BLOCKED.
 8. جدول الأقساط = إجمالي العقد، والمقدم أول صف فيه (`isDownPayment`).
 
-## ٧. حالة الـe2e بالتفصيل (آخر تشغيل)
+## ٧. حالة الـe2e بالتفصيل (آخر تشغيل كامل — ١٨ ديسمبر ٢٠٢٦)
+
+الأرقام من تشغيل فعلي، suite واحد في المرة (`--runInBand`) لأن تشغيل الكل مرة واحدة بيقتل العملية على ٢ جيجا رام.
+
+### أ) شرائح منصة الموديولات — كلها خضراء
 
 | Suite | النتيجة |
 |---|---|
 | `real-estate.e2e-spec.ts` | ٣/٣ PASS — بوابة الموديول، دورة عقار→وحدة→عقد→دفعة، idempotency، رفض حقول غريبة |
-| `real-estate-sales.e2e-spec.ts` | ١٥/١٥ PASS — منها ٦ حجوزات متزامنة → واحد، ٦ عقود متزامنة → واحد، جدول أقساط = الإجمالي، عكس دفعة مرحّلة |
-| `real-estate-reports.e2e-spec.ts` | ١٠/١٠ PASS — الإشغال، المبيعات، التحصيل، المتأخرات، ربحية المشروع، كشف المالك، وتوقيت الشركة |
-| `agency.e2e-spec.ts` | **١/٣** — الاختبارات القديمة بتستخدم `clientId` = معرّف مستخدم؛ الـAPI بيطلب عميل CRM حقيقي. مسجّل كبند إصلاح (مش عيب في كود S7) |
+| `real-estate-s1.e2e-spec.ts` | ٩/٩ PASS — مشاريع/مراحل/مباني/وحدات + شجرة واحدة |
+| `real-estate-sales.e2e-spec.ts` | ١٥/١٥ PASS — حجوزات وعقود متزامنة، جدول أقساط = الإجمالي، عكس دفعة |
+| `real-estate-s4.e2e-spec.ts` | ٦/٦ PASS — عقد واحد نشط لكل وحدة تحت ٤ تفعيلات متوازية، دفعات جزئية، عكس، أرصدة متأخرة، صيانة |
+| `real-estate-owners.e2e-spec.ts` | ١/١ PASS — مالك→حصص→اتفاقية→كشف→صرف |
+| `real-estate-services.e2e-spec.ts` | ١/١ PASS — رسوم خدمة وعدادات وفوترة قراءة |
+| `real-estate-reports.e2e-spec.ts` | ١٠/١٠ PASS — إشغال، مبيعات، تحصيل، متأخرات، ربحية، كشف مالك |
+| `agency.e2e-spec.ts` | ٣/٣ PASS — بوابة الموديول، دورة حياة مرتبة، ميزانية، مصروف، مُخرَج، عزل |
+| `platform.e2e-spec.ts` | ٩/٩ PASS — RBAC، تدقيق، خطط، حماية الذات، وظائف |
+| `custom-modules.e2e-spec.ts` | ٣/٣ PASS — تعريف بـPUT، تحقق حقول، عزل مستأجر |
+| `one-account-one-company.e2e-spec.ts` | ٣٨/٣٨ PASS (على `darrow_dev` لأن الاختبار بيرفض أي قاعدة تانية) |
+
+**إجمالي الشرائح: ٩٨ اختبار أخضر.**
+
+### ب) suites قديمة (خارج نطاق الموديولات) — لازم تشتغل على `darrow_dev`
+
+| Suite | النتيجة |
+|---|---|
+| `app` / `auth-profile` / `users` | ٤/٤ · ٦/٦ · ٦/٦ PASS |
+| `finance` | ٧/٧ PASS |
+| `crm-activities` / `crm-customers` | ١٨/١٨ · ١٢/١٢ PASS |
+| `crm-deals` | ١٩/٢٦ |
+| `crm-leads` | ٩/١٥ |
+| `crm-notifications` | ٩/١١ |
+| `finance-payments` | ٥/١١ |
+| `facilities` | ٠/٢ |
+| `attendance-current` / `-domain` / `-geo` | ٠/٦ · ٠/٤ · ٠/١٢ — كلها بتفشل عند تسجيل دخول مستخدم بينشئه الاختبار (401) |
+| `automation` / `chat` | بتستخدم `request(app).set(...)` وهي واجهة اتشالت في supertest 7 |
+| `tasks*` / `hr*` / `meetings` / `notifications` / `projects` / `work-locations` | لم تُشغَّل بعد في هذا التشغيل |
+
+**السبب واحد لكل الفئة (ب):** دي suites قديمة معتمدة على seed مش موجود في `darrow_test`، وعلى واجهة supertest القديمة. مش متعلقة بمنصة الموديولات ولا بأي شريحة من الشرائح.
+
+## ٨. التوكنات والتباين (design system)
+
+| التوكن | light على `#fcfcfd` | dark على `#0b0a1d` |
+|---|---|---|
+| `text-muted` | `#5b5b66` — 6.54 | `#b4b4c4` — 9.55 |
+| `text-placeholder` | `#6b6b76` — 5.13 | `#9d9db0` — 7.33 |
+| `text-danger-strong` | `#991416` — 8.52 | — |
+| `bg-primary-solid` + `text-primary-solid-fg` | `#c93a20` — 5.11 مع الأبيض، 4.98 على خلفية الصفحة | نفس القيمة |
+
+البراند `#ff6b4a` مع الأبيض = **2.82** فقط، فمش بيستخدم كنص على خلفية ولا كخلفية لنص أبيض. الفرق نزل من ٣٥/٢٨٠ لـ٠/٢٨٠ بقياس S6 في المتصفح بعد دمج `slice/re-frontend`. كل الأزرار الصلبة في التطبيق (٣٧ موضع) بقت على `primary-solid`.
 
 **ملاحظة بيئية:** قاعدة الاختبار محتاجة `max_connections=300` (كل تطبيق Nest بيفتح pool)، والأمر:
 `pg_ctl -D ~/pgdata restart -o "-p 5433 -c max_connections=300"`.
+
+**البذور (seeds):** `npm run seed` (الأساس)، `npm run seed:real-estate` (مطوّر + مدير أملاك)، `npm run seed:agency` (وكالة: عميل، عرض، عقد، مشروع، حملة بنتائج، محتوى بموافقة، ريتينر).

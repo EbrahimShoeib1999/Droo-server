@@ -174,7 +174,7 @@ describe("Phase 4.3 â€” One Account = One Company Integration Tests", () =>
 
     it("3.2.3 â€” /auth/me returns correct company context", async () => {
       const response = await request(app.getHttpServer())
-        .post("/api/v1/auth/me")
+        .get("/api/v1/auth/me")
         .set("Authorization", `Bearer ${accessToken}`)
         .expect(200);
 
