@@ -10,6 +10,7 @@ import { NotificationsService } from "../notifications/notifications.service.js"
 import { calcInvoice } from "./calc.engine.js";
 import { assertTenantRefs } from "../common/tenant-refs.js";
 import { decodeZatcaQr, verifyZatcaQr, type ZatcaQrInput, type ZatcaQrTag } from "./zatca-qr.js";
+import { resolveCompanyCurrency } from "./company-currency.js";
 
 export class CreateInvoiceDto {
   companyId!: string;
@@ -170,7 +171,7 @@ export class InvoicesService {
           totalDiscount: calc.totalDiscount,
           grandTotal: calc.grandTotal,
           amountPaid: 0,
-          currency: data.currency ?? company.defaultCurrency ?? "SAR",
+          currency: data.currency ?? (company.defaultCurrency?.trim() || (await resolveCompanyCurrency(this.prisma, company.id))),
           invoiceType: requestedType ?? (customerTaxNumber ? "STANDARD" : "SIMPLIFIED"),
           notes: data.notes ?? null,
           termsAndConditions: data.termsAndConditions ?? null,
