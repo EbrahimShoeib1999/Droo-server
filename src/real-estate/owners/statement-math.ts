@@ -51,7 +51,8 @@ export interface PaymentInput {
 
 export interface ExpenseInput {
   id: string;
-  propertyId: string;
+  /** null on an expense raised without a property (a unit-only expense still carries its unit) */
+  propertyId: string | null;
   unitId: string | null;
   amount: Dec;
   expenseDate: Date;
@@ -144,6 +145,7 @@ export function buildStatement(input: StatementInput): StatementTotals {
       amount = money(expense.amount.mul(share.sharePercent).div(100));
       shareLabel = moneyString(share.sharePercent);
     } else {
+      if (!expense.propertyId) continue;
       const owned = ownedUnitsByProperty.get(expense.propertyId) ?? 0;
       const total = input.unitCounts[expense.propertyId] ?? 0;
       if (owned === 0 || total === 0) continue;
