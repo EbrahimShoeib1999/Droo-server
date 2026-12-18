@@ -47,9 +47,14 @@ describeSafe("Agency (e2e)", () => {
   });
 
   it("runs status transitions, budget revision, expense, deliverable", async () => {
+    // The lifecycle is ordered: draft -> approved -> active (CAMPAIGN_TRANSITIONS).
+    const approve = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ status: "approved" });
+    expect([200, 201]).toContain(approve.status);
     const t = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ status: "active" });
     expect([200, 201]).toContain(t.status);
-    const br = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/budget-revisions`).send({ newBudgetAmount: 2000, reason: "scope" });
+    const skipped = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/transition`).send({ status: "draft" });
+    expect(skipped.status).toBe(400);
+    const br = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/budget-revisions`).send({ newAmount: 2000, reason: "scope" });
     expect(br.status).toBe(201);
     const ex = await auth(A.token).post(`/api/v1/agency/campaigns/${campaignId}/expenses`).send({ description: "ads", amount: 100 });
     expect(ex.status).toBe(201);
