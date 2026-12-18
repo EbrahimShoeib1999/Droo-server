@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsArray, IsNumber, Min } from "class-validator";
+import { IsOptional, IsString, IsArray, IsNumber, IsInt, Max, Min } from "class-validator";
 import { Type } from "class-transformer";
 
 export class TaskFilterDto {
@@ -61,9 +61,23 @@ export class TaskFilterDto {
 
   @IsOptional()
   @Type(() => Number)
-  @IsNumber()
+  @IsInt()
   @Min(1)
-  pageSize?: number = 20;
+  @Max(200)
+  // no initializer: a default here would always win over the `limit` alias
+  pageSize?: number;
+
+  /**
+   * `limit` is the size name the other list endpoints use, so a client that
+   * asks for it gets a page instead of a 400 "property limit should not exist".
+   * It is an alias for pageSize, never a second, unbounded page size.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
 
   @IsOptional()
   @IsString()
