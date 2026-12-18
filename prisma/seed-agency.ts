@@ -170,7 +170,7 @@ async function main() {
   // ---- delivery: the project, the campaign, its results ----
   const project = await prisma.project.upsert({
     where: { id: `${AGENCY}-prj-1` },
-    update: {},
+    update: { contactId: client.id },
     create: {
       id: `${AGENCY}-prj-1`,
       companyId: AGENCY,
@@ -179,6 +179,9 @@ async function main() {
       status: "ACTIVE",
       priority: "HIGH",
       progress: 45,
+      // the client link is what lets logged time show up under the client in the
+      // profitability report instead of in an "unassigned" row
+      contactId: client.id,
     },
   });
   await prisma.projectMember.upsert({
