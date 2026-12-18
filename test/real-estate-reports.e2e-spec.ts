@@ -130,6 +130,8 @@ describeSafe("Real estate reports (e2e)", () => {
             { id: id("IN2"), companyId, sequenceNo: 2, dueDate: new Date("2026-05-25T00:00:00Z"), amount: "2000.00", paidAmount: "500.00", status: "partial" },
             { id: id("IN3"), companyId, sequenceNo: 3, dueDate: new Date("2026-06-20T00:00:00Z"), amount: "1000.00", paidAmount: "0.00", status: "pending" },
             { id: id("IN4"), companyId, sequenceNo: 4, dueDate: new Date("2026-06-01T00:00:00Z"), amount: "500.00", paidAmount: "500.00", status: "paid" },
+            // void: the installment was cancelled, so it must never fall due again
+            { id: id("IN6"), companyId, sequenceNo: 5, dueDate: new Date("2026-06-15T00:00:00Z"), amount: "700.00", paidAmount: "0.00", status: "void" },
           ],
         },
       },

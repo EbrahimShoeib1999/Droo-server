@@ -40,7 +40,8 @@
 4. **المتأخرات:** بتشمل الأقساط اللي **لسه عليها فلوس** بس، فـ`dueAmount - paidAmount = overdueAmount` لكل صف. التقادم 0-30/31-60/61-90/+90 على أساس الأيام من تاريخ الاستحقاق لـ`asOf`.
 5. **ربحية المشروع:** الإيراد = المدفوع فعليًا (إيجار + بيع) في الفترة، والمصروف = مصروفات معتمدة في الفترة + تكلفة صيانة مكتملة. أي فلوس مش مربوطة بمشروع واحد بترجع في `unattributed` **بره** المجاميع، عشان المجاميع تفضل مجموع الصفوف.
 6. **كشف المالك:** حصة الملكية بتتطبّق على التحصيل والمصروف؛ المصروف على مستوى العقار بيتوزّع على مجموع حصص المالك في العقار (بسقف ١٠٠٪)؛ الرسوم = نسبة من التحصيل أو مبلغ ثابت مرة في الفترة.
-7. **العملة:** تقرير واحد بعملة واحدة (افتراضيًا عملة الشركة) — البنود اللي بعملة تانية مش بتتخلط في المجاميع.
+7. **الأقساط الملغية:** القسط اللي حالته `void` (اتلغى مع عقده) مش بيدخل لا في المستحق ولا في المتأخرات. الدفعات بتتحسب بـ`posted` بس (`reversed`/`void` مش فلوس محصّلة). مُثبت في e2e بقسط `void` في نفس الفترة والأرقام مابتتغيّرش.
+8. **العملة:** تقرير واحد بعملة واحدة (افتراضيًا عملة الشركة) — البنود اللي بعملة تانية مش بتتخلط في المجاميع.
 
 ## أوامر الاختبار ونتائجها
 
@@ -54,10 +55,9 @@ DATABASE_URL=...darrow_test E2E_DISPOSABLE_DB=true E2E_ALLOW_DB_WRITES=true E2E_
 PATH=~/node24/bin:$PATH node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --forceExit test/real-estate-reports
 → Test Suites: 1 passed · Tests: 10 passed, 10 total
 
-# الحزمة كلها (Node 24.9)
+# الحزمة كلها (Node 24.9) بعد rebase على feat/module-platform (c1afe0e)
 npm test
-→ Test Suites: 43 passed, 2 failed, 45 total · Tests: 457 passed, 4 failed, 461 total
-   الفاشل هو نفسه المتبقي في PROGRESS.md: src/crm/crm-all.spec.ts و src/payroll/payroll.service.spec.ts (mock drift، قبل شغلي)
+→ Test Suites: 56 passed, 56 total · Tests: 563 passed, 563 total
 
 # البناء
 npm run build → tsc + esm-check PASS

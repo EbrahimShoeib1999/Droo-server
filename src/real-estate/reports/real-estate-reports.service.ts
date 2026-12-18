@@ -548,6 +548,8 @@ export class RealEstateReportsService {
       this.prisma.remInstallment.findMany({
         where: {
           companyId,
+          // a void installment was cancelled with its contract: it never fell due
+          status: { not: "void" },
           dueDate: { gte: range.start, lte: range.end },
           lease: { currency: ctx.currency, unit: scope },
         },
@@ -556,6 +558,7 @@ export class RealEstateReportsService {
       this.prisma.remSaleInstallment.findMany({
         where: {
           companyId,
+          status: { not: "void" },
           dueDate: { gte: range.start, lte: range.end },
           contract: { currency: ctx.currency, unit: scope },
         },
@@ -658,6 +661,8 @@ export class RealEstateReportsService {
     const installments = await this.prisma.remInstallment.findMany({
       where: {
         companyId,
+        // a void installment was cancelled with its lease: nothing is owed on it
+        status: { not: "void" },
         dueDate: { lte: endOfUtcDay(asOfDay) },
         lease: { currency: ctx.currency, unit: scope },
       },
