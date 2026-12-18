@@ -139,15 +139,15 @@ async function seedDeveloper() {
   });
 
   const buildings = [
-    { code: "NH-1-B1", nameEn: "Building A", nameAr: "مبنى أ" },
-    { code: "NH-1-B2", nameEn: "Building B", nameAr: "مبنى ب" },
+    { code: "NH-1-B1", nameEn: "مبنى أ", nameAr: "مبنى أ" },
+    { code: "NH-1-B2", nameEn: "مبنى ب", nameAr: "مبنى ب" },
   ];
   const units: Array<{ id: string; code: string; buildingId: string }> = [];
 
   for (const [bi, b] of buildings.entries()) {
     const building = await prisma.remBuilding.upsert({
       where: { companyId_code: { companyId: DEV, code: b.code } },
-      update: {},
+      update: { nameEn: b.nameEn, nameAr: b.nameAr },
       create: { companyId: DEV, code: b.code, nameEn: b.nameEn, nameAr: b.nameAr, projectId: project.id, phaseId: phase.id },
     });
     for (let floor = 1; floor <= 2; floor++) {
