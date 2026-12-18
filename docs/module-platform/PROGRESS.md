@@ -85,3 +85,13 @@ _آخر تحديث: ١٨ ديسمبر ٢٠٢٦ — ١:٥٥ ص_
 | DTOs مشتركة للقوائم (`ListQueryDto` + `parseSort`) | ✅ | `src/common/dto/list-query.dto.ts` |
 | `docs/DESIGN.md` | ✅ | ملزم لكل وكلاء الفرونت |
 | baseline أخضر | 🟡 | **٤٢/٤٤ suite · ٤٤١/٤٤٥ اختبار**. الفاضل: `payroll.service.spec` (اختبارين: mock ناقص `payrollPayslip.groupBy`/`documentSequence`) و`crm-all` (اتصلح) |
+
+## تسليم مطلوب (من إبراهيم، ١٨/١٢ — يتسجل وميتنسيش)
+
+1. كل الشرائح مدموجة في `feat/module-platform` على **الريبوين** ومرفوعة على GitHub.
+2. **نشر preview على Vercel من الفرع** — لينك تجربة. **ممنوع** لمس production alias أو قاعدة production.
+3. الـpreview على قاعدة منفصلة (Neon branch مستقل أو قاعدة جديدة) — مش production.
+4. نسختين كاملتين محفوظتين (أرشيف فرونت + أرشيف باك) بعيد عن الريبو.
+5. الباك محتاج preview deployment كمان، مع الالتزام بحد ١٠٠ نشر/يوم.
+
+**خطة مقترحة:** Neon branch للـpreview → prisma migrate deploy عليه → Vercel project للباك من الفرع (env: DATABASE_URL للفرع) → Vercel preview للفرونت بـVITE_API_URL → اختبار دخول حقيقي → أرشيف zip للريبوين.

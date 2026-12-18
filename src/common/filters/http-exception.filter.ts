@@ -91,6 +91,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     let message: string;
     let errors: Record<string, string[]> | undefined;
+    let code: string | undefined;
+    let extra: Record<string, unknown> = {};
 
     if (typeof body === "string") {
       message = body;
@@ -107,6 +109,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       } else {
         message = httpException.message || "Internal server error";
       }
+      const recordCode = (body as { code?: unknown }).code;
+      if (typeof recordCode === "string") code = recordCode;
+      const recordModuleKey = (body as { moduleKey?: unknown }).moduleKey;
+      if (typeof recordModuleKey === "string") extra = { ...extra, moduleKey: recordModuleKey };
+      const recordReason = (body as { reason?: unknown }).reason;
+      if (typeof recordReason === "string") extra = { ...extra, reason: recordReason };
       if (
         record.errors &&
         typeof record.errors === "object" &&
@@ -122,6 +130,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     response.status(status).json({
       message,
       statusCode: status,
+      ...(code ? { code } : {}),
+      ...extra,
       ...(errors ? { errors } : {}),
     });
   }
