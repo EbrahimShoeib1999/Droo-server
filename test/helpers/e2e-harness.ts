@@ -50,7 +50,8 @@ export async function provisionTenant(
   suffix: string,
   moduleKey: string,
 ): Promise<Tenant> {
-  const email = `e2e-${label}-${suffix}@darrow.test`;
+  // login lowercases the address, so the seeded user must be lowercase too.
+  const email = `e2e-${label}-${suffix}@darrow.test`.toLowerCase();
   const hash = await bcrypt.hash(PASSWORD, 10);
   const user = await prisma.user.create({
     data: { id: `e2e-u-${label}-${suffix}`, email, passwordHash: hash, name: label },
