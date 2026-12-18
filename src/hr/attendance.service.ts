@@ -104,6 +104,73 @@ export class AttendanceService {
     });
   }
 
+  /**
+   * A person who joined the company through a membership is staff from day one:
+   * without an employee file the attendance screen answered 404 "Employee not
+   * found" and the new hire could not punch in, and payroll and the attendance
+   * reports stayed empty with nothing on screen explaining why.
+   *
+   * The file is created on first use from the membership that already grants
+   * access. HR can then edit the title, department, salary and shift; this only
+   * supplies the identity link attendance needs. A user with no active
+   * membership in the company gets no file.
+   */
+  private async ensureEmployee(companyId: string, userId: string) {
+    const existing = await this.findEmployeeByUserId(userId, companyId);
+    if (existing) return existing;
+
+    const membership = await this.prisma.companyMembership.findFirst({
+      where: { userId, companyId, status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (!membership) return null;
+
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId },
+      select: { code: true, defaultCurrency: true },
+    });
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true, nameAr: true },
+    });
+    const [firstName, ...rest] = (user?.nameAr?.trim() || user?.name?.trim() || "").split(/\s+/);
+    const prefix = (company?.code ?? "EMP").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "EMP";
+
+    // The number is allocated by the database's unique constraint: a concurrent
+    // first punch loses the race and simply reads the file the winner wrote.
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const last = await this.prisma.employee.findMany({
+        where: { companyId, employeeNumber: { startsWith: `${prefix}-` } },
+        select: { employeeNumber: true },
+      });
+      const highest = last.reduce((max, row) => {
+        const match = /-(\d+)$/.exec(row.employeeNumber ?? "");
+        return match ? Math.max(max, Number(match[1])) : max;
+      }, 0);
+      try {
+        return await this.prisma.employee.create({
+          data: {
+            userId,
+            companyId,
+            employeeNumber: `${prefix}-${String(highest + attempt + 1).padStart(4, "0")}`,
+            jobTitle: "Employee",
+            jobTitleAr: "موظف",
+            firstName: firstName || null,
+            lastName: rest.join(" ") || null,
+            joiningDate: new Date(),
+            employmentStatus: "ACTIVE",
+            currency: company?.defaultCurrency ?? "SAR",
+          },
+        });
+      } catch (error: any) {
+        if (error?.code !== "P2002") throw error;
+        const raced = await this.findEmployeeByUserId(userId, companyId);
+        if (raced) return raced;
+      }
+    }
+    return this.findEmployeeByUserId(userId, companyId);
+  }
+
   async create(data: CreateAttendanceDto, requestingUserCompanyId: string, callerUser?: any) {
     assertStateValues("Attendance", data);
     // The user can only record attendance for employees in their own company
@@ -429,9 +496,9 @@ export class AttendanceService {
 
     // Resolve the employee from the authenticated user (self) or an explicit
     // target with people.correct_attendance. Never trust a client companyId.
-    const ownEmployee = await this.prisma.employee.findFirst({
-      where: { userId: callerUserId, companyId, deletedAt: null },
-    });
+    // A self punch works from the first day of the membership: the employee
+    // file is created here if HR has not made one yet.
+    const ownEmployee = await this.ensureEmployee(companyId, callerUserId);
 
     let employee = ownEmployee;
     if (dto.employeeId && dto.employeeId !== ownEmployee?.id) {
@@ -537,9 +604,7 @@ export class AttendanceService {
   // ---- Current attendance (timer bootstrap) -----------------------------
 
   async getCurrent(companyId: string, userId: string): Promise<CurrentAttendanceResponse> {
-    const employee = await this.prisma.employee.findFirst({
-      where: { userId, companyId, deletedAt: null },
-    });
+    const employee = await this.ensureEmployee(companyId, userId);
 
     if (!employee) {
       return {
@@ -606,9 +671,9 @@ export class AttendanceService {
     dto: { employeeId?: string; attendanceId?: string },
   ) {
     const callerUserId = callerUser.userId || callerUser.id;
-    const ownEmployee = await this.prisma.employee.findFirst({
-      where: { userId: callerUserId, companyId, deletedAt: null },
-    });
+    // A self punch works from the first day of the membership: the employee
+    // file is created here if HR has not made one yet.
+    const ownEmployee = await this.ensureEmployee(companyId, callerUserId);
 
     let employee = ownEmployee;
     if (dto.employeeId && dto.employeeId !== ownEmployee?.id) {
