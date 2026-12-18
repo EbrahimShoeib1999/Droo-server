@@ -21,6 +21,7 @@ describe("PayrollService", () => {
       payrollPayslip: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
       payrollPeriod: { findFirst: jest.fn().mockResolvedValue(period) },
       employee: {
         findMany: jest.fn().mockResolvedValue([

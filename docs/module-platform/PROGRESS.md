@@ -55,3 +55,12 @@ _آخر تحديث: ١٨ ديسمبر ٢٠٢٦ — ١:٥٥ ص_
 | crm/crm-all.spec.ts | mock drift (نفس العائلة) |
 
 الخطوة الجاية: إضافة الـdelegates الناقصة للـmocks بدون أي تخفيف لتحقق — الـassertions تفضل زي ما هي.
+
+## تحديث ١٨/١٢ — ٢:٠١ ص
+
+- **٨ من ١١ suite اتصلحت** (auth، provisioning، quotations، contracts، security، invoices-audit، invoice-payments-audit، rbac-controllers) — خضرا بدون تخفيف assertions.
+- **فاضل ٣** وسبب كل واحد محدد:
+  - `crm/notifications-security.spec.ts`: الموديل اتوحّد في `appNotification` (migration `20261217400000_one_notifications_table`) — الـrename اتعمل، بس الخدمة بقت ترجّع `{items,total}` مش مصفوفة، فالـ`toHaveLength` على الرد لازم يقرأ `.items`.
+  - `payroll/payroll.service.spec.ts`: محتاج `company.findUnique` في mock التاني (post)، و`account.findFirst` لمسار الحساب غير EXPENSE.
+  - `crm/crm-all.spec.ts`: mock drift — يتراجع بعد الاتنين.
+- **مرفوع:** `docs/API-REALESTATE.md` معتمد + `docs/SPLIT.md` محدّث + فرع `feat/module-platform` على `New-Droo`.

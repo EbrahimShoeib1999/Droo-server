@@ -29,6 +29,15 @@ describe("NotificationsService — Gate A / F-02 & F-03 (caller-tenant enforceme
       user: {
         findUnique: jest.fn(),
       },
+      appNotification: {
+        findMany: jest.fn(),
+        findFirst: jest.fn(),
+        count: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+        updateMany: jest.fn(),
+        delete: jest.fn(),
+      },
     }) as any;
 
   describe("getUserInfo (F-02)", () => {
@@ -207,7 +216,8 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
   const notifIdA2 = "notif-a2";
 
   const makePrisma = () => ({
-    crmNotification: {
+    // one notifications table since 20261217400000_one_notifications_table
+    appNotification: {
       create: jest.fn(),
       findMany: jest.fn(),
       findFirst: jest.fn(),
@@ -226,7 +236,7 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
   describe("findAll — strict user isolation", () => {
     it("returns only notifications for the authenticated user", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findMany.mockResolvedValue([
+      prisma.appNotification.findMany.mockResolvedValue([
         { id: notifIdA2, companyId: companyA, userId: userA2, type: "ASSIGNMENT", title: "Task", body: "Do it", read: false, createdAt: new Date(), updatedAt: new Date() },
       ]);
       const service = new NotificationsService(prisma as any);
@@ -235,7 +245,7 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
 
       expect(result).toHaveLength(1);
       expect(result[0].userId).toBe(userA2);
-      expect(prisma.crmNotification.findMany).toHaveBeenCalledWith({
+      expect(prisma.appNotification.findMany).toHaveBeenCalledWith({
         where: { companyId: companyA, userId: userA2 },
         orderBy: { createdAt: "desc" },
       });
@@ -243,12 +253,12 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
 
     it("does not leak other users notifications in same company", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findMany.mockResolvedValue([]);
+      prisma.appNotification.findMany.mockResolvedValue([]);
       const service = new NotificationsService(prisma as any);
 
       await service.findAll(companyA, userA1);
 
-      expect(prisma.crmNotification.findMany).toHaveBeenCalledWith({
+      expect(prisma.appNotification.findMany).toHaveBeenCalledWith({
         where: { companyId: companyA, userId: userA1 },
         orderBy: { createdAt: "desc" },
       });
@@ -256,12 +266,12 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
 
     it("does not leak notifications from other companies", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findMany.mockResolvedValue([]);
+      prisma.appNotification.findMany.mockResolvedValue([]);
       const service = new NotificationsService(prisma as any);
 
       await service.findAll(companyA, userA1);
 
-      expect(prisma.crmNotification.findMany).toHaveBeenCalledWith(
+      expect(prisma.appNotification.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: expect.objectContaining({ companyId: companyA }) })
       );
     });
@@ -270,13 +280,13 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
   describe("getUnreadCount — user isolation", () => {
     it("returns count only for the authenticated user", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.count.mockResolvedValue(3);
+      prisma.appNotification.count.mockResolvedValue(3);
       const service = new NotificationsService(prisma as any);
 
       const result = await service.getUnreadCount(companyA, userA1);
 
       expect(result.count).toBe(3);
-      expect(prisma.crmNotification.count).toHaveBeenCalledWith({
+      expect(prisma.appNotification.count).toHaveBeenCalledWith({
         where: { companyId: companyA, userId: userA1, read: false },
       });
     });
@@ -288,7 +298,7 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
       prisma.companyMembership.findFirst
         .mockResolvedValueOnce({ companyId: companyA, userId: userA2, status: "ACTIVE" })
         .mockResolvedValueOnce({ companyId: companyA, userId: userA1, status: "ACTIVE", role: "ADMIN" });
-      prisma.crmNotification.create.mockResolvedValue({
+      prisma.appNotification.create.mockResolvedValue({
         id: "new-n", companyId: companyA, userId: userA2, type: "GENERAL", title: "Hi", body: "Test", read: false, createdAt: new Date(), updatedAt: new Date(),
       });
       const service = new NotificationsService(prisma as any);
@@ -303,7 +313,7 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
       prisma.companyMembership.findFirst
         .mockResolvedValueOnce({ companyId: companyA, userId: userA2, status: "ACTIVE" })
         .mockResolvedValueOnce({ companyId: companyA, userId: userA1, status: "ACTIVE", role: "MANAGER" });
-      prisma.crmNotification.create.mockResolvedValue({
+      prisma.appNotification.create.mockResolvedValue({
         id: "new-n", companyId: companyA, userId: userA2, type: "GENERAL", title: "Hi", body: "Test", read: false, createdAt: new Date(), updatedAt: new Date(),
       });
       const service = new NotificationsService(prisma as any);
@@ -348,8 +358,8 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
   describe("markAsRead — ownership enforcement", () => {
     it("allows owner to mark notification as read", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findFirst.mockResolvedValue({ id: notifIdA2, companyId: companyA, userId: userA2 });
-      prisma.crmNotification.update.mockResolvedValue({ id: notifIdA2, companyId: companyA, userId: userA2, type: "GENERAL", title: "Hi", body: "Test", read: true, createdAt: new Date(), updatedAt: new Date() });
+      prisma.appNotification.findFirst.mockResolvedValue({ id: notifIdA2, companyId: companyA, userId: userA2 });
+      prisma.appNotification.update.mockResolvedValue({ id: notifIdA2, companyId: companyA, userId: userA2, type: "GENERAL", title: "Hi", body: "Test", read: true, createdAt: new Date(), updatedAt: new Date() });
       const service = new NotificationsService(prisma as any);
 
       const result = await service.markAsRead(notifIdA2, companyA, userA2);
@@ -359,7 +369,7 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
 
     it("DENIES markAsRead by different user in same company", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findFirst.mockResolvedValue(null);
+      prisma.appNotification.findFirst.mockResolvedValue(null);
       const service = new NotificationsService(prisma as any);
 
       await expect(service.markAsRead(notifIdA2, companyA, userA1)).rejects.toThrow("Notification not found");
@@ -367,7 +377,7 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
 
     it("DENIES markAsRead by user from another company", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findFirst.mockResolvedValue(null);
+      prisma.appNotification.findFirst.mockResolvedValue(null);
       const service = new NotificationsService(prisma as any);
 
       await expect(service.markAsRead(notifIdA2, companyA, userB1)).rejects.toThrow("Notification not found");
@@ -377,13 +387,13 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
   describe("markAllAsRead — user isolation", () => {
     it("marks only the authenticated users notifications as read", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.updateMany.mockResolvedValue({ count: 5 });
+      prisma.appNotification.updateMany.mockResolvedValue({ count: 5 });
       const service = new NotificationsService(prisma as any);
 
       const result = await service.markAllAsRead(companyA, userA1);
 
       expect(result.count).toBe(5);
-      expect(prisma.crmNotification.updateMany).toHaveBeenCalledWith({
+      expect(prisma.appNotification.updateMany).toHaveBeenCalledWith({
         where: { companyId: companyA, userId: userA1, read: false },
         data: { read: true },
       });
@@ -393,8 +403,8 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
   describe("remove — ownership enforcement", () => {
     it("allows owner to delete notification", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findFirst.mockResolvedValue({ id: notifIdA2, companyId: companyA, userId: userA2 });
-      prisma.crmNotification.delete.mockResolvedValue({});
+      prisma.appNotification.findFirst.mockResolvedValue({ id: notifIdA2, companyId: companyA, userId: userA2 });
+      prisma.appNotification.delete.mockResolvedValue({});
       const service = new NotificationsService(prisma as any);
 
       const result = await service.remove(notifIdA2, companyA, userA2);
@@ -404,7 +414,7 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
 
     it("DENIES remove by different user in same company", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findFirst.mockResolvedValue(null);
+      prisma.appNotification.findFirst.mockResolvedValue(null);
       const service = new NotificationsService(prisma as any);
 
       await expect(service.remove(notifIdA2, companyA, userA1)).rejects.toThrow("Notification not found");
@@ -412,7 +422,7 @@ describe("NotificationsService — Core Operations: User Isolation & RBAC", () =
 
     it("DENIES remove by user from another company", async () => {
       const prisma = makePrisma();
-      prisma.crmNotification.findFirst.mockResolvedValue(null);
+      prisma.appNotification.findFirst.mockResolvedValue(null);
       const service = new NotificationsService(prisma as any);
 
       await expect(service.remove(notifIdA2, companyA, userB1)).rejects.toThrow("Notification not found");
