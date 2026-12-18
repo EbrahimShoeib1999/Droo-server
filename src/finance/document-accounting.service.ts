@@ -165,7 +165,7 @@ export class DocumentAccountingService {
     );
   }
 
-  private async buildInvoiceLines(invoice: any, mapping: any): Promise<any[]> {
+  private async buildInvoiceLines(invoice: any, mapping: any, client: Prisma.TransactionClient = this.prisma): Promise<any[]> {
     const lines = [];
 
     // Revenue lines
@@ -216,7 +216,7 @@ export class DocumentAccountingService {
     // COGS and Inventory (if items have products)
     for (const item of invoice.items) {
       if (item.productId) {
-        const product = await this.prisma.product.findUnique({
+        const product = await client.product.findUnique({
           where: { id: item.productId },
         });
         if (product?.trackInventory && product.costCenterId) {
@@ -375,101 +375,116 @@ export class DocumentAccountingService {
     invoiceId: string,
     customMapping?: Partial<InvoiceAccountingMapping>,
   ) {
-    const invoice = await this.prisma.invoice.findFirst({
-      where: { id: invoiceId, companyId },
-      include: { items: true, customer: true },
-    });
-    if (!invoice) throw new NotFoundException("Invoice not found");
-    if (invoice.status === "CANCELLED") throw new BadRequestException("Cannot post cancelled invoice");
-    if (invoice.journalEntryId) throw new BadRequestException("Invoice already posted");
+    return this.prisma.$transaction(async (tx) => {
+      // Holds the same scoped row lock as edits, deletion and receipts. The
+      // number, journal, balances, and document commit or roll back together.
+      await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} AND "companyId" = ${companyId} FOR UPDATE`;
+      const invoice = await tx.invoice.findFirst({
+        where: { id: invoiceId, companyId, deletedAt: null },
+        include: { items: true, customer: true },
+      });
+      if (!invoice) throw new NotFoundException("Invoice not found");
+      const response = (entry: object, posting: object, issued: typeof invoice) => ({
+        ...entry, posting, invoiceId: issued.id, invoiceNumber: issued.invoiceNumber,
+        invoiceType: issued.invoiceType, taxProfile: issued.taxProfile, qrCode: issued.qrCode, zatcaQr: issued.qrCode,
+        qr: issued.qrCode, qrIssuedAt: issued.qrIssuedAt, sellerName: issued.sellerName,
+        sellerVatNumber: issued.sellerVatNumber, sellerAddress: issued.sellerAddress,
+        sellerCrNumber: issued.sellerCrNumber, grandTotal: issued.grandTotal,
+        totalTax: issued.totalTax, currency: issued.currency,
+      });
+      const include = { items: { include: { account: true } }, journal: true } as const;
+      if (invoice.status === "CANCELLED") throw new BadRequestException("مينفعش ترحيل فاتورة ملغاة.");
+      if (invoice.journalEntryId) {
+        const existing = await tx.journalEntry.findFirst({ where: { id: invoice.journalEntryId, companyId, status: "POSTED" }, include });
+        if (!existing) throw new BadRequestException("قيد الفاتورة غير موجود أو غير مرحّل. راجع الفاتورة قبل إعادة المحاولة.");
+        return response(existing, { alreadyPosted: true }, invoice);
+      }
+      if (!["DRAFT", "PENDING", "SENT"].includes(invoice.status)) {
+        throw new BadRequestException("حالة الفاتورة لا تسمح بالترحيل.");
+      }
 
-    // A tax invoice without the seller's registration is not a tax invoice:
-    // ZATCA reads the VAT number and the registration straight off the QR, so
-    // the document is refused here rather than printed with a blank identity.
-    const company = await this.prisma.company.findFirst({
-      where: { id: companyId, deletedAt: null },
-      select: {
-        name: true,
-        nameAr: true,
-        address: true,
-        vatNumber: true,
-        commercialRegister: true,
-      },
-    });
-    if (!company) throw new NotFoundException("Company not found");
-    const sellerName = (company.nameAr?.trim() || company.name?.trim() || "").trim();
-    const sellerVatNumber = assertSaudiVatNumber(company.vatNumber, "Company VAT number");
-    const sellerCrNumber = assertSellerRegistration(company.commercialRegister);
-    const sellerAddress = (company.address ?? "").trim();
-    if (!sellerAddress) {
-      throw new BadRequestException(
-        "Company address is required before a tax invoice can be issued",
-      );
-    }
+      // A tax invoice without the seller's registration is not a tax invoice:
+      // ZATCA reads the VAT number and the registration straight off the QR, so
+      // the document is refused here rather than printed with a blank identity.
+      await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${companyId} AND "deletedAt" IS NULL FOR SHARE`;
+      const company = await tx.company.findFirst({
+        where: { id: companyId, deletedAt: null },
+        select: {
+          name: true,
+          nameAr: true,
+          address: true,
+          vatNumber: true,
+          commercialRegister: true,
+          taxProfile: true,
+        },
+      });
+      if (!company) throw new NotFoundException("Company not found");
+      if (!company.taxProfile) throw new BadRequestException("اختار نوع الفاتورة من إعدادات الشركة قبل الترحيل.");
+      const isSaudi = company.taxProfile === "SA_ZATCA_PHASE1";
+      const sellerName = (company.nameAr?.trim() || company.name?.trim() || "").trim();
+      let sellerVatNumber = company.vatNumber?.trim() || null;
+      let sellerCrNumber = company.commercialRegister?.trim() || null;
+      const sellerAddress = company.address?.trim() || null;
+      if (isSaudi) {
+        try {
+          sellerVatNumber = assertSaudiVatNumber(sellerVatNumber);
+          sellerCrNumber = assertSellerRegistration(sellerCrNumber);
+        } catch {
+          throw new BadRequestException("الفاتورة الضريبية السعودية تحتاج رقم ضريبي سعودي صحيح وسجل تجاري أو رخصة بلدية قبل الترحيل.");
+        }
+        if (!sellerAddress) throw new BadRequestException("سجّل عنوان الشركة قبل ترحيل فاتورة ضريبية سعودية.");
+      }
+      const customerVatNumber = invoice.customer?.taxNumber?.trim() || "";
+      const requestedType = (invoice.invoiceType ?? "").trim().toUpperCase();
+      if (isSaudi && requestedType === "STANDARD" && !customerVatNumber) {
+        throw new BadRequestException("الفاتورة الضريبية العادية تحتاج الرقم الضريبي للمشتري.");
+      }
+      const invoiceType = isSaudi ? (customerVatNumber ? "STANDARD" : "SIMPLIFIED") : null;
 
-    // A standard tax invoice names the buyer's VAT number; a buyer without one
-    // gets a simplified invoice. A screen that asked for the standard document
-    // is told why it cannot have one instead of being handed a mismatched one.
-    const customerVatNumber = (invoice.customer?.taxNumber ?? "").trim();
-    const requestedType = (invoice.invoiceType ?? "").trim().toUpperCase();
-    if (requestedType === "STANDARD" && !customerVatNumber) {
-      throw new BadRequestException(
-        "A standard tax invoice needs the buyer's VAT number; issue a simplified tax invoice instead",
-      );
-    }
-    const invoiceType = customerVatNumber ? "STANDARD" : "SIMPLIFIED";
+      const defaultAccounts = await this.getDefaultAccounts(companyId, tx);
+      const mapping = { ...defaultAccounts, ...customMapping };
+      const required = ["salesRevenue", "tradeReceivables"];
+      if ((invoice.totalTax ?? 0) > 0) required.push("vatPayable");
+      if ((invoice.totalDiscount ?? 0) > 0) required.push("salesDiscounts");
+      await this.assertMapping(companyId, mapping, required, `invoice ${invoice.invoiceNumber ?? invoice.id}`);
 
-    const defaultAccounts = await this.getDefaultAccounts(companyId);
-    const mapping = { ...defaultAccounts, ...customMapping };
-    const required = ["salesRevenue", "tradeReceivables"];
-    if ((invoice.totalTax ?? 0) > 0) required.push("vatPayable");
-    if ((invoice.totalDiscount ?? 0) > 0) required.push("salesDiscounts");
-    await this.assertMapping(companyId, mapping, required, `invoice ${invoice.invoiceNumber ?? invoice.id}`);
+      const lines = await this.buildInvoiceLines(invoice, mapping, tx);
 
-    const lines = await this.buildInvoiceLines(invoice, mapping);
+      const journal = await tx.journal.findFirst({
+        where: { companyId, code: "SAL" },
+      });
+      if (!journal) throw new BadRequestException("Sales journal not configured");
 
-    const journal = await this.prisma.journal.findFirst({
-      where: { companyId, code: "SAL" },
-    });
-    if (!journal) throw new BadRequestException("Sales journal not configured");
+      const entry = await this.accountingEngine.createDraft(companyId, actorId, {
+        journalId: journal.id,
+        date: invoice.issueDate,
+        reference: invoice.invoiceNumber ?? invoice.id,
+        notes: `ترحيل تلقائي من فاتورة ${invoice.invoiceNumber ?? invoice.id}`,
+        lines,
+        currency: invoice.currency,
+        sourceType: "invoice",
+        sourceId: invoice.id,
+      }, tx);
 
-    const entry = await this.accountingEngine.createDraft(companyId, actorId, {
-      journalId: journal.id,
-      date: invoice.issueDate,
-      reference: invoice.invoiceNumber ?? invoice.id,
-      notes: `ترحيل تلقائي من فاتورة ${invoice.invoiceNumber ?? invoice.id}`,
-      lines,
-      currency: invoice.currency,
-      sourceType: "invoice",
-      sourceId: invoice.id,
-    });
+      // engine signature is (companyId, actorId, entryId): the actor is the user
+      // who posted, and it used to be the entry id, which broke postedById
+      const posting = await this.accountingEngine.post(companyId, actorId, entry.id, {}, tx);
 
-    // engine signature is (companyId, actorId, entryId): the actor is the user
-    // who posted, and it used to be the entry id, which broke postedById
-    const posting = await this.accountingEngine.post(companyId, actorId, entry.id);
-
-    // The number is assigned here, at issue, not when the draft was saved, and
-    // it is allocated in the same transaction that writes it: a failure rolls
-    // the sequence back, so the register never shows a gap.
-    const issuedNumber = await this.prisma.$transaction(async (tx) => {
-      const number =
-        invoice.invoiceNumber ??
-        (await DocumentSequencesService.nextNumber(
-          tx,
-          companyId,
-          `invoice:${invoice.issueDate.getUTCFullYear()}`,
-        ));
+      // The number is assigned here, at issue, not when the draft was saved, and
+      // it is allocated in the same transaction that writes it: a failure rolls
+      // the sequence back, so the register never shows a gap.
+      const number = await DocumentSequencesService.nextNumber(tx, companyId, `invoice:${invoice.issueDate.getUTCFullYear()}`);
       // the QR is made from the stored row at the moment the invoice becomes a
       // document: the seller identity, the total with VAT and the VAT total the
       // ledger will carry, never a value a screen computed
-      const qrIssuedAt = new Date();
-      const qrCode = encodeZatcaQr({
+      const qrIssuedAt = isSaudi ? new Date() : null;
+      const qrCode = qrIssuedAt && sellerVatNumber ? encodeZatcaQr({
         sellerName,
         vatNumber: sellerVatNumber,
         issuedAt: qrIssuedAt,
         totalWithVat: invoice.grandTotal,
         vatTotal: invoice.totalTax ?? 0,
-      });
+      }) : null;
       const issued = await tx.invoice.update({
         where: { id: invoiceId },
         data: {
@@ -477,6 +492,7 @@ export class DocumentAccountingService {
           status: "POSTED",
           invoiceNumber: number,
           invoiceType,
+          taxProfile: company.taxProfile,
           qrCode,
           qrIssuedAt,
           sellerName,
@@ -484,39 +500,12 @@ export class DocumentAccountingService {
           sellerAddress,
           sellerCrNumber,
         },
+        include: { items: true, customer: true },
       });
-      return issued;
-    });
 
-    // the caller needs the state after posting: `entry` is the draft snapshot
-    // taken before it, with status DRAFT and postedAt null
-    const posted = await this.prisma.journalEntry.findUnique({
-      where: { id: entry.id },
-      include: { items: { include: { account: true } }, journal: true },
-    });
-
-    // the screen that posted needs the invoice it just issued, and the QR is
-    // part of it: qrCode is the field, and the two aliases are read by clients
-    // that asked for the code before the contract was settled
-    const issued = issuedNumber;
-    return {
-      ...(posted ?? entry),
-      posting,
-      invoiceId: issued.id,
-      invoiceNumber: issued.invoiceNumber,
-      invoiceType: issued.invoiceType,
-      qrCode: issued.qrCode,
-      zatcaQr: issued.qrCode,
-      qr: issued.qrCode,
-      qrIssuedAt: issued.qrIssuedAt,
-      sellerName: issued.sellerName,
-      sellerVatNumber: issued.sellerVatNumber,
-      sellerAddress: issued.sellerAddress,
-      sellerCrNumber: issued.sellerCrNumber,
-      grandTotal: issued.grandTotal,
-      totalTax: issued.totalTax,
-      currency: issued.currency,
-    };
+      const posted = await tx.journalEntry.findUnique({ where: { id: entry.id }, include });
+      return response(posted ?? entry, posting, issued);
+    }, { maxWait: 10000, timeout: 20000 });
   }
 
   /**

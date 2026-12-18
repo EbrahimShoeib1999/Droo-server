@@ -63,7 +63,7 @@ describe("InvoicesService audit logging", () => {
     };
     const updated = {
       ...existing,
-      status: "SENT",
+      status: "PENDING",
       grandTotal: 100,
     };
     const prisma: any = {
@@ -75,7 +75,7 @@ describe("InvoicesService audit logging", () => {
     const audit = { log: jest.fn().mockResolvedValue({}) };
     const svc = new InvoicesService(prisma, audit as any, { notifyCompanyAdmins: jest.fn().mockResolvedValue(undefined) } as any);
 
-    await svc.update("inv1", { status: "SENT" }, "c1", "user-1");
+    await svc.update("inv1", { status: "PENDING" }, "c1", "user-1");
 
     expect(audit.log).toHaveBeenCalledTimes(1);
     const dto = audit.log.mock.calls[0][0];
@@ -92,7 +92,7 @@ describe("InvoicesService audit logging", () => {
     });
     expect(dto.after).toEqual({
       invoiceNumber: "INV-1",
-      status: "SENT",
+      status: "PENDING",
       grandTotal: 100,
       customerId: null,
     });

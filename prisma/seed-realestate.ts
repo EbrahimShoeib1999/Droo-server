@@ -26,7 +26,7 @@ async function upsertCompany(input: {
 }) {
   await prisma.company.upsert({
     where: { id: input.id },
-    update: { name: input.name, nameAr: input.nameAr, defaultCurrency: input.currency, timezone: input.timezone },
+    update: { name: input.name, nameAr: input.nameAr, defaultCurrency: input.currency, timezone: input.timezone, taxProfile: "GENERIC" },
     create: {
       id: input.id,
       name: input.name,

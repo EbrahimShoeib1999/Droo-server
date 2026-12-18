@@ -103,6 +103,7 @@ async function main() {
     update: {
       name: COMPANY_NAME,
       defaultCurrency: CURRENCY,
+      taxProfile: "SA_ZATCA_PHASE1",
       timezone: TIMEZONE,
       vatNumber: COMPANY_VAT,
       commercialRegister: COMPANY_CR,
@@ -113,6 +114,7 @@ async function main() {
       id: COMPANY_ID,
       name: COMPANY_NAME,
       defaultCurrency: CURRENCY,
+      taxProfile: "SA_ZATCA_PHASE1",
       timezone: TIMEZONE,
       vatNumber: COMPANY_VAT,
       commercialRegister: COMPANY_CR,

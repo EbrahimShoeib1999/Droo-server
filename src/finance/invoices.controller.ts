@@ -9,7 +9,7 @@ import {
   UseGuards,
   Query,
 } from "@nestjs/common";
-import { IsString, IsOptional, IsInt, Min, Max, IsArray } from "class-validator";
+import { IsString, IsOptional, IsInt, Min, Max, IsArray, IsBoolean, IsIn } from "class-validator";
 import { InvoicesService } from "./invoices.service.js";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -24,14 +24,9 @@ export class CreateInvoiceBody {
   @IsString()
   companyId?: string;
 
-  // a draft has no number; the issue step assigns one from the sequence
   @IsOptional()
-  @IsString()
-  invoiceNumber?: string;
-
-  @IsOptional()
-  @IsString()
-  status?: string;
+  @IsBoolean()
+  requestApproval?: boolean;
 
   @IsOptional()
   @IsString()
@@ -95,12 +90,8 @@ export class CreateInvoiceBody {
 
 export class UpdateInvoiceBody {
   @IsOptional()
-  @IsString()
-  invoiceNumber?: string;
-
-  @IsOptional()
-  @IsString()
-  status?: string;
+  @IsIn(["DRAFT", "PENDING", "CANCELLED"], { message: "الترحيل والسداد لهما إجراءات مستقلة." })
+  status?: "DRAFT" | "PENDING" | "CANCELLED";
 
   @IsOptional()
   @IsString()

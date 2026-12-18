@@ -44,7 +44,7 @@ import { PlatformAdminGuard } from "./platform-admin.guard.js";
 import { PlatformOnly } from "../auth/decorators/platform-only.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { timeZoneForCurrency } from "../common/company-time.js";
-import { Prisma } from "@prisma/client";
+import { Prisma, TaxProfile } from "@prisma/client";
 import { PlatformAuditService } from "./platform-audit.service.js";
 import { PlatformAnalyticsService } from "./platform-analytics.service.js";
 import { EntitlementService, planRank } from "../entitlements/entitlement.service.js";
@@ -113,6 +113,25 @@ export class CreateCompanyPlatformDto {
   @MaxLength(255)
   nameAr?: string;
 
+  @IsOptional()
+  @IsEnum(TaxProfile)
+  taxProfile?: TaxProfile;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  vatNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  commercialRegister?: string;
+
   @ApiPropertyOptional({
     description: "Primary business activity (one of the platform's activity values).",
     example: "REAL_ESTATE_MANAGEMENT",
@@ -177,6 +196,11 @@ export class CreateCompanyPlatformDto {
   @Min(0)
   @Max(365)
   trialDays?: number;
+}
+
+export class ChangeCompanyTaxProfileDto {
+  @IsEnum(TaxProfile)
+  taxProfile!: TaxProfile;
 }
 
 export class ChangeCompanyPlanDto {
@@ -858,6 +882,10 @@ export class PlatformController {
           ownerId,
           primaryActivity: body.primaryActivity ?? null,
           defaultCurrency: currency,
+          taxProfile: body.taxProfile ?? TaxProfile.GENERIC,
+          address: body.address?.trim() || null,
+          vatNumber: body.vatNumber?.trim() || null,
+          commercialRegister: body.commercialRegister?.trim() || null,
           timezone: timeZoneForCurrency(currency),
           settings: (body.settings ?? Prisma.DbNull) as any,
           status: "PROVISIONING",
@@ -1097,6 +1125,31 @@ export class PlatformController {
     await audit(this.prisma, this.audit, actor, "COMPANY_STATUS_CHANGED", "TENANT_LIFECYCLE", "Company", id, company.id, {
       previousStatus: company.status,
       newStatus: body.status,
+    });
+    return updated;
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("companies.write")
+  @Patch("companies/:id/tax-profile")
+  async changeCompanyTaxProfile(@Request() req: any, @Param("id") id: string, @Body() body: ChangeCompanyTaxProfileDto) {
+    const actor = actorOf(req);
+    // The tax profile decides whether a document claims to be a tax invoice, so
+    // it is an explicit, audited choice on the company row and never inferred
+    // from the currency, the country or the numbers on an invoice.
+    const before = await this.prisma.company.findFirst({
+      where: { id, deletedAt: null },
+      select: { taxProfile: true },
+    });
+    if (!before) throw new NotFoundException("الشركة غير موجودة.");
+    const updated = await this.prisma.company.update({
+      where: { id },
+      data: { taxProfile: body.taxProfile },
+      select: { id: true, taxProfile: true },
+    });
+    await audit(this.prisma, this.audit, actor, "COMPANY_TAX_PROFILE_CHANGED", "TENANT_LIFECYCLE", "Company", id, id, {
+      previousTaxProfile: before.taxProfile,
+      newTaxProfile: updated.taxProfile,
     });
     return updated;
   }

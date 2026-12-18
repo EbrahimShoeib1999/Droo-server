@@ -105,6 +105,7 @@ model Company {
   onboardingCompletedAt     DateTime?
   primaryActivity           String?
   defaultCurrency           String                     @default("SAR")
+  taxProfile                TaxProfile?                @default(GENERIC)
   // the wall clock the company works by: shifts, attendance and the working day
   // are read in this timezone, not in the server's
   timezone                  String                     @default("Asia/Riyadh")
@@ -1517,6 +1518,7 @@ model Invoice {
   // the document the buyer holds: a standard tax invoice names the buyer's VAT
   // number, a simplified one is for a buyer without one (ZATCA phase 1)
   invoiceType        String?
+  taxProfile         TaxProfile?
   // the ZATCA QR, generated on the server from the stored row when the invoice
   // is issued, plus the seller identity and moment it was made from, so the
   // code can be re-generated and checked later
@@ -3832,6 +3834,11 @@ enum MetricPeriod {
   MONTHLY
   QUARTERLY
   YEARLY
+}
+
+enum TaxProfile {
+  GENERIC
+  SA_ZATCA_PHASE1
 }
 
 enum InvoiceStatus {
