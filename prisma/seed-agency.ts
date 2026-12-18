@@ -28,7 +28,7 @@ async function upsertCompany() {
       timezone: "Africa/Cairo",
       status: "ACTIVE",
       code: "CCA",
-      primaryActivity: "marketing_agency",
+      primaryActivity: "MARKETING_AGENCY",
     },
   });
 }
@@ -353,8 +353,8 @@ async function main() {
       status: "SENT" as never,
       customerId: client.id,
       customerName: "Delta Foods",
-      issueDate: day("2026-01-31"),
-      dueDate: day("2026-03-02"),
+      issueDate: day("2026-12-01"),
+      dueDate: day("2026-12-31"),
       subTotal: 180000,
       totalTax: 25200,
       totalDiscount: 0,

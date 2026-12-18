@@ -35,7 +35,7 @@ async function upsertCompany(input: {
       timezone: input.timezone,
       status: "ACTIVE",
       code: input.id.toUpperCase(),
-      primaryActivity: "real_estate",
+      primaryActivity: "REAL_ESTATE_MANAGEMENT",
     },
   });
 }
