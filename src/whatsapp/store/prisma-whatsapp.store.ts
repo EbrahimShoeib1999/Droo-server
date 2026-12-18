@@ -1,4 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
+import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../common/prisma.service.js";
 import type {
   WhatsAppAccountRecord,
@@ -18,142 +19,167 @@ import type {
 } from "./whatsapp-store.interface.js";
 
 /**
- * The WhatsApp tables (`Wa*`) are added by the lead's Phase A migration, which
- * also owns `prisma/schema.prisma`. Until that migration is merged and
- * `prisma generate` has run against it, the generated client has no delegates
- * for them. The cast below is the single, isolated place that bridges that gap:
- * every query stays company-scoped and uses the exact model/field names in the
- * schema block handed to the lead, so dropping the cast later is mechanical.
+ * Prisma implementation of the WhatsApp store. Every method filters on the
+ * caller's companyId, so a wrong id can never read or write another tenant's
+ * inbox; the one exception is `findAccountByPhoneNumberId`, which is how an
+ * inbound webhook resolves its tenant in the first place.
  */
-type Delegate = {
-  findFirst(args?: unknown): Promise<any>;
-  findUnique(args?: unknown): Promise<any>;
-  findMany(args?: unknown): Promise<any[]>;
-  create(args: unknown): Promise<any>;
-  update(args: unknown): Promise<any>;
-  updateMany(args: unknown): Promise<{ count: number }>;
-  count(args?: unknown): Promise<number>;
-  upsert(args: unknown): Promise<any>;
-};
-
-interface WaPrisma {
-  waAccount: Delegate;
-  waContact: Delegate;
-  waConversation: Delegate;
-  waMessage: Delegate;
-  waTemplate: Delegate;
-  waJob: Delegate;
-  waWebhookEvent: Delegate;
-}
-
 @Injectable()
 export class PrismaWhatsAppStore implements WhatsAppStore {
   private readonly logger = new Logger(PrismaWhatsAppStore.name);
 
   constructor(private readonly prisma: PrismaService) {}
 
-  private get db(): WaPrisma {
-    return this.prisma as unknown as WaPrisma;
-  }
-
-  private toAccount(row: any): WhatsAppAccountRecord {
+  private toAccount(row: {
+    id: string;
+    companyId: string;
+    provider: string;
+    phoneNumberId: string;
+    displayPhone: string;
+    wabaId: string | null;
+    status: string;
+    settings: Prisma.JsonValue | null;
+  }): WhatsAppAccountRecord {
     return {
       id: row.id,
       companyId: row.companyId,
       provider: row.provider,
       phoneNumberId: row.phoneNumberId,
-      displayPhone: row.displayPhone ?? "",
-      wabaId: row.wabaId ?? null,
+      displayPhone: row.displayPhone,
+      wabaId: row.wabaId,
       status: row.status,
       settings: row.settings ?? undefined,
     };
   }
 
-  private toContact(row: any): WhatsAppContactRecord {
+  private toContact(row: {
+    id: string;
+    companyId: string;
+    accountId: string;
+    waId: string;
+    profileName: string;
+    blockedAt: Date | null;
+    lastInboundAt: Date | null;
+  }): WhatsAppContactRecord {
     return {
       id: row.id,
       companyId: row.companyId,
       accountId: row.accountId,
       waId: row.waId,
-      profileName: row.profileName ?? "",
-      blockedAt: row.blockedAt ?? null,
-      lastInboundAt: row.lastInboundAt ?? null,
+      profileName: row.profileName,
+      blockedAt: row.blockedAt,
+      lastInboundAt: row.lastInboundAt,
     };
   }
 
-  private toConversation(row: any): WhatsAppConversationRecord {
+  private toConversation(row: {
+    id: string;
+    companyId: string;
+    accountId: string;
+    contactId: string;
+    status: string;
+    assignedUserId: string | null;
+    lastMessageAt: Date | null;
+    unreadCount: number;
+  }): WhatsAppConversationRecord {
     return {
       id: row.id,
       companyId: row.companyId,
       accountId: row.accountId,
       contactId: row.contactId,
       status: row.status,
-      assignedUserId: row.assignedUserId ?? null,
-      lastMessageAt: row.lastMessageAt ?? null,
-      unreadCount: row.unreadCount ?? 0,
+      assignedUserId: row.assignedUserId,
+      lastMessageAt: row.lastMessageAt,
+      unreadCount: row.unreadCount,
     };
   }
 
-  private toMessage(row: any): WhatsAppMessageRecord {
+  private toMessage(row: {
+    id: string;
+    companyId: string;
+    accountId: string;
+    conversationId: string;
+    direction: string;
+    waMessageId: string;
+    type: string;
+    body: string;
+    status: string;
+    botHandled: boolean;
+    occurredAt: Date;
+  }): WhatsAppMessageRecord {
     return {
       id: row.id,
       companyId: row.companyId,
       accountId: row.accountId,
       conversationId: row.conversationId,
-      direction: row.direction,
+      direction: row.direction === "outbound" ? "outbound" : "inbound",
       waMessageId: row.waMessageId,
       type: row.type,
-      body: row.body ?? "",
+      body: row.body,
       status: row.status,
-      botHandled: row.botHandled === true,
-      occurredAt: row.occurredAt ?? row.createdAt,
+      botHandled: row.botHandled,
+      occurredAt: row.occurredAt,
     };
   }
 
-  private toJob(row: any): WhatsAppJobRecord {
+  private toJob(row: {
+    id: string;
+    companyId: string;
+    accountId: string | null;
+    kind: string;
+    payload: Prisma.JsonValue;
+    status: string;
+    attempts: number;
+    maxAttempts: number;
+    runAt: Date;
+    lockedAt: Date | null;
+    lockedBy: string | null;
+    lastError: string | null;
+    dedupeKey: string | null;
+  }): WhatsAppJobRecord {
     return {
       id: row.id,
       companyId: row.companyId,
-      accountId: row.accountId ?? null,
+      accountId: row.accountId,
       kind: row.kind,
       payload: (row.payload ?? {}) as Record<string, unknown>,
       status: row.status,
-      attempts: row.attempts ?? 0,
-      maxAttempts: row.maxAttempts ?? 5,
+      attempts: row.attempts,
+      maxAttempts: row.maxAttempts,
       runAt: row.runAt,
-      lockedAt: row.lockedAt ?? null,
-      lockedBy: row.lockedBy ?? null,
-      lastError: row.lastError ?? null,
-      dedupeKey: row.dedupeKey ?? null,
+      lockedAt: row.lockedAt,
+      lockedBy: row.lockedBy,
+      lastError: row.lastError,
+      dedupeKey: row.dedupeKey,
     };
   }
 
   // ── accounts ──────────────────────────────────────────────────────────────
   async findAccountByPhoneNumberId(phoneNumberId: string): Promise<WhatsAppAccountRecord | null> {
     if (!phoneNumberId) return null;
-    const row = await this.db.waAccount.findFirst({ where: { phoneNumberId } });
+    const row = await this.prisma.waAccount.findFirst({ where: { phoneNumberId } });
     return row ? this.toAccount(row) : null;
   }
 
   async getAccount(companyId: string, accountId: string): Promise<WhatsAppAccountRecord | null> {
-    const row = await this.db.waAccount.findFirst({ where: { id: accountId, companyId } });
+    const row = await this.prisma.waAccount.findFirst({ where: { id: accountId, companyId } });
     return row ? this.toAccount(row) : null;
   }
 
   async listAccounts(companyId: string): Promise<WhatsAppAccountRecord[]> {
-    const rows = await this.db.waAccount.findMany({ where: { companyId }, orderBy: { createdAt: "asc" } });
+    const rows = await this.prisma.waAccount.findMany({ where: { companyId }, orderBy: { createdAt: "asc" } });
     return rows.map((row) => this.toAccount(row));
   }
 
   async createAccount(input: CreateAccountInput): Promise<WhatsAppAccountRecord> {
-    const row = await this.db.waAccount.create({
+    const row = await this.prisma.waAccount.create({
       data: {
         companyId: input.companyId,
         provider: input.provider ?? "meta",
         phoneNumberId: input.phoneNumberId,
         displayPhone: input.displayPhone ?? "",
         wabaId: input.wabaId ?? null,
-        settings: input.settings ?? undefined,
+        settings: (input.settings ?? undefined) as Prisma.InputJsonValue | undefined,
       },
     });
     return this.toAccount(row);
@@ -162,7 +188,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   async updateAccountStatus(companyId: string, accountId: string, status: string): Promise<WhatsAppAccountRecord | null> {
     const existing = await this.getAccount(companyId, accountId);
     if (!existing) return null;
-    const row = await this.db.waAccount.update({ where: { id: accountId }, data: { status } });
+    const row = await this.prisma.waAccount.update({ where: { id: accountId }, data: { status } });
     return this.toAccount(row);
   }
 
@@ -174,7 +200,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
     profileName?: string;
     lastInboundAt?: Date;
   }): Promise<WhatsAppContactRecord> {
-    const row = await this.db.waContact.upsert({
+    const row = await this.prisma.waContact.upsert({
       where: { accountId_waId: { accountId: input.accountId, waId: input.waId } },
       create: {
         companyId: input.companyId,
@@ -192,19 +218,19 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   }
 
   async setContactBlocked(companyId: string, contactId: string, blocked: boolean): Promise<void> {
-    await this.db.waContact.updateMany({
+    await this.prisma.waContact.updateMany({
       where: { id: contactId, companyId },
       data: { blockedAt: blocked ? new Date() : null },
     });
   }
 
   async getContact(companyId: string, contactId: string): Promise<WhatsAppContactRecord | null> {
-    const row = await this.db.waContact.findFirst({ where: { id: contactId, companyId } });
+    const row = await this.prisma.waContact.findFirst({ where: { id: contactId, companyId } });
     return row ? this.toContact(row) : null;
   }
 
   async findContactByWaId(companyId: string, accountId: string, waId: string): Promise<WhatsAppContactRecord | null> {
-    const row = await this.db.waContact.findFirst({ where: { companyId, accountId, waId } });
+    const row = await this.prisma.waContact.findFirst({ where: { companyId, accountId, waId } });
     return row ? this.toContact(row) : null;
   }
 
@@ -214,11 +240,11 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
     accountId: string;
     contactId: string;
   }): Promise<WhatsAppConversationRecord> {
-    const existing = await this.db.waConversation.findFirst({
+    const existing = await this.prisma.waConversation.findFirst({
       where: { accountId: input.accountId, contactId: input.contactId, companyId: input.companyId },
     });
     if (existing) return this.toConversation(existing);
-    const row = await this.db.waConversation.create({
+    const row = await this.prisma.waConversation.create({
       data: {
         companyId: input.companyId,
         accountId: input.accountId,
@@ -230,7 +256,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   }
 
   async getConversation(companyId: string, conversationId: string): Promise<WhatsAppConversationRecord | null> {
-    const row = await this.db.waConversation.findFirst({ where: { id: conversationId, companyId } });
+    const row = await this.prisma.waConversation.findFirst({ where: { id: conversationId, companyId } });
     return row ? this.toConversation(row) : null;
   }
 
@@ -247,7 +273,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   ): Promise<WhatsAppConversationRecord | null> {
     const existing = await this.getConversation(companyId, conversationId);
     if (!existing) return null;
-    const row = await this.db.waConversation.update({
+    const row = await this.prisma.waConversation.update({
       where: { id: conversationId },
       data: {
         ...(patch.status ? { status: patch.status } : {}),
@@ -261,18 +287,18 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   }
 
   async listConversations(companyId: string, options: ConversationListOptions = {}): Promise<ConversationWithContact[]> {
-    const rows = await this.db.waConversation.findMany({
+    const rows = await this.prisma.waConversation.findMany({
       where: { companyId, ...(options.status ? { status: options.status } : {}) },
       orderBy: [{ lastMessageAt: "desc" }, { createdAt: "desc" }],
       take: Math.min(Math.max(options.limit ?? 50, 1), 200),
       include: { contact: { select: { id: true, waId: true, profileName: true } } },
     });
-    return rows.map((row: any) => ({
+    return rows.map((row) => ({
       ...this.toConversation(row),
       contact: {
-        id: row.contact?.id ?? row.contactId,
-        waId: row.contact?.waId ?? "",
-        profileName: row.contact?.profileName ?? "",
+        id: row.contact.id,
+        waId: row.contact.waId,
+        profileName: row.contact.profileName,
       },
     }));
   }
@@ -280,7 +306,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   // ── messages ──────────────────────────────────────────────────────────────
   async createMessage(input: CreateMessageInput): Promise<WhatsAppMessageRecord> {
     try {
-      const row = await this.db.waMessage.create({
+      const row = await this.prisma.waMessage.create({
         data: {
           companyId: input.companyId,
           accountId: input.accountId,
@@ -291,7 +317,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
           body: input.body ?? "",
           templateName: input.templateName ?? null,
           templateLanguage: input.templateLanguage ?? null,
-          templateParams: (input.templateParams ?? undefined) as never,
+          templateParams: (input.templateParams ?? undefined) as Prisma.InputJsonValue | undefined,
           mediaId: input.mediaId ?? null,
           mediaMimeType: input.mediaMimeType ?? null,
           status: input.status ?? (input.direction === "inbound" ? "received" : "queued"),
@@ -304,15 +330,16 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
       });
       return this.toMessage(row);
     } catch (error) {
-      // Unique (accountId, waMessageId) — a duplicate delivery loses the race.
-      const existing = await this.findMessageByWaId(input.accountId, input.waMessageId);
-      if (existing) return existing;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        const existing = await this.findMessageByWaId(input.accountId, input.waMessageId);
+        if (existing) return existing;
+      }
       throw error;
     }
   }
 
   async findMessageByWaId(accountId: string, waMessageId: string): Promise<WhatsAppMessageRecord | null> {
-    const row = await this.db.waMessage.findFirst({ where: { accountId, waMessageId } });
+    const row = await this.prisma.waMessage.findFirst({ where: { accountId, waMessageId } });
     return row ? this.toMessage(row) : null;
   }
 
@@ -322,7 +349,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
     status: string,
     error?: { code?: string; message?: string },
   ): Promise<boolean> {
-    const result = await this.db.waMessage.updateMany({
+    const result = await this.prisma.waMessage.updateMany({
       where: { accountId, waMessageId },
       data: {
         status,
@@ -334,7 +361,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   }
 
   async setMessageBotHandled(messageId: string, handled: boolean): Promise<void> {
-    await this.db.waMessage.updateMany({ where: { id: messageId }, data: { botHandled: handled } });
+    await this.prisma.waMessage.updateMany({ where: { id: messageId }, data: { botHandled: handled } });
   }
 
   async listMessages(
@@ -342,7 +369,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
     conversationId: string,
     options: MessageListOptions = {},
   ): Promise<WhatsAppMessageRecord[]> {
-    const rows = await this.db.waMessage.findMany({
+    const rows = await this.prisma.waMessage.findMany({
       where: {
         companyId,
         conversationId,
@@ -351,13 +378,13 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
       orderBy: { createdAt: "desc" },
       take: Math.min(Math.max(options.limit ?? 50, 1), 200),
     });
-    return rows.map((row: any) => this.toMessage(row));
+    return rows.map((row) => this.toMessage(row));
   }
 
   // ── templates ─────────────────────────────────────────────────────────────
   async getTemplateStatus(accountId: string, name: string, language: string): Promise<string | null> {
-    const row = await this.db.waTemplate.findFirst({ where: { accountId, name, language } });
-    return row ? (row.status as string) : null;
+    const row = await this.prisma.waTemplate.findFirst({ where: { accountId, name, language } });
+    return row ? row.status : null;
   }
 
   async upsertTemplate(input: {
@@ -370,7 +397,8 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
     rejectionReason?: string | null;
     components?: unknown;
   }): Promise<void> {
-    await this.db.waTemplate.upsert({
+    const components = (input.components ?? undefined) as Prisma.InputJsonValue | undefined;
+    await this.prisma.waTemplate.upsert({
       where: { accountId_name_language: { accountId: input.accountId, name: input.name, language: input.language } },
       create: {
         companyId: input.companyId,
@@ -380,14 +408,14 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
         category: input.category ?? "UTILITY",
         status: input.status,
         rejectionReason: input.rejectionReason ?? null,
-        components: (input.components ?? undefined) as never,
+        components,
         lastSyncedAt: new Date(),
       },
       update: {
         status: input.status,
         category: input.category ?? "UTILITY",
         rejectionReason: input.rejectionReason ?? null,
-        components: (input.components ?? undefined) as never,
+        components,
         lastSyncedAt: new Date(),
       },
     });
@@ -400,12 +428,12 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
       if (existing) return existing;
     }
     try {
-      const row = await this.db.waJob.create({
+      const row = await this.prisma.waJob.create({
         data: {
           companyId: input.companyId,
           accountId: input.accountId ?? null,
           kind: input.kind,
-          payload: input.payload as never,
+          payload: input.payload as Prisma.InputJsonValue,
           status: "pending",
           runAt: input.runAt ?? new Date(),
           maxAttempts: input.maxAttempts ?? 5,
@@ -414,7 +442,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
       });
       return this.toJob(row);
     } catch (error) {
-      if (input.dedupeKey) {
+      if (input.dedupeKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
         const existing = await this.findJobByDedupeKey(input.dedupeKey);
         if (existing) return existing;
       }
@@ -423,18 +451,18 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   }
 
   async findJobByDedupeKey(dedupeKey: string): Promise<WhatsAppJobRecord | null> {
-    const row = await this.db.waJob.findFirst({ where: { dedupeKey } });
+    const row = await this.prisma.waJob.findFirst({ where: { dedupeKey } });
     return row ? this.toJob(row) : null;
   }
 
   async claimNextDueJob(workerId: string, now: Date): Promise<WhatsAppJobRecord | null> {
-    const candidate = await this.db.waJob.findFirst({
+    const candidate = await this.prisma.waJob.findFirst({
       where: { status: "pending", runAt: { lte: now } },
       orderBy: { runAt: "asc" },
     });
     if (!candidate) return null;
 
-    const claimed = await this.db.waJob.updateMany({
+    const claimed = await this.prisma.waJob.updateMany({
       where: { id: candidate.id, status: "pending" },
       data: {
         status: "processing",
@@ -448,35 +476,35 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
     return this.toJob({
       ...candidate,
       status: "processing",
-      attempts: (candidate.attempts ?? 0) + 1,
+      attempts: candidate.attempts + 1,
       lockedAt: now,
       lockedBy: workerId,
     });
   }
 
   async completeJob(jobId: string): Promise<void> {
-    await this.db.waJob.updateMany({
+    await this.prisma.waJob.updateMany({
       where: { id: jobId },
       data: { status: "done", lockedAt: null, lockedBy: null, lastError: null },
     });
   }
 
   async rescheduleJob(jobId: string, runAt: Date, lastError: string): Promise<void> {
-    await this.db.waJob.updateMany({
+    await this.prisma.waJob.updateMany({
       where: { id: jobId },
       data: { status: "pending", runAt, lockedAt: null, lockedBy: null, lastError },
     });
   }
 
   async deadLetterJob(jobId: string, lastError: string): Promise<void> {
-    await this.db.waJob.updateMany({
+    await this.prisma.waJob.updateMany({
       where: { id: jobId },
       data: { status: "dead", lockedAt: null, lockedBy: null, lastError },
     });
   }
 
   async reclaimStuckJobs(lockedBefore: Date): Promise<number> {
-    const result = await this.db.waJob.updateMany({
+    const result = await this.prisma.waJob.updateMany({
       where: { status: "processing", lockedAt: { lt: lockedBefore } },
       data: { status: "pending", lockedAt: null, lockedBy: null },
     });
@@ -484,7 +512,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
   }
 
   async countJobs(companyId: string, status?: string): Promise<number> {
-    return this.db.waJob.count({ where: { companyId, ...(status ? { status } : {}) } });
+    return this.prisma.waJob.count({ where: { companyId, ...(status ? { status } : {}) } });
   }
 
   // ── webhook log ───────────────────────────────────────────────────────────
@@ -497,22 +525,22 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
     payload: unknown;
     error?: string | null;
   }): Promise<string> {
-    const row = await this.db.waWebhookEvent.create({
+    const row = await this.prisma.waWebhookEvent.create({
       data: {
         accountId: input.accountId ?? null,
         companyId: input.companyId ?? null,
         eventType: input.eventType ?? "message",
         waMessageId: input.waMessageId ?? null,
         signatureValid: input.signatureValid,
-        payload: (input.payload ?? {}) as never,
+        payload: (input.payload ?? {}) as Prisma.InputJsonValue,
         error: input.error ?? null,
       },
     });
-    return row.id as string;
+    return row.id;
   }
 
   async markWebhookEventProcessed(eventId: string, error?: string | null): Promise<void> {
-    await this.db.waWebhookEvent.updateMany({
+    await this.prisma.waWebhookEvent.updateMany({
       where: { id: eventId },
       data: { processedAt: new Date(), error: error ?? null },
     });

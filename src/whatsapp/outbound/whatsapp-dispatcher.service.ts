@@ -46,6 +46,9 @@ export class WhatsAppDispatcherService implements OnModuleInit, OnModuleDestroy 
       this.logger.log("WhatsApp outbound worker disabled (WHATSAPP_WORKER_ENABLED=false)");
       return;
     }
+    // Under test the suite drives `tick()` explicitly: a background timer would
+    // race the assertions and touch the database during e2e runs.
+    if (process.env.NODE_ENV === "test") return;
     this.timer = setInterval(() => {
       void this.tick().catch((error: unknown) => {
         this.logger.error(`Worker tick failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -231,7 +234,10 @@ export class WhatsAppDispatcherService implements OnModuleInit, OnModuleDestroy 
     reason?: string,
   ): Promise<void> {
     const to = String(job.payload["to"] ?? "");
-    const customerName = String((job.payload["vars"] as Record<string, unknown> | undefined)?.["customerName"] ?? "");
+    const vars = (job.payload["vars"] ?? {}) as Record<string, unknown>;
+    // Templates name the recipient differently (customerName vs tenantName); the
+    // generic notice takes whichever one this message carries.
+    const customerName = String(vars["customerName"] ?? vars["tenantName"] ?? "").trim() || "عميلنا العزيز";
     const generic = WHATSAPP_TEMPLATES.generic_notice;
     const note = `${reason ?? "template_unavailable"}`;
 

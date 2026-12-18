@@ -90,14 +90,14 @@ export class PrismaTenantData implements TenantDataPort {
         archived: false,
         OR: [{ code: { equals: code, mode: "insensitive" } }, { code: { contains: code, mode: "insensitive" } }],
       },
-      include: { property: { select: { name: true } } },
+      include: { property: { select: { nameEn: true, nameAr: true } } },
       orderBy: { code: "asc" },
     });
     if (!unit) return null;
     return {
       code: unit.code,
       name: unit.name,
-      projectName: unit.property?.name ?? "",
+      projectName: unit.property?.nameAr || unit.property?.nameEn || "",
       unitType: unit.unitType,
       bedrooms: unit.bedrooms,
       area: unit.area,

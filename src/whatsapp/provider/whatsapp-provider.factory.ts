@@ -1,8 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { FakeWhatsAppProvider } from "./fake-whatsapp.provider.js";
 import { MetaWhatsAppProvider } from "./meta-whatsapp.provider.js";
 import type { WhatsAppProvider } from "./whatsapp-provider.interface.js";
-import { isMetaConfigured, type WhatsAppConfig } from "../whatsapp.config.js";
+import { WHATSAPP_CONFIG, isMetaConfigured, type WhatsAppConfig } from "../whatsapp.config.js";
 
 /**
  * One provider instance per business phone number id. The fake is a single
@@ -13,7 +13,7 @@ export class WhatsAppProviderFactory {
   private readonly fake: FakeWhatsAppProvider;
   private readonly metaByPhoneNumberId = new Map<string, WhatsAppProvider>();
 
-  constructor(private readonly config: WhatsAppConfig) {
+  constructor(@Inject(WHATSAPP_CONFIG) private readonly config: WhatsAppConfig) {
     this.fake = new FakeWhatsAppProvider(config);
   }
 
