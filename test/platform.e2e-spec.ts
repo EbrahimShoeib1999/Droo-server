@@ -5,7 +5,7 @@ import bcrypt from "bcryptjs";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app-setup";
 import { PrismaService } from "../src/common/prisma.service";
-const { loadEnv } = require("../src/config/env");
+import { loadEnv } from "../src/config/env.js";
 
 /**
  * Platform Control Plane e2e — exercises the real auth chain, granular RBAC,
