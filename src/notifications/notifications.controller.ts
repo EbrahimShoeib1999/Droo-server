@@ -1,4 +1,4 @@
-import {
+import { ForbiddenException,
   Body,
   Controller,
   Get,
@@ -66,11 +66,27 @@ export class NotificationsController {
   }
 
   @Post()
-  // Raising a notification is an action by a working member; a read-only role
-  // cannot write into anyone's inbox, its own included.
-  @RequirePermission("tasks.edit")
+  // Raising a notification is a working-member action, but "working member" is
+  // not one atom: HR, CRM and task roles all qualify, a read-only role does not.
+  // The list is explicit so a new role is added here on purpose.
   @ApiOperation({ summary: "Create a notification for the current user" })
   async create(@CurrentUser() user: any, @Body() body: any) {
+    const permissions: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
+    const canNotify = [
+      "tasks.edit",
+      "people.manage_employees",
+      "crm.manage_tasks",
+      "crm.manage_contacts",
+      "users.manage_roles",
+      "company.manage",
+    ].some((atom) => permissions.includes(atom));
+    if (!canNotify) {
+      throw new ForbiddenException({
+        message: "مش عندك صلاحية إنشاء إشعار",
+        code: "MISSING_PERMISSION",
+        required: "notifications.send",
+      });
+    }
     const recipientId = String(body?.userId ?? user.userId ?? user.id);
     await this.notifications.assertSameCompanyRecipient(user.companyId, recipientId, user.userId ?? user.id);
     return this.notifications.create({

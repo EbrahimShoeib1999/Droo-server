@@ -85,10 +85,6 @@ export const PERMISSION_ATOMS = [
   "whatsapp.send",
   "whatsapp.templates",
   "portals.school",
-  "school.view",
-  "school.manage",
-  "school.mark_attendance",
-  "school.delete",
   "portals.custom_modules",
   "custom_modules.view",
   "custom_modules.create",
@@ -228,10 +224,6 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
   "whatsapp.send",
   "whatsapp.templates",
     "portals.school",
-    "school.view",
-    "school.manage",
-    "school.mark_attendance",
-    "school.delete",
     "portals.custom_modules",
     "custom_modules.view",
     "custom_modules.create",
@@ -347,10 +339,6 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
   "whatsapp.send",
   "whatsapp.templates",
     "portals.school",
-    "school.view",
-    "school.manage",
-    "school.mark_attendance",
-    "school.delete",
     "portals.custom_modules",
     "custom_modules.view",
     "custom_modules.create",
@@ -465,10 +453,6 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
   "whatsapp.send",
   "whatsapp.templates",
     "portals.school",
-    "school.view",
-    "school.manage",
-    "school.mark_attendance",
-    "school.delete",
     "portals.custom_modules",
     "custom_modules.view",
     "custom_modules.create",
@@ -575,10 +559,6 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
   "whatsapp.send",
   "whatsapp.templates",
     "portals.school",
-    "school.view",
-    "school.manage",
-    "school.mark_attendance",
-    "school.delete",
     "portals.custom_modules",
     "custom_modules.view",
     "custom_modules.create",
@@ -608,6 +588,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.view",
   ],
   global_hr_manager: [
+    "tasks.view",
     "portals.people",
     "company.view",
     "pricing.view",
@@ -681,6 +662,23 @@ export const INVITABLE_ROLES: readonly RoleKey[] = [
  * that goes stale and then fails a clean install, or silently passes a wrong
  * manifest. Callers validate the manifest structurally and compute the
  * checksum with manifestChecksum(). */
+
+/**
+ * Atoms that exist in the vocabulary but no route reads, so the roles screen
+ * must not offer them as switches: a toggle that changes nothing teaches people
+ * the permissions screen lies. They stay in the manifest because grants and
+ * history reference them; the API that feeds the screen filters them out.
+ *
+ * finance.reports.export / real_estate.export / custom_modules.archive /
+ * admin.seed / company.identity: written down, no endpoint behind them yet.
+ */
+export const DEPRECATED_ATOMS: readonly string[] = [
+  "finance.reports.export",
+  "real_estate.export",
+  "custom_modules.archive",
+  "admin.seed",
+  "company.identity",
+];
 
 export function manifestChecksum(): string {
   const canonical = JSON.stringify([

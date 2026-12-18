@@ -167,8 +167,17 @@ async function main() {
     });
   }
 
-  // a subscription: every module gate answers 403 without one, core or not
-  const plan = await prisma.subscriptionPlan.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
+  // A subscription: every module gate answers 403 without one, core or not.
+  // The plan has to hold the members this seed creates: a demo tenant sitting
+  // over its own ceiling refuses every invitation from the first click.
+  const memberCount = await prisma.companyMembership.count({ where: { companyId: COMPANY_ID } });
+  const plans = await prisma.subscriptionPlan.findMany({
+    where: { isActive: true },
+    orderBy: { maxUsers: "asc" },
+  });
+  const plan =
+    plans.find((candidate) => candidate.maxUsers === 0 || candidate.maxUsers >= memberCount) ??
+    plans[plans.length - 1];
   if (plan) {
     await prisma.subscription.upsert({
       where: { companyId: COMPANY_ID },
