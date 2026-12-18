@@ -7,6 +7,7 @@ import { configureApp } from "./app-setup.js";
 import { setupSwagger } from "./swagger.js";
 import { loadEnv } from "./config/env.js";
 import { PrismaService } from "./common/prisma.service.js";
+import { manifestChecksum } from "./permissions/manifest.js";
 import { config as dotenvConfig } from "dotenv";
 
 // Load .env file into process.env before anything else reads it
@@ -51,6 +52,25 @@ export async function createNestApp() {
 export async function bootstrap(): Promise<void> {
   const env = loadEnv();
   const app = await createNestApp();
+
+  // The permissions the guard reads live in RolePermission. A database that was
+  // migrated but not synced runs with an older grant set, and the symptom is a
+  // 403 on a route that looks guarded correctly. Say so at boot, loudly.
+  try {
+    const prisma = app.get(PrismaService);
+    const state = await prisma.permissionSyncState.findUnique({ where: { id: "current" } });
+    const expected = manifestChecksum();
+    if (!state) {
+      console.warn("[rbac] PermissionSyncState is missing: the grant table has not been synced from the manifest.");
+    } else if (state.manifestChecksum !== expected) {
+      console.warn(
+        `[rbac] grant drift: database ${state.manifestChecksum.slice(0, 12)} (${state.atomCount} atoms / ${state.grantCount} grants) vs manifest ${expected.slice(0, 12)}. Run the RBAC migration or the seed.`,
+      );
+    }
+  } catch (error) {
+    console.warn(`[rbac] could not read PermissionSyncState: ${(error as Error).message}`);
+  }
+
   await app.listen(env.PORT, "0.0.0.0");
 
   const line = "─".repeat(52);
