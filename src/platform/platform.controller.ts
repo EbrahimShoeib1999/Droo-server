@@ -15,6 +15,7 @@ import {
   ForbiddenException,
   Request,
 } from "@nestjs/common";
+import * as bcrypt from "bcryptjs";
 import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, Max, IsUrl, IsDateString, MinLength, MaxLength, Length, IsObject, IsEmail, Matches, IsIn } from "class-validator";
 import {
   ApiTags,
@@ -134,6 +135,19 @@ export class CreateCompanyPlatformDto {
   @IsOptional()
   @IsEmail()
   ownerEmail?: string;
+
+  @ApiPropertyOptional({ description: "Owner display name, used when the owner account is created here." })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  ownerName?: string;
+
+  @ApiPropertyOptional({ description: "Owner password, required only when the owner account does not exist yet." })
+  @IsOptional()
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  ownerPassword?: string;
 
   @ApiPropertyOptional({ description: "Trial length in days (0 = no trial, subscription starts ACTIVE).", example: 14 })
   @IsOptional()
@@ -756,96 +770,116 @@ export class PlatformController {
   async createCompany(@Request() req: any, @Body() body: CreateCompanyPlatformDto) {
     const actor = actorOf(req);
     const code = body.code?.trim() ? body.code.trim().toLowerCase() : null;
-    if (code) {
-      const existing = await this.prisma.company.findFirst({ where: { code } });
-      if (existing) throw new ConflictException(`Company code "${code}" is already in use`);
-    }
-    const plan = body.planCode
-      ? await this.prisma.subscriptionPlan.findUnique({ where: { code: body.planCode } })
-      : null;
-    if (body.planCode && !plan) throw new BadRequestException(`Unknown plan code ${body.planCode}`);
-    let ownerId: string | null = null;
-    if (body.ownerEmail) {
-      const owner = await this.prisma.user.findFirst({
-        where: { email: body.ownerEmail.trim().toLowerCase(), deletedAt: null },
-      });
-      if (!owner) throw new BadRequestException(`No user found with email ${body.ownerEmail}`);
-      ownerId = owner.id;
-    }
-    // currency: the dialog's field wins, then the platform default, never a
-    // hardcoded SAR
+    const ownerEmail = body.ownerEmail?.trim().toLowerCase() ?? null;
+    const planCode = body.planCode ?? "STARTER";
     const currency = (
       body.currency ??
       body.defaultCurrency ??
       (await resolvePlatformDefaultCurrency(this.prisma))
     ).toUpperCase();
 
-    const company = await this.prisma.company.create({
-      data: {
-        id: uuidv4(),
-        name: body.name,
-        code,
-        ownerId,
-        primaryActivity: body.primaryActivity ?? null,
-        defaultCurrency: currency,
-        timezone: timeZoneForCurrency(currency),
-        settings: (body.settings ?? Prisma.DbNull) as any,
-        status: "PROVISIONING",
-      } as any,
-    });
+    // One transaction for the whole provisioning: a failure at any step leaves
+    // no half-created tenant behind, so a retry starts clean.
+    const company = await this.prisma.$transaction(async (tx) => {
+      if (code) {
+        const existing = await tx.company.findFirst({ where: { code } });
+        if (existing) throw new ConflictException(`Company code "${code}" is already in use`);
+      }
+      const plan = await tx.subscriptionPlan.findUnique({ where: { code: planCode } });
+      if (!plan) throw new BadRequestException(`Unknown plan code ${planCode}`);
 
-    // the same provisioning path a self-signup company takes: chart, journals,
-    // open period, subscription and modules. A company without a subscription
-    // is a dead tenant - its users get 403 on every screen - so a missing plan
-    // means a trial of the starter plan, not nothing.
-    const planCode = body.planCode ?? plan?.code ?? "STARTER";
-    const provision = await this.provisioning.provisionCompany(this.prisma as any, company.id, planCode);
-    if (!provision.provisioned && provision.reason === "NO_ACTIVE_PLAN") {
-      throw new BadRequestException(
-        "No subscription plan is configured on the platform; create a plan before creating companies",
-      );
-    }
+      let ownerId: string | null = null;
+      if (ownerEmail) {
+        const owner = await tx.user.findFirst({ where: { email: ownerEmail, deletedAt: null } });
+        if (owner) {
+          // One account belongs to one company: an existing member cannot own a
+          // second tenant, and silently skipping the membership would leave the
+          // new tenant with no owner at all.
+          const membership = await tx.companyMembership.findUnique({ where: { userId: owner.id } });
+          if (membership) {
+            throw new ConflictException({
+              message: "This owner already belongs to another company",
+              code: "OWNER_HAS_COMPANY",
+              errors: { ownerEmail: ["already a member of another company"] },
+            });
+          }
+          ownerId = owner.id;
+        } else {
+          if (!body.ownerPassword) {
+            throw new BadRequestException({
+              message: "ownerPassword is required to create the owner account",
+              errors: { ownerPassword: ["at least 8 characters"] },
+            });
+          }
+          const created = await tx.user.create({
+            data: {
+              id: uuidv4(),
+              email: ownerEmail,
+              name: body.ownerName ?? ownerEmail,
+              nameAr: body.ownerName ?? ownerEmail,
+              passwordHash: await bcrypt.hash(body.ownerPassword, 10),
+            },
+          });
+          ownerId = created.id;
+        }
+      }
 
-    // an explicit trial length from the dialog overrides the plan's own
-    if (body.trialDays !== undefined) {
-      const subscription = await this.prisma.subscription.findUnique({
-        where: { companyId: company.id },
-        select: { id: true },
+      const row = await tx.company.create({
+        data: {
+          id: uuidv4(),
+          name: body.name,
+          code,
+          ownerId,
+          primaryActivity: body.primaryActivity ?? null,
+          defaultCurrency: currency,
+          timezone: timeZoneForCurrency(currency),
+          settings: (body.settings ?? Prisma.DbNull) as any,
+          status: "PROVISIONING",
+        } as any,
       });
-      if (subscription) {
-        const start = new Date();
-        await this.prisma.subscription.update({
-          where: { id: subscription.id },
-          data: {
-            status: body.trialDays > 0 ? "TRIALING" : "ACTIVE",
-            currentPeriodStart: start,
-            currentPeriodEnd: new Date(start.getTime() + (body.trialDays > 0 ? body.trialDays : 365) * 86400000),
-            trialStartedAt: body.trialDays > 0 ? start : null,
-            trialEndsAt: body.trialDays > 0 ? new Date(start.getTime() + body.trialDays * 86400000) : null,
-          },
+
+      const provision = await this.provisioning.provisionCompany(tx as any, row.id, planCode);
+      if (!provision.provisioned && provision.reason === "NO_ACTIVE_PLAN") {
+        throw new BadRequestException(
+          "No subscription plan is configured on the platform; create a plan before creating companies",
+        );
+      }
+
+      if (body.trialDays !== undefined) {
+        const subscription = await tx.subscription.findUnique({
+          where: { companyId: row.id },
+          select: { id: true },
+        });
+        if (subscription) {
+          const start = new Date();
+          await tx.subscription.update({
+            where: { id: subscription.id },
+            data: {
+              status: body.trialDays > 0 ? "TRIALING" : "ACTIVE",
+              currentPeriodStart: start,
+              currentPeriodEnd: new Date(start.getTime() + (body.trialDays > 0 ? body.trialDays : 365) * 86400000),
+              trialStartedAt: body.trialDays > 0 ? start : null,
+              trialEndsAt: body.trialDays > 0 ? new Date(start.getTime() + body.trialDays * 86400000) : null,
+            },
+          });
+        }
+      }
+
+      if (ownerId) {
+        await tx.companyMembership.create({
+          data: { userId: ownerId, companyId: row.id, role: "SUPER_ADMIN", status: "ACTIVE" },
         });
       }
-    }
 
-    // Make the owner a member of the new company (userId is unique: only if they have no membership yet)
-    if (ownerId) {
-      const existingMembership = await this.prisma.companyMembership.findUnique({ where: { userId: ownerId } });
-      if (!existingMembership) {
-        await this.prisma.companyMembership.create({
-          data: { userId: ownerId, companyId: company.id, role: "SUPER_ADMIN", status: "ACTIVE" },
-        });
-      }
-    }
-
-    // Update status to ACTIVE after provisioning
-    const updated = await this.prisma.company.update({
-      where: { id: company.id },
-      data: { status: "ACTIVE" },
-      include: { subscription: { include: { plan: true } } },
+      return tx.company.update({
+        where: { id: row.id },
+        data: { status: "ACTIVE" },
+        include: { subscription: { include: { plan: true } } },
+      });
     });
 
-    await audit(this.prisma, this.audit, actor, "COMPANY_CREATED", "PLATFORM_ADMIN", "Company", company.id, company.id, { name: body.name, planCode: body.planCode });
-    return updated;
+    await audit(this.prisma, this.audit, actor, "COMPANY_CREATED", "PLATFORM_ADMIN", "Company", company.id, company.id, { name: body.name, planCode });
+    return company;
   }
 
   @PlatformOnly()

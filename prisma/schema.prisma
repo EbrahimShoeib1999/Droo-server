@@ -4799,3 +4799,21 @@ model MktCampaignResult {
   @@unique([campaignId, metric, periodStart])
   @@index([companyId, campaignId, periodStart])
 }
+
+// Audit trail for entitlement changes: who enabled, disabled, re-configured or
+// re-limited a module for a tenant, and what the row looked like before and after.
+model TenantModuleAudit {
+  id          String   @id @default(cuid())
+  companyId   String
+  moduleKey   String
+  action      String
+  actorUserId String?
+  actorRole   String?
+  before      Json?
+  after       Json?
+  reason      String?
+  createdAt   DateTime @default(now())
+
+  @@index([companyId, createdAt])
+  @@index([companyId, moduleKey, createdAt])
+}
