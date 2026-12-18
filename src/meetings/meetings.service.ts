@@ -188,7 +188,9 @@ export class MeetingsService {
     if (
       existing.organizerId &&
       existing.organizerId !== actorId &&
-      !["SUPER_ADMIN", "ADMIN", "MANAGER"].includes(actorRole)
+      // A manager is not an admin over other people's meetings: the organizer
+      // or an admin may change one, nobody else.
+      !["SUPER_ADMIN", "ADMIN"].includes(actorRole)
     ) {
       throw new ForbiddenException("Only the organizer or an admin can update this meeting");
     }
