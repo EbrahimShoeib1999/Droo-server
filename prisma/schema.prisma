@@ -750,6 +750,7 @@ model DeductionCase {
   decisionNote              String?
   recalculatedAt            DateTime?
   journalId                 String?
+  reversedByCaseId          String?
   reversedBy                String?
   reversedAt                DateTime?
   reversalNote              String?

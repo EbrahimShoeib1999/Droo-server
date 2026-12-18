@@ -408,7 +408,43 @@ export class DeductionCasesService {
       updatedAt: new Date(),
     };
 
-    const updated = await this.prisma.deductionCase.update({ where: { id }, data: updateData });
+    // Reversing a deduction that a posted payroll already consumed cannot edit
+    // that month: the money left the company. It creates a negative case in the
+    // open period, which the next run adds to the payslip and books with its own
+    // entry. The original only becomes REVERSED once that case exists.
+    let reversalCaseId: string | null = null;
+    if (dto.action === "reverse" && case_.journalId) {
+      const openPeriodKey = new Date().toISOString().slice(0, 7);
+      const reversal = await this.prisma.deductionCase.create({
+        data: {
+          companyId,
+          employeeId: case_.employeeId,
+          subjectUserId: case_.subjectUserId,
+          periodKey: openPeriodKey,
+          accumulatedMinutes: -Math.abs(case_.accumulatedMinutes ?? 0),
+          contributingAttendanceIds: [],
+          thresholdId: `${case_.thresholdId}-reversal`,
+          policyId: case_.policyId,
+          policySnapshot: case_.policySnapshot as any,
+          kind: case_.kind,
+          status: "APPROVED",
+          deductionDays: case_.deductionDays ? -Math.abs(case_.deductionDays) : null,
+          dailyRate: case_.dailyRate,
+          amount: -Math.abs(case_.amount ?? 0),
+          currency: case_.currency,
+          proposedBy: actorId,
+          decidedBy: actorId,
+          decidedAt: new Date(),
+          decisionNote: `عكس الخصم ${case_.id}`,
+        },
+      });
+      reversalCaseId = reversal.id;
+    }
+
+    const updated = await this.prisma.deductionCase.update({
+      where: { id },
+      data: { ...updateData, ...(reversalCaseId ? { reversedByCaseId: reversalCaseId } : {}) },
+    });
     await this.auditService.record(companyId, actorId, {
       action: `DEDUCTION_CASE_${dto.action.toUpperCase()}`,
       resourceType: "DeductionCase",

@@ -253,17 +253,19 @@ export class PayrollService {
     const approvedCases = await this.prisma.deductionCase.findMany({
       where: {
         companyId,
-        // POSTED cases are approved cases that went through the posting step:
-        // they still belong on the payslip of the period that pays them. Leaving
-        // them out charged the person in the ledger and not on their slip.
+        // A case belongs to the run that has not consumed it yet. Dating it by
+        // decidedAt lost every case decided in a month that was already posted:
+        // it fell outside the old period and outside the new one, and stayed
+        // POSTED for ever with no payslip and no entry.
         status: { in: ["APPROVED", "POSTED"] },
-        amount: { not: null, gt: 0 },
-        decidedAt: { gte: period.startDate, lte: period.endDate },
+        journalId: null,
+        amount: { not: null },
       },
     });
     const caseTotals = new Map<string, { total: number; ids: string[] }>();
     for (const deductionCase of approvedCases) {
       if (deductionCase.currency && deductionCase.currency !== currency) continue;
+      if ((deductionCase.amount ?? 0) === 0) continue;
       const bucket = caseTotals.get(deductionCase.employeeId) ?? { total: 0, ids: [] };
       bucket.total += deductionCase.amount ?? 0;
       bucket.ids.push(deductionCase.id);
@@ -651,8 +653,10 @@ export class PayrollService {
       });
       const deductionIds = payslips.flatMap((p) => p.deductionCaseIds);
       if (deductionIds.length > 0) {
+        // No status filter: a case that was already marked POSTED before the run
+        // is still consumed by it, and it is the journalId that proves the link.
         await tx.deductionCase.updateMany({
-          where: { id: { in: deductionIds }, companyId, status: "APPROVED" },
+          where: { id: { in: deductionIds }, companyId },
           data: { status: "POSTED", journalId: journalEntryId },
         });
       }
