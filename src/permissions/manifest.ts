@@ -79,6 +79,11 @@ export const PERMISSION_ATOMS = [
   "real_estate.deposits",
   "real_estate.export",
   "real_estate.delete",
+  "portals.whatsapp",
+  "whatsapp.view",
+  "whatsapp.manage",
+  "whatsapp.send",
+  "whatsapp.templates",
   "portals.school",
   "school.view",
   "school.manage",
@@ -217,6 +222,11 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "real_estate.deposits",
     "real_estate.export",
     "real_estate.delete",
+  "portals.whatsapp",
+  "whatsapp.view",
+  "whatsapp.manage",
+  "whatsapp.send",
+  "whatsapp.templates",
     "portals.school",
     "school.view",
     "school.manage",
@@ -331,6 +341,11 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "real_estate.deposits",
     "real_estate.export",
     "real_estate.delete",
+  "portals.whatsapp",
+  "whatsapp.view",
+  "whatsapp.manage",
+  "whatsapp.send",
+  "whatsapp.templates",
     "portals.school",
     "school.view",
     "school.manage",
@@ -444,6 +459,11 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "real_estate.deposits",
     "real_estate.export",
     "real_estate.delete",
+  "portals.whatsapp",
+  "whatsapp.view",
+  "whatsapp.manage",
+  "whatsapp.send",
+  "whatsapp.templates",
     "portals.school",
     "school.view",
     "school.manage",
@@ -549,6 +569,11 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "real_estate.deposits",
     "real_estate.export",
     "real_estate.delete",
+  "portals.whatsapp",
+  "whatsapp.view",
+  "whatsapp.manage",
+  "whatsapp.send",
+  "whatsapp.templates",
     "portals.school",
     "school.view",
     "school.manage",
@@ -651,12 +676,12 @@ export const INVITABLE_ROLES: readonly RoleKey[] = [
   "global_hr_manager",
 ];
 
-export const EXPECTED_ATOM_COUNT = 112;
-export const EXPECTED_GRANT_COUNT = 470;
+export const EXPECTED_ATOM_COUNT = 117;
+export const EXPECTED_GRANT_COUNT = 490;
 
 /** sha256 over the canonical serialization (atoms + per-role grants in ROLE_ORDER),
  * recorded at port time — recompute via manifestChecksum() to detect drift. */
-export const MANIFEST_CHECKSUM = "012cb53167ac2ef8dbb799b634959d98ed5f6721e7ae388db4aa0ee58cedc26f";
+export const MANIFEST_CHECKSUM = "c32b8fdd77fccd7463787ae229bdf5d23d84ff6c4323e4c79f25eb7e526a6cc6";
 
 export function manifestChecksum(): string {
   const canonical = JSON.stringify([

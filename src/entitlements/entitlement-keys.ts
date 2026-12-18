@@ -27,7 +27,7 @@ export const CORE_MODULE_KEYS = [
 export const OPTIONAL_ADDON_MODULE_KEYS = [REAL_ESTATE_MODULE_KEY, AGENCY_MODULE_KEY] as const;
 
 /** Shared capabilities — not paid add-ons. */
-export const SHARED_MODULE_KEYS = ["chat", "meetings", "notifications"] as const;
+export const SHARED_MODULE_KEYS = ["chat", "meetings", "notifications", "whatsapp"] as const;
 
 /** Unclassified — preserve current behavior; do NOT add @RequireModule yet. */
 export const UNCLASSIFIED_MODULE_KEYS = ["facilities", "automation", "custom_modules"] as const;

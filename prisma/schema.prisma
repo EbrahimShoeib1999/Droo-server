@@ -121,6 +121,7 @@ model Company {
   status                    CompanyStatus?
   code                      String?                    @unique
   appNotifications          AppNotification[]
+  waAccounts                WaAccount[]
   attendanceLatePolicies    AttendanceLatePolicy[]
   shifts                    Shift[]
   shiftAssignments          EmployeeShiftAssignment[]
@@ -3840,4 +3841,154 @@ model PlatformSetting {
   value     String
   updatedAt DateTime @updatedAt
   createdAt DateTime @default(now())
+}
+
+// WhatsApp (Cloud API): provider-isolated messaging + bot.
+
+model WaAccount {
+  id            String   @id @default(cuid())
+  companyId     String
+  provider      String   @default("meta")
+  phoneNumberId String
+  displayPhone  String   @default("")
+  wabaId        String?
+  status        String   @default("active")
+  settings      Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contacts      WaContact[]
+  conversations WaConversation[]
+  messages      WaMessage[]
+  templates     WaTemplate[]
+  jobs          WaJob[]
+
+  @@unique([provider, phoneNumberId])
+  @@index([companyId, status])
+}
+
+model WaContact {
+  id            String    @id @default(cuid())
+  companyId     String
+  accountId     String
+  waId          String
+  profileName   String    @default("")
+  customerId    String?
+  userId        String?
+  lastInboundAt DateTime?
+  blockedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  account       WaAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  conversations WaConversation[]
+
+  @@unique([accountId, waId])
+  @@index([companyId, waId])
+}
+
+model WaConversation {
+  id                 String    @id @default(cuid())
+  companyId          String
+  accountId          String
+  contactId          String
+  status             String    @default("open")
+  assignedUserId     String?
+  lastMessageAt      DateTime?
+  lastMessagePreview String    @default("")
+  unreadCount        Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  account            WaAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  contact            WaContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  messages           WaMessage[]
+
+  @@unique([accountId, contactId])
+  @@index([companyId, status, lastMessageAt])
+}
+
+model WaMessage {
+  id               String         @id @default(cuid())
+  companyId        String
+  accountId        String
+  conversationId   String
+  direction        String
+  waMessageId      String
+  type             String         @default("text")
+  body             String         @default("")
+  templateName     String?
+  templateLanguage String?
+  templateParams   Json?
+  mediaId          String?
+  mediaMimeType    String?
+  status           String         @default("received")
+  errorCode        String?
+  errorMessage     String?
+  sentByUserId     String?
+  botHandled       Boolean        @default(false)
+  occurredAt       DateTime       @default(now())
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  account          WaAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  conversation     WaConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, waMessageId])
+  @@index([companyId, createdAt])
+  @@index([conversationId, createdAt])
+}
+
+model WaTemplate {
+  id              String    @id @default(cuid())
+  companyId       String
+  accountId       String
+  name            String
+  language        String    @default("ar")
+  category        String    @default("UTILITY")
+  status          String    @default("approved")
+  components      Json?
+  rejectionReason String?
+  lastSyncedAt    DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  account         WaAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, name, language])
+  @@index([companyId, status])
+}
+
+model WaJob {
+  id          String     @id @default(cuid())
+  companyId   String
+  accountId   String?
+  kind        String
+  payload     Json
+  status      String     @default("pending")
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(5)
+  runAt       DateTime   @default(now())
+  lockedAt    DateTime?
+  lockedBy    String?
+  lastError   String?
+  dedupeKey   String?    @unique
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  account     WaAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([status, runAt])
+  @@index([companyId, status])
+}
+
+model WaWebhookEvent {
+  id             String    @id @default(cuid())
+  accountId      String?
+  companyId      String?
+  eventType      String    @default("message")
+  waMessageId    String?
+  signatureValid Boolean   @default(false)
+  payload        Json
+  processedAt    DateTime?
+  error          String?
+  createdAt      DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([waMessageId])
 }

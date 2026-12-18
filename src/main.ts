@@ -23,7 +23,9 @@ export async function createNestApp() {
   if (appInstance) return appInstance;
 
   const env = loadEnv();
-  const app = await NestFactory.create(AppModule);
+  // rawBody keeps the exact request bytes: the WhatsApp webhook verifies Meta HMAC
+  // over them, and a re-serialised body would fail that check.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   configureApp(app);
   setupSwagger(app);
 

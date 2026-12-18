@@ -24,18 +24,18 @@ import {
  * reaching 112 atoms total with 470 grants across all roles.
  */
 describe("permission manifest port (T2.2)", () => {
-  it("carries exactly the 112 verified atoms, all unique", () => {
-    expect(PERMISSION_ATOMS).toHaveLength(112);
+  it("carries exactly the 117 verified atoms, all unique", () => {
+    expect(PERMISSION_ATOMS).toHaveLength(117);
     expect(PERMISSION_ATOMS).toHaveLength(EXPECTED_ATOM_COUNT);
-    expect(new Set(PERMISSION_ATOMS).size).toBe(112);
+    expect(new Set(PERMISSION_ATOMS).size).toBe(117);
   });
 
-  it("matches the verified per-role grant counts (470 grants total)", () => {
+  it("matches the verified per-role grant counts (490 grants total)", () => {
     const expectedCounts: Record<string, number> = {
-      platform_admin: 112,
-      super_admin: 112,
-      admin: 111,
-      manager: 82,
+      platform_admin: 117,
+      super_admin: 117,
+      admin: 116,
+      manager: 87,
       global_hr_manager: 19,
       employee: 29,
       viewer: 5,
@@ -45,7 +45,7 @@ describe("permission manifest port (T2.2)", () => {
       expect(ROLE_GRANTS[role]).toHaveLength(expectedCounts[role]);
       total += ROLE_GRANTS[role].length;
     }
-    expect(total).toBe(470);
+    expect(total).toBe(490);
     expect(total).toBe(EXPECTED_GRANT_COUNT);
   });
 

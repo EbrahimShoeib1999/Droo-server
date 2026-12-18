@@ -31,6 +31,7 @@ export const MODULE_CATALOG_LABELS: Record<string, ModuleCatalogLabel> = {
   chat: { name: "Chat", nameAr: "المحادثات", description: "محادثات الفريق والقنوات", category: "SHARED" },
   meetings: { name: "Meetings", nameAr: "الاجتماعات", description: "جدولة الاجتماعات وتذكيراتها", category: "SHARED" },
   notifications: { name: "Notifications", nameAr: "الإشعارات", description: "إشعارات المستخدمين", category: "SHARED" },
+  whatsapp: { name: "WhatsApp", nameAr: "واتساب", description: "مراسلات العملاء والرد الآلي", category: "SHARED" },
   facilities: { name: "Facilities", nameAr: "المرافق", description: "المرافق والأصول وأوامر العمل", category: "UNCLASSIFIED" },
   automation: { name: "Automation", nameAr: "الأتمتة", description: "قواعد الأتمتة والأحداث", category: "UNCLASSIFIED" },
   custom_modules: { name: "Custom modules", nameAr: "موديولات مخصصة", description: "موديولات يبنيها العميل", category: "UNCLASSIFIED" },
