@@ -677,14 +677,10 @@ export const INVITABLE_ROLES: readonly RoleKey[] = [
   "global_hr_manager",
 ];
 
-/** Reported for visibility only: the seed validates the manifest structurally,
- * so adding an atom never fails a fresh install on a stale hand-kept number. */
-export const EXPECTED_ATOM_COUNT = PERMISSION_ATOMS.length;
-export const EXPECTED_GRANT_COUNT = 491;
-
-/** sha256 over the canonical serialization (atoms + per-role grants in ROLE_ORDER),
- * recorded at port time — recompute via manifestChecksum() to detect drift. */
-export const MANIFEST_CHECKSUM = "c32b8fdd77fccd7463787ae229bdf5d23d84ff6c4323e4c79f25eb7e526a6cc6";
+/* No hand-kept totals here on purpose. A number a person updates is a number
+ * that goes stale and then fails a clean install, or silently passes a wrong
+ * manifest. Callers validate the manifest structurally and compute the
+ * checksum with manifestChecksum(). */
 
 export function manifestChecksum(): string {
   const canonical = JSON.stringify([

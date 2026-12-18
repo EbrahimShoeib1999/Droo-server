@@ -223,7 +223,6 @@ export class CompanyInvitationsService {
   ) {
     this.assertSameCompany(companyId, actor.companyId);
     const company = await this.getCompany(companyId);
-    await this.assertUserCapacity(companyId);
 
     const email = String(dto.email || "").trim().toLowerCase();
     if (!email || !email.includes("@")) throw new BadRequestException("Invalid email");
@@ -232,6 +231,9 @@ export class CompanyInvitationsService {
     const portalSubRoles = normalizePortalSubRoles(dto.portalSubRoles);
 
     const invite = await this.prisma.$transaction(async (tx) => {
+      // The seat is taken here, under the company row lock, so two invitations
+      // created at once cannot both see the last free seat.
+      await this.entitlements.assertSeatAvailable(tx, companyId);
       await tx.invitation.updateMany({
         where: { companyId, status: InviteStatus.PENDING, expiresAt: { lte: new Date() } },
         data: { status: InviteStatus.EXPIRED },

@@ -27,9 +27,6 @@
 import { PrismaClient, RoleSlug } from "@prisma/client";
 import { loadEnv } from "../src/config/env.js";
 import {
-  EXPECTED_ATOM_COUNT,
-  EXPECTED_GRANT_COUNT,
-  MANIFEST_CHECKSUM,
   PERMISSION_ATOMS,
   ROLE_GRANTS,
   ROLE_ORDER,

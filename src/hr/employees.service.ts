@@ -158,6 +158,8 @@ export class EmployeesService {
     }
 
     const created = await this.prisma.$transaction(async (tx) => {
+      // Hiring takes a seat: checked here, under the company row lock.
+      await this.entitlements.assertSeatAvailable(tx, companyId);
       const user = await tx.user.create({
         data: {
           id: randomUUID(),
@@ -239,7 +241,6 @@ export class EmployeesService {
   }
 
   async create(data: CreateEmployeeDto, requestingUserCompanyId: string, actorId?: string) {
-    await this.assertUserCapacity(requestingUserCompanyId);
     // The user can only create employees in their own company
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot create an employee in a company you are not a member of");

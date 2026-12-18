@@ -512,14 +512,6 @@ export class AuthService {
     const normalizedEmail = normalizeEmail(data.email);
 
     try {
-      const pending = await this.prisma.invitation.findUnique({
-        where: { id: data.token },
-        select: { companyId: true, status: true, expiresAt: true },
-      });
-      if (pending && pending.status === "PENDING" && pending.expiresAt >= new Date()) {
-        await this.assertUserCapacity(pending.companyId);
-      }
-
       const user = await this.prisma.$transaction(async (tx) => {
         const invitation = await tx.invitation.findUnique({
           where: { id: data.token },
@@ -579,6 +571,9 @@ export class AuthService {
             },
           });
         }
+
+        // The seat is taken inside this transaction, under the company row lock.
+        await this.entitlements.assertSeatAvailable(tx, invitation.companyId);
 
         // Create the one membership for this account in the invited company,
         // carrying the portal grants assigned on the invitation.

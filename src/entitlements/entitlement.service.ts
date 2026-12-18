@@ -328,6 +328,37 @@ export class EntitlementService {
     return out;
   }
 
+  /**
+   * Takes a plan seat inside the caller's transaction.
+   *
+   * The count and the insert have to be one unit: two acceptances that both
+   * read "11 of 12" and then insert produce 13 members. The company row is
+   * locked first, so a second caller waits for the first to commit and then
+   * counts the seat that was just taken.
+   *
+   * One function for every path that creates a membership: invitations,
+   * acceptance, hiring, the members screen and the platform console. A seat
+   * check copied into five places is a seat check missing from the sixth.
+   */
+  async assertSeatAvailable(client: any, companyId: string) {
+    await client.$executeRawUnsafe(`SELECT id FROM "Company" WHERE id = $1 FOR UPDATE`, companyId);
+    const subscription = await client.subscription.findUnique({
+      where: { companyId },
+      include: { plan: true },
+    });
+    const limit = resolveLimit(subscription?.plan?.maxUsers ?? null);
+    if (limit.kind !== "LIMITED") return;
+    const used = await client.companyMembership.count({ where: { companyId } });
+    if (used < (limit.value as number)) return;
+    throw new ForbiddenException({
+      message: `وصلت لحد المستخدمين في خطة ${subscription?.plan?.code ?? "الحالية"} (${limit.value}). ارفع الخطة عشان تضيف`,
+      code: "PLAN_USER_LIMIT_REACHED",
+      limit: limit.value,
+      usage: used,
+      plan: subscription?.plan?.code ?? null,
+    });
+  }
+
   /** Current usage vs plan limits (UNSET = not configured, fail-closed display). */
   async getUsageLimits(companyId: string) {
     const sub: any = await this.getSubscription(companyId);
