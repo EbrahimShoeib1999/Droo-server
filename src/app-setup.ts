@@ -1,8 +1,28 @@
-import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { BadRequestException, INestApplication, ValidationPipe } from "@nestjs/common";
+import type { ValidationError } from "class-validator";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter.js";
 import { LoggingInterceptor } from "./common/interceptors/logging.interceptor.js";
 import { ResponseEnvelopeInterceptor } from "./common/interceptors/response-envelope.interceptor.js";
 import { loadEnv } from "./config/env.js";
+
+/**
+ * Flattens class-validator's error tree into `{ "units[0].code": ["..."] }` so a
+ * form can put each message under its own field. Paths follow the request body:
+ * nested objects use dots, arrays use `[i]`.
+ */
+export function toFieldErrors(errors: ValidationError[], parent = ""): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const error of errors) {
+    const path = parent ? `${parent}.${error.property}` : error.property;
+    if (error.constraints) {
+      out[path] = Object.values(error.constraints);
+    }
+    if (error.children?.length) {
+      Object.assign(out, toFieldErrors(error.children, path));
+    }
+  }
+  return out;
+}
 
 /**
  * Runtime conventions applied identically in production (main.ts) and tests (e2e specs) —
@@ -42,6 +62,13 @@ export function configureApp(app: INestApplication): void {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
+      // Field-level messages: a bare string[] tells the form nothing about which
+      // input is wrong, so every validation failure carries its field paths.
+      exceptionFactory: (errors: ValidationError[]) =>
+        new BadRequestException({
+          message: "Validation failed",
+          errors: toFieldErrors(errors),
+        }),
     }),
   );
   app.useGlobalFilters(new HttpExceptionFilter());

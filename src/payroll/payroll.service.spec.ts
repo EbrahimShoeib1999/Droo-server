@@ -5,7 +5,7 @@ describe("PayrollService", () => {
   // Shifts and notifications are injected since the attendance-aware run: the
   // summary map is empty here, so absence/late deductions stay at zero.
   function make(prisma: any, audit: any = { record: jest.fn().mockResolvedValue({}) }) {
-    const shifts = { summary: jest.fn().mockResolvedValue(new Map()) };
+    const shifts = { summary: jest.fn().mockResolvedValue({ employees: [] }) };
     const notifications = { notifyCompanyAdmins: jest.fn().mockResolvedValue(undefined) };
     return { svc: new PayrollService(prisma, audit, shifts as any, notifications as any), audit };
   }
@@ -135,6 +135,7 @@ describe("PayrollService", () => {
 
   it("post creates a balanced journal entry and marks deduction cases POSTED", async () => {
     const tx: any = {
+      $queryRaw: jest.fn().mockResolvedValue([{ next: 1 }]),
       journalEntry: { create: jest.fn(async ({ data }: any) => ({ id: "je1", ...data })) },
       payrollPayslip: { findMany: jest.fn().mockResolvedValue([{ deductionCaseIds: ["dc1"] }]) },
       deductionCase: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },

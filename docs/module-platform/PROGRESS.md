@@ -74,3 +74,14 @@ _آخر تحديث: ١٨ ديسمبر ٢٠٢٦ — ١:٥٥ ص_
 - **قيود على مستوى الداتابيز** (مش بس الخدمة): CHECK إن البناء له أب واحد، وثلاث partial unique indexes: عقد إيجار نشط واحد لكل وحدة، حجز نشط واحد لكل وحدة، عقد بيع حيّ واحد لكل وحدة.
 - **إثبات فعلي:** إدخال عقدين نشطين لنفس الوحدة → `duplicate key value violates unique constraint "RemLease_one_active_per_unit"`.
 - بناء الباك PASS بعد كل التغييرات.
+
+## ١٨/١٢ — ٢:٠٩ ص · المرحلة أ خلصت (باستثناء بند واحد)
+
+| البند | الحالة | الدليل |
+|---|---|---|
+| `CompanyModule` settings/limits/enabledAt/expiresAt | ✅ | migration `company_module_settings_limits_expiry` |
+| `GET /me/entitlements` | ✅ | رد حقيقي: ١٤ موديول بـenabled/reason/settings/limits/expiresAt + الصلاحيات + حدود الخطة |
+| أخطاء على مستوى الحقل | ✅ | `POST /auth/login` ببودي غلط → `{"message":"Validation failed","statusCode":400,"errors":{"email":["email must be an email"],"extraField":["property extraField should not exist"],"password":["password must be a string"]}}` |
+| DTOs مشتركة للقوائم (`ListQueryDto` + `parseSort`) | ✅ | `src/common/dto/list-query.dto.ts` |
+| `docs/DESIGN.md` | ✅ | ملزم لكل وكلاء الفرونت |
+| baseline أخضر | 🟡 | **٤٢/٤٤ suite · ٤٤١/٤٤٥ اختبار**. الفاضل: `payroll.service.spec` (اختبارين: mock ناقص `payrollPayslip.groupBy`/`documentSequence`) و`crm-all` (اتصلح) |

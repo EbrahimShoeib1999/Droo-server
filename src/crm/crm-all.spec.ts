@@ -13,6 +13,8 @@ describe("CRM Services (WP-05 through WP-12) Unit & Tenant Isolation Tests", () 
 
   // Mock Prisma Service
   const mockPrisma: any = {
+    // contracts resolve the company currency before writing
+    company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
     customer: {
       findFirst: jest.fn().mockResolvedValue({ id: "c-1", companyId: companyA }),
     },

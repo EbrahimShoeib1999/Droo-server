@@ -2743,6 +2743,13 @@ model CompanyModule {
   moduleKey       String
   isEnabled       Boolean       @default(true)
   updatedByUserId String?
+  // per-tenant module configuration: validated against the module's settings
+  // schema before it is written, and read by the tenant app at runtime
+  settings        Json?
+  // per-tenant limits; null means "use the plan"
+  limits          Json?
+  enabledAt       DateTime?
+  expiresAt       DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
