@@ -43,6 +43,7 @@ import {
   UNCLASSIFIED_MODULE_KEYS,
 } from "../src/entitlements/entitlement-keys.js";
 import { ProvisioningService } from "../src/entitlements/provisioning.service.js";
+import { seedCompanyAccounting } from "../src/finance/default-chart.js";
 
 // The client reads env("DATABASE_URL") at query time and does NOT load .env itself
 // (verified against @prisma/client 6.19.3: unset DATABASE_URL fails with
@@ -114,7 +115,10 @@ const SEED_PLANS = [
 ] as const;
 
 /** The plan a seeded company is provisioned from. */
-const SEED_COMPANY_PLAN = "PRO";
+// A seeded environment is a demo of the whole product: the add-on modules
+// (real estate, agency) are only granted by the top plan, and a demo tenant
+// that cannot open the module it was seeded for is a broken demo.
+const SEED_COMPANY_PLAN = "ENTERPRISE";
 
 function assertManifestFidelity(): void {
   const totalGrants = ROLE_ORDER.reduce((sum, role) => sum + ROLE_GRANTS[role].length, 0);
@@ -250,11 +254,58 @@ async function syncSubscriptions(): Promise<void> {
   console.log(`[seed] subscriptions: ${total} company subscription(s), ${provisioned} provisioned now${skipped}`);
 }
 
+/**
+ * Every company must be able to keep books. Tenants seeded before provisioning
+ * ran ended up with no chart of accounts, and the first invoice on them was
+ * refused at posting with "the chart of accounts has no account". The helper is
+ * idempotent: a company that already has accounts is left untouched.
+ */
+/**
+ * A company that has an add-on module enabled must sit on a plan that grants
+ * it. Seeded tenants were provisioned from a plan without the add-ons, so the
+ * module they exist to demonstrate answered PLAN_NOT_INCLUDED.
+ */
+async function alignPlansWithEnabledModules(): Promise<void> {
+  const plans = await prisma.subscriptionPlan.findMany({ include: { entitlements: true } });
+  const grantedByPlan = new Map(plans.map((plan) => [plan.id, new Set(plan.entitlements.map((e) => e.moduleKey))]));
+  const enterprise = plans.find((plan) => plan.code === "ENTERPRISE");
+  if (!enterprise) return;
+  const subscriptions = await prisma.subscription.findMany({ select: { companyId: true, planId: true } });
+  let moved = 0;
+  for (const subscription of subscriptions) {
+    if (subscription.planId === enterprise.id) continue;
+    const granted = grantedByPlan.get(subscription.planId) ?? new Set<string>();
+    const enabled = await prisma.companyModule.findMany({
+      where: { companyId: subscription.companyId, isEnabled: true },
+      select: { moduleKey: true },
+    });
+    if (!enabled.some((module) => !granted.has(module.moduleKey))) continue;
+    await prisma.subscription.update({ where: { companyId: subscription.companyId }, data: { planId: enterprise.id } });
+    moved += 1;
+  }
+  if (moved) console.log(`[seed] ${moved} company plan(s) moved to ENTERPRISE to match their enabled modules`);
+}
+
+async function syncCompanyAccounting(): Promise<void> {
+  const companies = await prisma.company.findMany({
+    where: { deletedAt: null },
+    select: { id: true, defaultCurrency: true },
+  });
+  let seeded = 0;
+  for (const company of companies) {
+    const result = await seedCompanyAccounting(prisma as any, company.id, company.defaultCurrency || "SAR");
+    if (!result.chart.skipped) seeded += 1;
+  }
+  console.log(`[seed] accounting ready for ${companies.length} companies (${seeded} seeded now)`);
+}
+
 async function main(): Promise<void> {
   await syncRbac();
   await syncModuleCatalog();
   await syncPlans();
   await syncSubscriptions();
+  await alignPlansWithEnabledModules();
+  await syncCompanyAccounting();
 }
 
 main()
