@@ -6,11 +6,33 @@ import { ProjectsModule } from "./projects/projects.module.js";
 import { UnitsModule } from "./units/units.module.js";
 import { RealEstateController } from "./real-estate.controller.js";
 import { RealEstateService } from "./real-estate.service.js";
+import { LeasesController } from "./leasing/leases.controller.js";
+import { LeasingModule } from "./leasing/leasing.module.js";
+import { CollectionController } from "./collection/collection.controller.js";
+import { CollectionModule } from "./collection/collection.module.js";
+import { MaintenanceController } from "./maintenance/maintenance.controller.js";
+import { MaintenanceModule } from "./maintenance/maintenance.module.js";
 
+/**
+ * The real-estate module is split by slice (docs/SPLIT.md). Each slice owns its
+ * own controller; the slice modules are imported before the legacy
+ * `RealEstateController` so the newer, contract-complete routes win for any path
+ * both of them declare (leases, payments, deposits, inspections).
+ */
 @Module({
-  imports: [AuditModule, EntitlementsModule, UnitsModule, ProjectsModule],
-  controllers: [RealEstateController],
+  imports: [
+    AuditModule,
+    EntitlementsModule,
+    UnitsModule,
+    ProjectsModule,
+    LeasingModule,
+    CollectionModule,
+    MaintenanceModule,
+  ],
+  // Order is the route resolution order: the slice controllers must be declared
+  // before the legacy controller so their paths win where both declare one.
+  controllers: [LeasesController, CollectionController, MaintenanceController, RealEstateController],
   providers: [RealEstateService, PrismaService],
-  exports: [RealEstateService],
+  exports: [RealEstateService, LeasingModule, CollectionModule, MaintenanceModule],
 })
 export class RealEstateModule {}
