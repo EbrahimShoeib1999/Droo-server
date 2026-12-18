@@ -14,6 +14,7 @@ import { createHash, randomBytes } from "node:crypto";
 import * as bcrypt from "bcryptjs";
 import { v4 as uuidv4 } from "uuid";
 import { PrismaService } from "../common/prisma.service.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
 import { ProvisioningService } from "../entitlements/provisioning.service.js";
 import { loadEnv } from "../config/env.js";
 const env = loadEnv();
@@ -58,7 +59,28 @@ export class AuthService {
     @Inject(PrismaService) private readonly prisma: PrismaService,
     @Inject(JwtService) private readonly jwtService: JwtService,
     @Inject(ProvisioningService) private readonly provisioning: ProvisioningService,
+    @Inject(EntitlementService) private readonly entitlements: EntitlementService,
   ) {}
+
+  /**
+   * Accepting an invitation takes a seat. Invitations are capped when they are
+   * created, but a set of them can be handed out before the ceiling is reached,
+   * so the seat is checked again here, on the same usage calculation the plan
+   * screens show. Refused, never silently accepted.
+   */
+  private async assertUserCapacity(companyId: string) {
+    const usage: any = await this.entitlements.getUsageLimits(companyId);
+    const users = usage.checks?.find((check: any) => check.key === "users");
+    if (!users || users.limit?.kind !== "LIMITED") return;
+    if (users.usage < (users.limit.value as number)) return;
+    throw new ForbiddenException({
+      message: `وصلت لحد المستخدمين في خطة ${usage.plan ?? "الحالية"} (${users.limit.value}). ارفع الخطة عشان تضيف`,
+      code: "PLAN_USER_LIMIT_REACHED",
+      limit: users.limit.value,
+      usage: users.usage,
+      plan: usage.plan ?? null,
+    });
+  }
 
   async hashPassword(password: string): Promise<string> {
     return bcrypt.hash(password, 12);
@@ -490,6 +512,14 @@ export class AuthService {
     const normalizedEmail = normalizeEmail(data.email);
 
     try {
+      const pending = await this.prisma.invitation.findUnique({
+        where: { id: data.token },
+        select: { companyId: true, status: true, expiresAt: true },
+      });
+      if (pending && pending.status === "PENDING" && pending.expiresAt >= new Date()) {
+        await this.assertUserCapacity(pending.companyId);
+      }
+
       const user = await this.prisma.$transaction(async (tx) => {
         const invitation = await tx.invitation.findUnique({
           where: { id: data.token },
