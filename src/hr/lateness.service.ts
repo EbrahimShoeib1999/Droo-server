@@ -363,9 +363,6 @@ export class DeductionCasesService {
   }
 
   async transition(companyId: string, actorId: string, id: string, dto: DeductionCaseTransitionDto) {
-    if (["post", "reverse"].includes(dto.action)) {
-      throw new NotImplementedException("ترحيل خصومات التأخير للرواتب وعكسها غير متاحين حاليًا.");
-    }
     const case_ = await this.get(companyId, id);
     const transitions: Record<string, string[]> = {
       PENDING_REVIEW: ["APPROVED", "REJECTED"],

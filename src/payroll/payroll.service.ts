@@ -253,7 +253,10 @@ export class PayrollService {
     const approvedCases = await this.prisma.deductionCase.findMany({
       where: {
         companyId,
-        status: "APPROVED",
+        // POSTED cases are approved cases that went through the posting step:
+        // they still belong on the payslip of the period that pays them. Leaving
+        // them out charged the person in the ledger and not on their slip.
+        status: { in: ["APPROVED", "POSTED"] },
         amount: { not: null, gt: 0 },
         decidedAt: { gte: period.startDate, lte: period.endDate },
       },
