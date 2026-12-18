@@ -151,3 +151,23 @@ _كل رقم هنا من أمر تشغيل حقيقي، مش تقدير._
 `pg_ctl -D ~/pgdata restart -o "-p 5433 -c max_connections=300"`.
 
 **البذور (seeds):** `npm run seed` (الأساس)، `npm run seed:real-estate` (مطوّر + مدير أملاك)، `npm run seed:agency` (وكالة: عميل، عرض، عقد، مشروع، حملة بنتائج، محتوى بموافقة، ريتينر).
+
+## ٩. حالة الـpreview (١٨ ديسمبر — محدّثة)
+
+| الخطوة | الحالة |
+|---|---|
+| فرع Neon منفصل `preview-modules` (`br-misty-mode-bgkpl6m0`) | ✅ اتعمل، ومسحت منه نسخة production المنسوخة |
+| `prisma migrate deploy` (٤٠ migration) | ✅ |
+| الـseeds: `seed` · `seed-demo` · `seed-real-estate` · `seed-agency` | ✅ (الوكالة فيها فاتورة مصدّرة `INV-2026-0001`) |
+| `admin@droo.local` (SUPER_ADMIN) | ✅ على قاعدة الـpreview بس |
+| env الـpreview على Vercel | ✅ `DATABASE_URL`/`DIRECT_URL` (فرع Neon) · `VITE_API_BASE_URL` · `CORS_ALLOWED_ORIGINS` على alias الفرع |
+| env الـproduction | ✅ متغيّرش محتواه (الـtargets ضاقت لـproduction) |
+| النشر نفسه | ⏳ محجوب بحد Vercel: `api-deployments-free-per-day` (١٠٠/يوم)، الـreset ١٩ ديسمبر ٠٢:٤٢ |
+
+**اكتشاف مهم:** قبل الإصلاح كان `DATABASE_URL` على `droo-server` مسجّل على `production,preview` مع بعض — أي preview deployment كان هيشتغل على قاعدة production. دلوقتي الـpreview له قيمته المستقلة.
+
+**الحسابات على الـpreview (كلها `Demo!Pass#2026`):** `dev.manager@droo.local` · `pm.manager@droo.local` · `agency.manager@droo.local` · `admin@droo.local`.
+
+## ١٠. التحقق الإلزامي قبل أي دفع
+
+`npm run build` في `Droo-server` بقى بيبدأ بـ`prisma validate` — أي علاقة ناقصة في السكيما بتوقف البناء. ده جاء بعد فشل build على Vercel برمز `P1012` في `RemOwnerPayout` (الحقل المقابل في `Company` كان ناقص) وكان `tsc` محليًا بيعدّي لأن الـclient متولّد قبل التغيير. من الآن: `prisma validate` + `prisma generate` من نضيف قبل أي دفع.
