@@ -122,6 +122,27 @@ model Company {
   code                      String?                    @unique
   appNotifications          AppNotification[]
   waAccounts                WaAccount[]
+  remProjects               RemProject[]
+  remPhases                 RemPhase[]
+  remFloors                 RemFloor[]
+  remOwners                 RemOwner[]
+  remManagementAgreements   RemManagementAgreement[]
+  remUnitOwnerships         RemUnitOwnership[]
+  remOwnerStatements        RemOwnerStatement[]
+  remLeads                  RemLead[]
+  remViewings               RemViewing[]
+  remOffers                 RemOffer[]
+  remReservations           RemReservation[]
+  remSaleContracts          RemSaleContract[]
+  remInstallmentPlans       RemInstallmentPlan[]
+  remSaleInstallments       RemSaleInstallment[]
+  remCommissions            RemCommission[]
+  remReceipts               RemReceipt[]
+  remLateFeePolicies        RemLateFeePolicy[]
+  remServiceCharges         RemServiceCharge[]
+  remMeters                 RemMeter[]
+  remMeterReadings          RemMeterReading[]
+  remMaintenanceRequests    RemMaintenanceRequest[]
   attendanceLatePolicies    AttendanceLatePolicy[]
   shifts                    Shift[]
   shiftAssignments          EmployeeShiftAssignment[]
@@ -3085,7 +3106,12 @@ model RemProperty {
 model RemBuilding {
   id               String      @id @default(cuid())
   companyId        String
-  propertyId       String
+  // one parent only: a project (+phase) for development, or a property for a
+  // standalone managed building. Enforced by a CHECK constraint in the
+  // migration and by the service layer.
+  propertyId       String?
+  projectId        String?
+  phaseId          String?
   code             String
   nameEn           String
   nameAr           String?
@@ -3096,20 +3122,26 @@ model RemBuilding {
   archived         Boolean     @default(false)
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
-  company          Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  property         RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  company          Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property         RemProperty? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  project          RemProject?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  phase            RemPhase?    @relation(fields: [phaseId], references: [id], onDelete: SetNull)
+  floorRows        RemFloor[]
   units            RemUnit[]
 
   @@unique([companyId, code])
   @@index([companyId, propertyId])
+  @@index([companyId, projectId])
 }
 
 model RemUnit {
   id                  String          @id @default(cuid())
   companyId           String
-  propertyId          String
+  propertyId          String?
   buildingId          String?
   floorId             String?
+  projectId           String?
+  phaseId             String?
   code                String
   name                String
   nameAr              String?
@@ -3139,9 +3171,19 @@ model RemUnit {
   updatedAt           DateTime        @updatedAt
   inspections         RemInspection[]
   leases              RemLease[]
+  viewings            RemViewing[]
+  offers              RemOffer[]
+  reservations        RemReservation[]
+  saleContracts       RemSaleContract[]
+  unitOwnerships      RemUnitOwnership[]
+  meterDevices        RemMeter[]
+  maintenanceRequests RemMaintenanceRequest[]
   building            RemBuilding?    @relation(fields: [buildingId], references: [id])
+  floor               RemFloor?       @relation(fields: [floorId], references: [id], onDelete: SetNull)
+  project             RemProject?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  phase               RemPhase?       @relation(fields: [phaseId], references: [id], onDelete: SetNull)
   company             Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  property            RemProperty     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  property            RemProperty?    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, propertyId, code])
   @@index([companyId, occupancyStatus])
@@ -3170,7 +3212,7 @@ model RemOwnership {
 model RemLease {
   id               String           @id @default(cuid())
   companyId        String
-  propertyId       String
+  propertyId       String?
   unitId           String
   code             String
   tenantName       String
@@ -3192,7 +3234,7 @@ model RemLease {
   deposits         RemDeposit[]
   installments     RemInstallment[]
   company          Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  property         RemProperty      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  property         RemProperty?     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
   unit             RemUnit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
   payments         RemPayment[]
 
@@ -3221,7 +3263,8 @@ model RemInstallment {
 model RemPayment {
   id             String   @id @default(cuid())
   companyId      String
-  leaseId        String
+  leaseId        String?
+  saleContractId String?
   code           String
   amount         Decimal  @db.Decimal(14, 2)
   method         String   @default("bank_transfer")
@@ -3233,11 +3276,13 @@ model RemPayment {
   recordedById   String?
   createdAt      DateTime @default(now())
   company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  lease          RemLease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  lease          RemLease? @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  saleContract   RemSaleContract? @relation(fields: [saleContractId], references: [id], onDelete: SetNull)
 
   @@unique([companyId, code])
   @@unique([companyId, idempotencyKey])
   @@index([companyId, leaseId])
+  @@index([companyId, saleContractId])
 }
 
 model RemDeposit {
@@ -3280,7 +3325,7 @@ model RemExpense {
 model RemInspection {
   id             String      @id @default(cuid())
   companyId      String
-  propertyId     String
+  propertyId     String?
   unitId         String
   leaseId        String?
   inspectionType String      @default("move_in")
@@ -3292,9 +3337,9 @@ model RemInspection {
   notes          String?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
-  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  property       RemProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  unit           RemUnit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  property       RemProperty? @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  unit           RemUnit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
 
   @@index([companyId, unitId])
 }
@@ -3991,4 +4036,519 @@ model WaWebhookEvent {
 
   @@index([createdAt])
   @@index([waMessageId])
+}
+
+// ---------------------------------------------------------------------------
+// Real estate: development projects, floors, owners, statements
+// One tree: RemProject > RemPhase > RemBuilding > RemFloor > RemUnit.
+// A building has exactly one parent: a project (+phase) or a property.
+// A standalone managed building keeps propertyId and leaves projectId null.
+// ---------------------------------------------------------------------------
+
+model RemProject {
+  id               String    @id @default(cuid())
+  companyId        String
+  code             String
+  nameEn           String
+  nameAr           String?
+  description      String?
+  status           String    @default("planning") // planning | active | on_hold | completed | cancelled
+  country          String?
+  city             String?
+  district         String?
+  address          String?
+  lat              Float?
+  lng              Float?
+  startDate        DateTime?
+  expectedEndDate  DateTime?
+  actualEndDate    DateTime?
+  budgetAmount     Decimal?  @db.Decimal(14, 2)
+  actualCost       Decimal   @default(0) @db.Decimal(14, 2)
+  currency         String    @default("SAR")
+  progressPercent  Int       @default(0)
+  projectManagerId String?
+  notes            String?
+  archived         Boolean   @default(false)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  company          Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  phases           RemPhase[]
+  buildings        RemBuilding[]
+  units            RemUnit[]
+  leads            RemLead[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status, archived])
+}
+
+model RemPhase {
+  id              String      @id @default(cuid())
+  companyId       String
+  projectId       String
+  code            String
+  nameEn          String
+  nameAr          String?
+  sequence        Int         @default(1)
+  status          String      @default("planning")
+  startDate       DateTime?
+  endDate         DateTime?
+  budgetAmount    Decimal?    @db.Decimal(14, 2)
+  progressPercent Int         @default(0)
+  notes           String?
+  archived        Boolean     @default(false)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project         RemProject  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  buildings       RemBuilding[]
+  units           RemUnit[]
+
+  @@unique([projectId, code])
+  @@index([companyId, status])
+}
+
+model RemFloor {
+  id        String      @id @default(cuid())
+  companyId String
+  buildingId String
+  name      String
+  nameAr    String?
+  level     Int         @default(0)
+  notes     String?
+  archived  Boolean     @default(false)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  company   Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  building  RemBuilding @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  units     RemUnit[]
+
+  @@unique([buildingId, level])
+  @@index([companyId])
+}
+
+model RemOwner {
+  id          String    @id @default(cuid())
+  companyId   String
+  code        String
+  ownerType   String    @default("individual") // individual | company
+  nameEn      String
+  nameAr      String?
+  email       String?
+  phone       String?
+  nationalIdOrCr String?
+  vatNumber   String?
+  address     String?
+  bankAccount String?
+  iban        String?
+  userId      String?
+  notes       String?
+  archived    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  agreements  RemManagementAgreement[]
+  statements  RemOwnerStatement[]
+  unitShares  RemUnitOwnership[]
+
+  @@unique([companyId, code])
+  @@index([companyId, archived])
+}
+
+model RemManagementAgreement {
+  id             String     @id @default(cuid())
+  companyId      String
+  ownerId        String
+  propertyId     String?
+  scope          String     @default("property") // property | unit
+  unitId         String?
+  feePercent     Decimal    @default(0) @db.Decimal(5, 2)
+  feeFixed       Decimal    @default(0) @db.Decimal(14, 2)
+  currency       String     @default("SAR")
+  startsAt       DateTime
+  endsAt         DateTime?
+  status         String     @default("active")
+  terms          String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  company        Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  owner          RemOwner   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, ownerId, status])
+  @@index([companyId, propertyId])
+}
+
+model RemUnitOwnership {
+  id           String   @id @default(cuid())
+  companyId    String
+  unitId       String
+  ownerId      String
+  sharePercent Decimal  @default(100) @db.Decimal(5, 2)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  unit         RemUnit  @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  owner        RemOwner @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@unique([unitId, ownerId])
+  @@index([companyId, ownerId])
+}
+
+model RemOwnerStatement {
+  id             String    @id @default(cuid())
+  companyId      String
+  ownerId        String
+  code           String
+  periodStart    DateTime
+  periodEnd      DateTime
+  grossCollected Decimal   @default(0) @db.Decimal(14, 2)
+  managementFees Decimal   @default(0) @db.Decimal(14, 2)
+  expenses       Decimal   @default(0) @db.Decimal(14, 2)
+  netPayout      Decimal   @default(0) @db.Decimal(14, 2)
+  currency       String    @default("SAR")
+  status         String    @default("draft") // draft | approved | paid
+  paidAt         DateTime?
+  lines          Json      @default("[]")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  owner          RemOwner  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@index([companyId, ownerId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Real estate: sales pipeline (lead > viewing > offer > reservation > contract
+// > installment plan > collection), commissions and receipts.
+// ---------------------------------------------------------------------------
+
+model RemLead {
+  id             String    @id @default(cuid())
+  companyId      String
+  code           String
+  name           String
+  nameAr         String?
+  phone          String?
+  email          String?
+  source         String?
+  stage          String    @default("new")
+  assignedToId   String?
+  budgetMin      Decimal?  @db.Decimal(14, 2)
+  budgetMax      Decimal?  @db.Decimal(14, 2)
+  currency       String    @default("SAR")
+  projectId      String?
+  unitId         String?
+  notes          String?
+  lostReason     String?
+  customerId     String?
+  archived       Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  project        RemProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  viewings       RemViewing[]
+  offers         RemOffer[]
+  reservations   RemReservation[]
+
+  @@unique([companyId, code])
+  @@index([companyId, stage, assignedToId])
+}
+
+model RemViewing {
+  id          String   @id @default(cuid())
+  companyId   String
+  leadId      String
+  unitId      String
+  agentId     String?
+  scheduledAt DateTime
+  completedAt DateTime?
+  outcome     String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead        RemLead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  unit        RemUnit  @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, leadId])
+  @@index([companyId, unitId, scheduledAt])
+}
+
+model RemOffer {
+  id          String    @id @default(cuid())
+  companyId   String
+  leadId      String
+  unitId      String
+  amount      Decimal   @db.Decimal(14, 2)
+  currency    String    @default("SAR")
+  status      String    @default("pending")
+  validUntil  DateTime?
+  terms       String?
+  createdById String?
+  decidedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lead        RemLead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  unit        RemUnit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, unitId, status])
+  @@index([companyId, leadId])
+}
+
+model RemReservation {
+  id            String    @id @default(cuid())
+  companyId     String
+  code          String
+  unitId        String
+  leadId        String?
+  customerName  String
+  customerPhone String?
+  depositAmount Decimal   @default(0) @db.Decimal(14, 2)
+  currency      String    @default("SAR")
+  status        String    @default("active")
+  expiresAt     DateTime
+  convertedContractId String?
+  cancelledReason String?
+  createdById   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  unit          RemUnit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  lead          RemLead?  @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  contract      RemSaleContract?
+
+  @@unique([companyId, code])
+  @@index([companyId, unitId, status])
+  @@index([status, expiresAt])
+}
+
+model RemSaleContract {
+  id                String    @id @default(cuid())
+  companyId         String
+  code              String
+  unitId            String
+  reservationId     String?   @unique
+  buyerName         String
+  buyerPhone        String?
+  buyerEmail        String?
+  buyerNationalId   String?
+  customerId        String?
+  totalAmount       Decimal   @db.Decimal(14, 2)
+  downPayment       Decimal   @default(0) @db.Decimal(14, 2)
+  currency          String    @default("SAR")
+  status            String    @default("draft")
+  signedAt          DateTime?
+  activatedAt       DateTime?
+  completedAt       DateTime?
+  cancelledAt       DateTime?
+  cancellationReason String?
+  commissionAmount  Decimal   @default(0) @db.Decimal(14, 2)
+  commissionAgentId String?
+  createdById       String?
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  company           Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  unit              RemUnit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  reservation       RemReservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  plan              RemInstallmentPlan?
+  installments      RemSaleInstallment[]
+  payments          RemPayment[]
+
+  @@unique([companyId, code])
+  @@index([companyId, unitId, status])
+}
+
+model RemInstallmentPlan {
+  id                String    @id @default(cuid())
+  companyId         String
+  contractId        String    @unique
+  frequency         String    @default("monthly")
+  installmentsCount Int
+  downPayment       Decimal   @default(0) @db.Decimal(14, 2)
+  startDate         DateTime
+  totalAmount       Decimal   @db.Decimal(14, 2)
+  currency          String    @default("SAR")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  company           Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contract          RemSaleContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+model RemSaleInstallment {
+  id         String    @id @default(cuid())
+  companyId  String
+  contractId String
+  sequenceNo Int
+  dueDate    DateTime
+  amount     Decimal   @db.Decimal(14, 2)
+  paidAmount Decimal   @default(0) @db.Decimal(14, 2)
+  status     String    @default("pending")
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contract   RemSaleContract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@unique([contractId, sequenceNo])
+  @@index([companyId, status, dueDate])
+}
+
+model RemCommission {
+  id          String    @id @default(cuid())
+  companyId   String
+  contractId  String?
+  leaseId     String?
+  agentId     String?
+  amount      Decimal   @db.Decimal(14, 2)
+  currency    String    @default("SAR")
+  status      String    @default("pending")
+  paidAt      DateTime?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status, agentId])
+}
+
+model RemReceipt {
+  id         String   @id @default(cuid())
+  companyId  String
+  code       String
+  paymentId  String?  @unique
+  amount     Decimal  @db.Decimal(14, 2)
+  currency   String   @default("SAR")
+  issuedAt   DateTime @default(now())
+  issuedById String?
+  partyName  String
+  notes      String?
+  createdAt  DateTime @default(now())
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@index([companyId, issuedAt])
+}
+
+model RemLateFeePolicy {
+  id          String   @id @default(cuid())
+  companyId   String
+  graceDays   Int      @default(0)
+  feeType     String   @default("percent")
+  feeValue    Decimal  @default(0) @db.Decimal(10, 2)
+  maxFee      Decimal? @db.Decimal(14, 2)
+  appliesTo   String   @default("both")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, active])
+}
+
+// ---------------------------------------------------------------------------
+// Real estate: service charges, meters, maintenance
+// ---------------------------------------------------------------------------
+
+model RemServiceCharge {
+  id          String    @id @default(cuid())
+  companyId   String
+  code        String
+  propertyId  String?
+  unitId      String?
+  nameEn      String
+  nameAr      String?
+  amount      Decimal   @db.Decimal(14, 2)
+  currency    String    @default("SAR")
+  frequency   String    @default("monthly") // monthly | quarterly | yearly | one_off
+  dueDate     DateTime?
+  periodStart DateTime?
+  periodEnd   DateTime?
+  status      String    @default("pending") // pending | invoiced | paid | waived
+  paidAmount  Decimal   @default(0) @db.Decimal(14, 2)
+  invoiceId   String?
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  company     Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@index([companyId, status, dueDate])
+  @@index([companyId, unitId])
+}
+
+model RemMeter {
+  id           String    @id @default(cuid())
+  companyId    String
+  unitId       String
+  meterType    String    @default("electricity") // electricity | water | gas | chilled_water
+  serialNumber String
+  unitPrice    Decimal   @default(0) @db.Decimal(10, 4)
+  currency     String    @default("SAR")
+  lastReading  Decimal?  @db.Decimal(14, 3)
+  lastReadingAt DateTime?
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  unit         RemUnit   @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  readings     RemMeterReading[]
+
+  @@unique([companyId, serialNumber])
+  @@index([companyId, unitId])
+}
+
+model RemMeterReading {
+  id           String    @id @default(cuid())
+  companyId    String
+  meterId      String
+  readingDate  DateTime
+  reading      Decimal   @db.Decimal(14, 3)
+  previousReading Decimal? @db.Decimal(14, 3)
+  consumption  Decimal   @db.Decimal(14, 3)
+  unitPrice    Decimal   @db.Decimal(10, 4)
+  amount       Decimal   @db.Decimal(14, 2)
+  currency     String    @default("SAR")
+  billed       Boolean   @default(false)
+  chargeId     String?
+  recordedById String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  company      Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  meter        RemMeter  @relation(fields: [meterId], references: [id], onDelete: Cascade)
+
+  @@unique([meterId, readingDate])
+  @@index([companyId, billed])
+}
+
+model RemMaintenanceRequest {
+  id             String    @id @default(cuid())
+  companyId      String
+  code           String
+  unitId         String?
+  propertyId     String?
+  title          String
+  description    String?
+  category       String    @default("general") // plumbing | electrical | hvac | structural | general
+  priority       String    @default("normal") // low | normal | high | urgent
+  status         String    @default("new") // new | assigned | in_progress | completed | cancelled
+  reportedByName String?
+  reportedByPhone String?
+  reportedByType String    @default("tenant") // tenant | owner | staff
+  assignedToId   String?
+  costAmount     Decimal   @default(0) @db.Decimal(14, 2)
+  currency       String    @default("SAR")
+  paidBy         String    @default("owner") // owner | tenant | company
+  scheduledAt    DateTime?
+  completedAt    DateTime?
+  resolution     String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  unit           RemUnit?  @relation(fields: [unitId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, code])
+  @@index([companyId, status, priority])
 }

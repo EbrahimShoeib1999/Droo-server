@@ -64,3 +64,13 @@ _آخر تحديث: ١٨ ديسمبر ٢٠٢٦ — ١:٥٥ ص_
   - `payroll/payroll.service.spec.ts`: محتاج `company.findUnique` في mock التاني (post)، و`account.findFirst` لمسار الحساب غير EXPENSE.
   - `crm/crm-all.spec.ts`: mock drift — يتراجع بعد الاتنين.
 - **مرفوع:** `docs/API-REALESTATE.md` معتمد + `docs/SPLIT.md` محدّث + فرع `feat/module-platform` على `New-Droo`.
+
+## ١٨/١٢ — ٢:٠٦ ص · العقارات: الـschema كامل + قيود الداتابيز
+
+**اتعمل ومرفوع:**
+- ٢١ موديل جديد للعقارات: `RemProject`, `RemPhase`, `RemFloor`, `RemOwner`, `RemManagementAgreement`, `RemUnitOwnership`, `RemOwnerStatement`, `RemLead`, `RemViewing`, `RemOffer`, `RemReservation`, `RemSaleContract`, `RemInstallmentPlan`, `RemSaleInstallment`, `RemCommission`, `RemReceipt`, `RemLateFeePolicy`, `RemServiceCharge`, `RemMeter`, `RemMeterReading`, `RemMaintenanceRequest`.
+- تعديلات additive على الموجود: `RemBuilding` (propertyId/projectId/phaseId — أب واحد)، `RemUnit` (projectId/phaseId + علاقات جديدة)، `RemLease`/`RemInspection`/`RemPayment` (propertyId وleaseId اختياريين + saleContractId).
+- migration: `20261218000538_real_estate_module` + `rem_property_optional_on_lease_inspection`. القاعدة المحلية بقت **١٧٢ جدول**.
+- **قيود على مستوى الداتابيز** (مش بس الخدمة): CHECK إن البناء له أب واحد، وثلاث partial unique indexes: عقد إيجار نشط واحد لكل وحدة، حجز نشط واحد لكل وحدة، عقد بيع حيّ واحد لكل وحدة.
+- **إثبات فعلي:** إدخال عقدين نشطين لنفس الوحدة → `duplicate key value violates unique constraint "RemLease_one_active_per_unit"`.
+- بناء الباك PASS بعد كل التغييرات.
