@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "nest start --watch",
-    "build": "tsc -p tsconfig.json && node scripts/check-esm-entry.mjs",
+    "build": "prisma validate && tsc -p tsconfig.json && node scripts/check-esm-entry.mjs",
     "check:esm": "node scripts/check-esm-entry.mjs",
     "test:esm-check": "node scripts/check-esm-entry.test.mjs",
     "start": "node dist/src/main.js",
@@ -30,7 +30,8 @@
     "check:zatca-qr": "node scripts/check-zatca-qr.mjs",
     "seed:platform-admin": "node scripts/seed-platform-admin.mjs",
     "seed:real-estate": "tsx prisma/seed-realestate.ts",
-    "seed:agency": "tsx prisma/seed-agency.ts"
+    "seed:agency": "tsx prisma/seed-agency.ts",
+    "db:validate": "prisma validate"
   },
   "dependencies": {
     "@nestjs/common": "^12.4.2",

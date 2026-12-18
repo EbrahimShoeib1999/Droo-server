@@ -131,6 +131,7 @@ model Company {
   remManagementAgreements   RemManagementAgreement[]
   remUnitOwnerships         RemUnitOwnership[]
   remOwnerStatements        RemOwnerStatement[]
+  remOwnerPayouts           RemOwnerPayout[]
   remLeads                  RemLead[]
   remViewings               RemViewing[]
   remOffers                 RemOffer[]
