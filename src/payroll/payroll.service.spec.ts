@@ -119,7 +119,7 @@ describe("PayrollService", () => {
   it("post is idempotent for an already POSTED run", async () => {
     const prisma: any = {
       company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
-      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]) },
+      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(2) },
       payrollRun: {
         findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "POSTED", netTotal: 975000, currency: "SAR", journalEntryId: "je1" }),
       },
@@ -148,7 +148,7 @@ describe("PayrollService", () => {
       payrollRun: {
         findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "APPROVED", netTotal: 975000, currency: "SAR" }),
       },
-      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]) },
+      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(2) },
       account: {
         findMany: jest.fn().mockResolvedValue([
           { id: "accExp", type: "EXPENSE" },
@@ -177,7 +177,9 @@ describe("PayrollService", () => {
     expect(items.reduce((s: number, i: any) => s + i.credit, 0)).toBe(975000);
     expect(tx.deductionCase.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ companyId: "c1", status: "APPROVED" }),
+        // Only the cases these payslips actually consumed are marked POSTED,
+        // and never another company's.
+        where: { companyId: "c1", id: { in: ["dc1"] } },
         data: expect.objectContaining({ status: "POSTED", journalId: "je1" }),
       }),
     );
@@ -185,10 +187,36 @@ describe("PayrollService", () => {
     expect(audit.record).toHaveBeenCalledWith("c1", "uAdmin", expect.objectContaining({ action: "PAYROLL_RUN_POSTED" }));
   });
 
+  it("a run with no payslips is refused, never posted as a zero entry", async () => {
+    const prisma: any = {
+      company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
+      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+      payrollRun: {
+        findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "APPROVED", netTotal: 0, currency: "SAR" }),
+      },
+      account: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: "accExp", type: "EXPENSE" },
+          { id: "accPay", type: "LIABILITY" },
+        ]),
+      },
+      journal: { findFirst: jest.fn().mockResolvedValue({ id: "jSal", code: "SAL" }) },
+      fiscalPeriod: { findFirst: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn(),
+    };
+    const { svc } = make(prisma);
+
+    await expect(
+      svc.postRun("c1", "uAdmin", "run1", { expenseAccountId: "accExp", payableAccountId: "accPay" }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    // Nothing is written: an empty run must not reach the ledger at all.
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it("post rejects an expense account that is not EXPENSE type", async () => {
     const prisma: any = {
       company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },
-      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]) },
+      payrollPayslip: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(2) },
       payrollRun: {
         findFirst: jest.fn().mockResolvedValue({ id: "run1", code: "2026-11", status: "APPROVED", netTotal: 100, currency: "SAR" }),
       },
