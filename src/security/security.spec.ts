@@ -579,13 +579,25 @@ describe("InvoicesService â€” Tenant Isolation", () => {
 describe("AuthService â€” JWT / Membership Model", () => {
   let service: AuthService;
   let mockJwtService: { sign: jest.Mock };
+  let mockEntitlements: { getUsageLimits: jest.Mock; assertSeatAvailable: jest.Mock };
 
   beforeEach(() => {
     resetAllMocks();
     mockJwtService = { sign: jest.fn().mockReturnValue("mock-token") };
-    service = new AuthService(prisma as any, mockJwtService as any, {
-      provisionCompany: jest.fn().mockResolvedValue({ provisioned: true, reason: "PROVISIONED" }),
-    } as any);
+    mockEntitlements = {
+      getUsageLimits: jest.fn().mockResolvedValue({ checks: [] }),
+      assertSeatAvailable: jest.fn().mockResolvedValue(undefined),
+    };
+    service = new AuthService(
+      prisma as any,
+      mockJwtService as any,
+      {
+        provisionCompany: jest.fn().mockResolvedValue({ provisioned: true, reason: "PROVISIONED" }),
+      } as any,
+      // Accepting an invitation takes a seat inside the transaction; the seat
+      // rules themselves are covered in the entitlement suites.
+      mockEntitlements as any,
+    );
     jest.spyOn(bcrypt, "hash").mockResolvedValue("hashed-password" as never);
     jest.spyOn(bcrypt, "compare").mockResolvedValue(true as never);
   });
@@ -848,6 +860,8 @@ describe("AuthService â€” JWT / Membership Model", () => {
     });
     expect(result.accessToken).toBeDefined();
     expect(result.refreshToken).toBeDefined();
+    // The seat is taken inside the same transaction that creates the membership.
+    expect(mockEntitlements.assertSeatAvailable).toHaveBeenCalledWith(expect.anything(), "company-a");
   });
 });
 
