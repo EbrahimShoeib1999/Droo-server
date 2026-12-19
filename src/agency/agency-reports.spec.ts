@@ -19,6 +19,9 @@ function makePrisma() {
     customer: { findMany: jest.fn() },
     departmentTask: { groupBy: jest.fn() },
     companyMembership: { findMany: jest.fn() },
+    // Every amount is printed in the tenant's own currency, so the service reads
+    // the company row before it formats anything.
+    company: { findUnique: jest.fn() },
   } as any;
 }
 
