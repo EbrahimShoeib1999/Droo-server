@@ -826,6 +826,12 @@ export class PlatformController {
 
     // One transaction for the whole provisioning: a failure at any step leaves
     // no half-created tenant behind, so a retry starts clean.
+    //
+    // The budget is explicit because Prisma's default interactive transaction
+    // gives up after 5 seconds, and provisioning a tenant - chart of accounts,
+    // RBAC, module rows - against a remote database takes longer than that. The
+    // default turned every real create into P2028 and a 500 while a local
+    // database was fast enough to hide it.
     const company = await this.prisma.$transaction(async (tx) => {
       if (code) {
         const existing = await tx.company.findFirst({ where: { code } });
@@ -930,7 +936,7 @@ export class PlatformController {
         data: { status: "ACTIVE" },
         include: { subscription: { include: { plan: true } } },
       });
-    });
+    }, { maxWait: 15_000, timeout: 45_000 });
 
     await audit(this.prisma, this.audit, actor, "COMPANY_CREATED", "PLATFORM_ADMIN", "Company", company.id, company.id, { name: body.name, planCode });
     return company;
