@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { Prisma, RetailMovementKind } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { RetailAccountingService } from "./retail-accounting.service.js";
 import { DocumentSequencesService } from "../finance/fiscal-periods.service.js";
 import { money, positiveQuantity } from "./retail-shared.js";
 
@@ -38,6 +39,7 @@ export class RetailStockService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly accounting: RetailAccountingService,
   ) {}
 
   /**
@@ -92,7 +94,7 @@ export class RetailStockService {
       );
     }
 
-    await tx.retailStockMovement.create({
+    const movement = await tx.retailStockMovement.create({
       data: {
         companyId: input.companyId,
         warehouseId: input.warehouseId,
@@ -112,13 +114,92 @@ export class RetailStockService {
       data: { quantity: next },
     });
 
+    // The books follow the shelf, in the same transaction: a receipt or a count
+    // difference that moved stock but not value would put the balance sheet out
+    // of step from the first day. A sale is posted by the till, not here.
+    const journalEntryId = await this.accounting.postStockMovement(tx, {
+      companyId: input.companyId,
+      actorId: input.createdById,
+      movementId: movement.id,
+      kind: input.kind as any,
+      quantity: input.quantity,
+      unitCost: input.unitCost ?? null,
+      reference: input.refId ?? input.refType ?? movement.id,
+      date: new Date(),
+    });
+    if (journalEntryId) {
+      await tx.retailStockMovement.update({ where: { id: movement.id }, data: { journalEntryId } });
+    }
+
     return next;
+  }
+
+  /**
+   * Pieces that left one warehouse on a transfer and have not been received in
+   * the other yet.
+   *
+   * Without this the shop's total looks like it fell by whatever is on the road:
+   * the source is down, the destination is not up, and nobody can see the goods
+   * that are physically in a van. The goods are still the shop's, so they are
+   * counted here and shown beside the on-hand number.
+   */
+  async inTransitByVariant(companyId: string): Promise<Map<string, number>> {
+    const transfers = await this.prisma.retailTransfer.findMany({
+      where: { companyId, status: "SENT" },
+      select: { lines: { select: { variantId: true, quantity: true } } },
+    });
+    const totals = new Map<string, number>();
+    for (const transfer of transfers) {
+      for (const line of transfer.lines) {
+        totals.set(line.variantId, (totals.get(line.variantId) ?? 0) + line.quantity);
+      }
+    }
+    return totals;
+  }
+
+  /** The same goods in transit, one row per transfer line, for the screen. */
+  async inTransit(companyId: string) {
+    const transfers = await this.prisma.retailTransfer.findMany({
+      where: { companyId, status: "SENT" },
+      select: {
+        id: true,
+        code: true,
+        fromWarehouseId: true,
+        toWarehouseId: true,
+        sentAt: true,
+        lines: { select: { variantId: true, quantity: true } },
+      },
+      orderBy: { sentAt: "asc" },
+    });
+
+    // a transfer line carries the variant id, not the variant: the screen needs
+    // the name, so the pieces are read once for the whole list
+    const variantIds = [...new Set(transfers.flatMap((transfer) => transfer.lines.map((line) => line.variantId)))];
+    const variants = variantIds.length
+      ? await this.prisma.retailVariant.findMany({
+          where: { id: { in: variantIds }, companyId },
+          include: { product: true },
+        })
+      : [];
+
+    return transfers.flatMap((transfer) =>
+      transfer.lines.map((line) => ({
+        transferId: transfer.id,
+        code: transfer.code,
+        fromWarehouseId: transfer.fromWarehouseId,
+        toWarehouseId: transfer.toWarehouseId,
+        sentAt: transfer.sentAt,
+        variantId: line.variantId,
+        quantity: line.quantity,
+        variant: variants.find((row) => row.id === line.variantId) ?? null,
+      })),
+    );
   }
 
   /** Balances per warehouse, joined with the variant and its product. */
   async balances(companyId: string, options: { warehouseId?: string; query?: string } = {}) {
     const search = (options.query ?? "").trim();
-    return this.prisma.retailStockBalance.findMany({
+    const rows = await this.prisma.retailStockBalance.findMany({
       where: {
         companyId,
         ...(options.warehouseId ? { warehouseId: options.warehouseId } : {}),
@@ -140,6 +221,11 @@ export class RetailStockService {
       orderBy: [{ warehouseId: "asc" }, { variantId: "asc" }],
       take: 500,
     });
+    // in transit is a property of the variant, not of one warehouse: the goods
+    // are between two of them, so every row of that variant reports the same
+    // number and the shop's total stays whole while they travel
+    const inTransit = await this.inTransitByVariant(companyId);
+    return rows.map((row) => ({ ...row, inTransit: inTransit.get(row.variantId) ?? 0 }));
   }
 
   /** The movement register: the audit trail behind every number on screen. */
@@ -247,12 +333,20 @@ export class RetailStockService {
         if (delta === 0) {
           return { quantity: current, delta: 0 };
         }
+        const variant = await tx.retailVariant.findFirst({
+          where: { id: input.variantId, companyId },
+          select: { purchasePrice: true },
+        });
+        if (!variant) throw new NotFoundException("الصنف غير موجود");
         await this.applyMovement(tx, {
           companyId,
           warehouseId: warehouse.id,
           variantId: input.variantId,
           kind: RetailMovementKind.ADJUSTMENT,
           quantity: delta,
+          // the pieces are worth what they cost: a difference booked at zero
+          // would leave the inventory account above the shelf forever
+          unitCost: variant.purchasePrice,
           refType: "adjustment",
           note: input.reason ?? null,
           createdById: actorId,
@@ -508,6 +602,11 @@ export class RetailStockService {
         if (!count) throw new NotFoundException("الجرد غير موجود");
         if (count.status !== "DRAFT") throw new BadRequestException("الجرد اتعمل عليه تطبيق خلاص");
 
+        const variants = await tx.retailVariant.findMany({
+          where: { id: { in: count.lines.map((line) => line.variantId) }, companyId },
+          select: { id: true, purchasePrice: true },
+        });
+
         const lines = [...count.lines].sort((a, b) => a.variantId.localeCompare(b.variantId));
         for (const line of lines) {
           // the truth is the balance under the lock, not the snapshot taken when
@@ -521,6 +620,8 @@ export class RetailStockService {
             variantId: line.variantId,
             kind: RetailMovementKind.COUNT,
             quantity: delta,
+            // what the missing pieces cost, so the count books a real loss
+            unitCost: variants.find((row) => row.id === line.variantId)?.purchasePrice ?? 0,
             refType: "count",
             refId: count.id,
             note: count.note ?? null,

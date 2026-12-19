@@ -127,6 +127,13 @@ export class RetailStockController {
     return this.stock.balances(user.companyId, { warehouseId, query: q });
   }
 
+  @Get("stock/in-transit")
+  @RequirePermission("retail.view")
+  @ApiOperation({ summary: "بضاعة في الطريق بين المستودعات (اتبعتت ولسه ما استلمتش)" })
+  inTransit(@CurrentUser() user: any) {
+    return this.stock.inTransit(user.companyId);
+  }
+
   @Get("stock/movements")
   @RequirePermission("retail.view")
   movements(

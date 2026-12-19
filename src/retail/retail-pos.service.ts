@@ -47,23 +47,43 @@ export class RetailPosService {
     const opening = money(input.openingCash ?? 0);
     if (opening < 0) throw new BadRequestException("الكاش الافتتاحي لازم يكون صفرًا أو أكثر");
 
-    const already = await this.prisma.retailShift.findFirst({
-      where: { companyId, cashierId: actorId, status: "OPEN" },
-    });
-    if (already) {
-      throw new BadRequestException("عندك وردية مفتوحة بالفعل. اقفلها الأول قبل ما تفتح غيرها");
-    }
+    // the drawer and the cash account open together: a shift that starts with
+    // 1,000.00 in the till and no entry leaves the books short of the drawer
+    return this.prisma.$transaction(
+      async (tx) => {
+        const already = await tx.retailShift.findFirst({
+          where: { companyId, cashierId: actorId, status: "OPEN" },
+        });
+        if (already) {
+          throw new BadRequestException("عندك وردية مفتوحة بالفعل. اقفلها الأول قبل ما تفتح غيرها");
+        }
 
-    const shift = await this.prisma.retailShift.create({
-      data: { companyId, warehouseId: warehouse.id, cashierId: actorId, openingCash: opening, note: input.note ?? null },
-    });
-    await this.audit.record(companyId, actorId, {
-      action: "RETAIL_SHIFT_OPENED",
-      resourceType: "RetailShift",
-      resourceId: shift.id,
-      after: { openingCash: opening, warehouseId: warehouse.id },
-    });
-    return shift;
+        const shift = await tx.retailShift.create({
+          data: { companyId, warehouseId: warehouse.id, cashierId: actorId, openingCash: opening, note: input.note ?? null },
+        });
+
+        const openingJournalEntryId = await this.accounting.postShiftOpening(tx, {
+          companyId,
+          actorId,
+          shiftId: shift.id,
+          reference: shift.id,
+          date: shift.openedAt,
+          amount: opening,
+        });
+        const saved = openingJournalEntryId
+          ? await tx.retailShift.update({ where: { id: shift.id }, data: { openingJournalEntryId } })
+          : shift;
+
+        await this.audit.record(companyId, actorId, {
+          action: "RETAIL_SHIFT_OPENED",
+          resourceType: "RetailShift",
+          resourceId: shift.id,
+          after: { openingCash: opening, warehouseId: warehouse.id },
+        });
+        return saved;
+      },
+      { maxWait: 10000, timeout: 20000 },
+    );
   }
 
   async currentShift(companyId: string, actorId: string) {
@@ -144,13 +164,28 @@ export class RetailPosService {
           where: { id: shift.id },
           data: { status: "CLOSED", closingCash: closing, expectedCash: expected, difference, note: note || null, closedAt: new Date() },
         });
+
+        // the drawer's over/short reaches the books with the same number the
+        // cashier had to explain, so cash on the balance sheet equals the till
+        const differenceJournalEntryId = await this.accounting.postShiftDifference(tx, {
+          companyId,
+          actorId,
+          shiftId: shift.id,
+          reference: shift.id,
+          date: closed.closedAt ?? new Date(),
+          difference,
+        });
+        const saved = differenceJournalEntryId
+          ? await tx.retailShift.update({ where: { id: shift.id }, data: { differenceJournalEntryId } })
+          : closed;
+
         await this.audit.record(companyId, actorId, {
           action: "RETAIL_SHIFT_CLOSED",
           resourceType: "RetailShift",
           resourceId: shift.id,
           after: { expected, closing, difference },
         });
-        return closed;
+        return saved;
       },
       { maxWait: 10000, timeout: 20000 },
     );

@@ -5020,6 +5020,10 @@ model RetailStockMovement {
   refType     String?
   refId       String?
   note        String?
+  // the journal entry this movement posted, when it posted one: a receipt, an
+  // adjustment or a count moves value, a transfer does not, and a sale is
+  // already posted by the till - so this stays null for those on purpose
+  journalEntryId String?
   createdById String
   occurredAt  DateTime @default(now())
   createdAt   DateTime @default(now())
@@ -5100,10 +5104,14 @@ model RetailShift {
   cashierId    String
   status       RetailShiftStatus @default(OPEN)
   openingCash  Int      @default(0)
+  // the entry that put the counted opening drawer into the books
+  openingJournalEntryId String?
   closingCash  Int?
   // what the drawer should hold: opening + cash sales − cash refunds
   expectedCash Int?
   difference   Int?
+  // the entry that booked the over/short at close, when there was one
+  differenceJournalEntryId String?
   note         String?
   openedAt     DateTime @default(now())
   closedAt     DateTime?

@@ -17,8 +17,9 @@ function stockServiceWith(quantity: number, calls: { movements: any[]; balances:
     retailStockMovement: {
       create: jest.fn(async ({ data }: any) => {
         calls.movements.push(data);
-        return data;
+        return { id: `mv-${calls.movements.length}`, ...data };
       }),
+      update: jest.fn(async ({ data }: any) => data),
     },
     retailStockBalance: {
       update: jest.fn(async ({ data }: any) => {
@@ -30,7 +31,12 @@ function stockServiceWith(quantity: number, calls: { movements: any[]; balances:
       findUnique: jest.fn(async () => ({ size: "L", color: "أزرق", product: { name: "قميص" } })),
     },
   };
-  return { service: new RetailStockService(prisma, { record: jest.fn() } as any), prisma };
+  const accounting = { postStockMovement: jest.fn(async () => null) };
+  return {
+    service: new RetailStockService(prisma, { record: jest.fn() } as any, accounting as any),
+    prisma,
+    accounting,
+  };
 }
 
 describe("retail stock", () => {
@@ -123,7 +129,7 @@ describe("retail shift close", () => {
       prisma,
       { record: jest.fn() } as any,
       {} as any,
-      {} as any,
+      { postShiftDifference: jest.fn(async () => null), postShiftOpening: jest.fn(async () => null) } as any,
     );
     return { service, tx };
   }
