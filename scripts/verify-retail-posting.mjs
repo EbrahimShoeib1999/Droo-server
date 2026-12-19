@@ -130,8 +130,24 @@ async function main() {
   const cashShortAccount = await accountIdOf("6900");
   const openingAccount = await accountIdOf("3400");
 
-  // 2. a warehouse and one product that costs 75.00 and sells for 100.00
-  const warehouses = await api("GET", "/retail/warehouses");
+  // 2. the retail module has to be on the tenant's plan before any screen opens
+  let warehouses;
+  try {
+    warehouses = await api("GET", "/retail/warehouses");
+  } catch (error) {
+    if (!/403/.test(String(error.message))) throw error;
+    const platformEmail = process.env.DROO_PLATFORM_EMAIL;
+    const platformPassword = process.env.DROO_PLATFORM_PASSWORD;
+    if (!platformEmail || !platformPassword) throw error;
+    const saved = token;
+    token = (await api("POST", "/auth/login", { email: platformEmail, password: platformPassword })).accessToken;
+    // STARTER does not carry retail: the tenant has to be on a plan that does
+    await api("PATCH", `/platform/companies/${companyId}/plan`, { planCode: "ENTERPRISE" });
+    await api("POST", `/platform/company-modules/${companyId}/retail/enable`, { isEnabled: true });
+    token = saved;
+    console.log("[posting] retail module enabled on this tenant's plan");
+    warehouses = await api("GET", "/retail/warehouses");
+  }
   const warehouse =
     warehouses.find((row) => row.isDefault) ??
     (await api("POST", "/retail/warehouses", { name: "معرض الرياض", code: "SHOWROOM", isDefault: true }));
@@ -171,7 +187,8 @@ async function main() {
   const openingBefore = await ledgerBalance(openingAccount);
   const shift = await api("POST", "/retail/shifts", { warehouseId: warehouse.id, openingCash: 100_000 });
   check("نقد الافتتاح دخل الصندوق", (await ledgerBalance(cashAccount)) - cashBeforeShift, 100_000);
-  check("مقابله أرصدة افتتاحية", (await ledgerBalance(openingAccount)) - openingBefore, 100_000);
+  // equity is a credit balance: debit minus credit is negative by 100,000 here
+  check("مقابله أرصدة افتتاحية (دائن)", (await ledgerBalance(openingAccount)) - openingBefore, -100_000);
   check("الوردية شايلة رقم قيد الافتتاح", Boolean(shift.openingJournalEntryId), true);
 
   // 5. sell three: cost of goods 3 × 75 = 225.00
