@@ -60,7 +60,7 @@ import { PLATFORM_ROLES, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS, PLATFORM_PERMISSIO
 import { randomBytes } from "crypto";
 import { dayBound } from "../common/date-bounds.js";
 import { ProvisioningService } from "../entitlements/provisioning.service.js";
-import { MODULE_REQUIRED_ACCOUNTS, ensureChartAccounts } from "../finance/default-chart.js";
+import { enableModuleRow } from "../entitlements/module-activation.js";
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -1985,22 +1985,11 @@ export class PlatformController {
     // same transaction as the switch, so a company can never be running a
     // module whose first posting fails on a missing account. Idempotent: an
     // account the company already has is left untouched.
-    const requiredAccounts = MODULE_REQUIRED_ACCOUNTS[moduleKey] ?? [];
-    const cm = await this.prisma.$transaction(async (tx: any) => {
-      const row = await tx.companyModule.upsert({
-        where: { companyId_moduleKey: { companyId, moduleKey } },
-        create: { companyId, moduleKey, isEnabled: true, updatedByUserId: actor.actorId },
-        update: { isEnabled: true, updatedByUserId: actor.actorId },
-      });
-      if (requiredAccounts.length) {
-        await ensureChartAccounts(
-          tx,
-          companyId,
-          requiredAccounts,
-          (company as { currency?: string }).currency ?? "EGP",
-        );
-      }
-      return row;
+    const cm = await enableModuleRow(this.prisma, {
+      companyId,
+      moduleKey,
+      actorUserId: actor.actorId,
+      currency: (company as { currency?: string }).currency ?? null,
     });
 
     await audit(this.prisma, this.audit, actor, "MODULE_ENABLED", "TENANT_LIFECYCLE", "CompanyModule", cm.id, companyId, {

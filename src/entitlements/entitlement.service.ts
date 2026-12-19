@@ -15,6 +15,7 @@ import {
   subscriptionBlockReason,
   summarizePlan,
 } from "./entitlement-keys.js";
+import { enableModuleRow } from "./module-activation.js";
 
 export type SubscriptionStatus =
   | "TRIALING"
@@ -501,10 +502,11 @@ export class EntitlementService {
       await this.prisma.platformModuleOverride.delete({
         where: { companyId_moduleKey: { companyId, moduleKey } },
       });
-      return this.prisma.companyModule.upsert({
-        where: { companyId_moduleKey: { companyId, moduleKey } },
-        create: { companyId, moduleKey, isEnabled: true, updatedByUserId: actorUserId ?? null },
-        update: { isEnabled: true, updatedByUserId: actorUserId ?? null },
+      return enableModuleRow(this.prisma, {
+        companyId,
+        moduleKey,
+        actorUserId: actorUserId ?? null,
+        currency: (company as { currency?: string }).currency ?? null,
       });
     }
 
@@ -524,10 +526,11 @@ export class EntitlementService {
       throw new ForbiddenException(`Cannot activate modules: company is ${company.status}`);
     }
 
-    return this.prisma.companyModule.upsert({
-      where: { companyId_moduleKey: { companyId, moduleKey } },
-      create: { companyId, moduleKey, isEnabled: true, updatedByUserId: actorUserId ?? null },
-      update: { isEnabled: true, updatedByUserId: actorUserId ?? null },
+    return enableModuleRow(this.prisma, {
+      companyId,
+      moduleKey,
+      actorUserId: actorUserId ?? null,
+      currency: (company as { currency?: string }).currency ?? null,
     });
   }
 

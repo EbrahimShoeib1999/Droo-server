@@ -175,6 +175,38 @@ describe("enabling retail gives the company the accounts retail posts to", () =>
     expect(rows[0].name).toBe("اسم الشركة الخاص");
   });
 
+  it("names the account by its current name when it is still missing", async () => {
+    // The refusal has to send the user to an account that exists. It used to
+    // say «عجز النقدية» while the account had already been renamed, so the
+    // person reading it would search for a name that is nowhere in the chart.
+    const prisma = buildFakePrisma({ withCashDifference: false });
+    const mapping = new DocumentAccountingService(prisma);
+    const engine = { createDraft: jest.fn(), post: jest.fn() } as any;
+    const service = new RetailAccountingService(prisma, engine, mapping);
+
+    await expect(
+      service.postShiftDifference(prisma, {
+        companyId: "c1",
+        actorId: "user-1",
+        shiftId: "shift-1",
+        reference: "SHIFT-1",
+        date: new Date("2026-12-19T20:00:00Z"),
+        difference: -1500,
+      }),
+    ).rejects.toThrow(/فروق نقدية/);
+
+    await expect(
+      service.postShiftDifference(prisma, {
+        companyId: "c1",
+        actorId: "user-1",
+        shiftId: "shift-1",
+        reference: "SHIFT-1",
+        date: new Date("2026-12-19T20:00:00Z"),
+        difference: -1500,
+      }),
+    ).rejects.not.toThrow(/عجز النقدية/);
+  });
+
   it("closes a shift with a difference onto 6900 without the posting refusing", async () => {
     const prisma = buildFakePrisma({ withCashDifference: false });
     const controller = buildController(prisma);

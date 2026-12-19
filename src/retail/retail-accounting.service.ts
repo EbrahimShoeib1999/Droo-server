@@ -284,7 +284,7 @@ export class RetailAccountingService {
 
     const accounts = await this.accounts(input.companyId, tx);
     if (!accounts["cashOnHand"]) throw this.missing("النقدية بالصندوق");
-    if (!accounts["cashShortage"]) throw this.missing("عجز النقدية");
+    if (!accounts["cashShortage"]) throw this.missing("فروق نقدية (عجز/زيادة)");
 
     const short = difference < 0;
     const amount = Math.abs(difference);
