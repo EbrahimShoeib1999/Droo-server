@@ -6,15 +6,20 @@ import { WhatsAppProviderFactory } from "./provider/whatsapp-provider.factory.js
 import { WHATSAPP_STORE } from "./store/whatsapp-store.interface.js";
 import { WhatsAppWebhookService } from "./inbound/whatsapp-webhook.service.js";
 import { WhatsAppModule } from "./whatsapp.module.js";
+import { PrismaModule } from "../common/prisma.module.js";
 
 /**
  * Wiring check: every provider in the module resolves, so a missing dependency
  * fails here instead of at boot. No database is contacted (onModuleInit is not
  * called by `compile()`).
+ *
+ * PrismaModule is @Global in the application, so WhatsAppModule never lists it;
+ * an isolated testing module does not inherit globals, so the import here is
+ * what the app supplies at boot.
  */
 describe("WhatsAppModule wiring", () => {
   it("resolves the provider, store, dispatcher, webhook and bot", async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [WhatsAppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [PrismaModule, WhatsAppModule] }).compile();
     const slice = moduleRef.select(WhatsAppModule);
 
     expect(slice.get(WhatsAppProviderFactory)).toBeDefined();
@@ -28,7 +33,7 @@ describe("WhatsAppModule wiring", () => {
   });
 
   it("falls back to the fake provider when no Meta credentials are present", async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [WhatsAppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [PrismaModule, WhatsAppModule] }).compile();
     const factory = moduleRef.select(WhatsAppModule).get(WhatsAppProviderFactory);
     const saved = { ...process.env };
     try {
