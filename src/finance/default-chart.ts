@@ -73,6 +73,80 @@ export const DEFAULT_CHART_OF_ACCOUNTS = [
 ];
 
 /**
+ * The accounts a module cannot post without.
+ *
+ * A chart is seeded once, at company creation, so a code added to
+ * DEFAULT_CHART_OF_ACCOUNTS later never reaches a company that already has
+ * accounts. Enabling such a module on an older company used to leave it unable
+ * to post its first drawer close ("the chart of accounts has no account for
+ * cash over/short"). Enabling the module now brings the accounts it needs with
+ * it, in the same transaction.
+ */
+export const MODULE_REQUIRED_ACCOUNTS: Record<string, string[]> = {
+  // the drawer, the shelf, what the shelf cost, and the difference at close
+  retail: ["1110", "1300", "2110", "2300", "3400", "4100", "5000", "5400", "6900"],
+};
+
+/**
+ * Idempotent by code: an account the company already has is left exactly as it
+ * is (its name may have been customised), and a missing one is created from the
+ * default chart with its parent resolved by code.
+ */
+export async function ensureChartAccounts(
+  client: any,
+  companyId: string,
+  codes: string[],
+  currency: string,
+): Promise<{ created: string[]; existing: string[] }> {
+  const created: string[] = [];
+  const existing: string[] = [];
+
+  for (const code of codes) {
+    const found = await client.account.findFirst({
+      where: { companyId, code, deletedAt: null },
+      select: { id: true },
+    });
+    if (found) {
+      existing.push(code);
+      continue;
+    }
+
+    const definition = DEFAULT_CHART_OF_ACCOUNTS.find((acc) => acc.code === code);
+    if (!definition) continue;
+
+    let parentId: string | null = null;
+    if (definition.parentCode) {
+      const parent = await client.account.findFirst({
+        where: { companyId, code: definition.parentCode, deletedAt: null },
+        select: { id: true },
+      });
+      parentId = parent?.id ?? null;
+    }
+
+    await client.account.create({
+      data: {
+        companyId,
+        code: definition.code,
+        name: definition.name,
+        type: definition.type,
+        subType: definition.subType ?? "",
+        parentId,
+        description: "",
+        isSystemAccount: definition.isSystemAccount,
+        isActive: true,
+        currency,
+        currentBalance: 0,
+        reconcile: definition.reconcile ?? false,
+        allowManualEntries: definition.allowManualEntries ?? true,
+      },
+    });
+    created.push(code);
+  }
+
+  return { created, existing };
+}
+
+/**
  * Idempotent: a company that already has accounts is left untouched. Runs on a
  * plain client or a transaction client, so it can join company creation.
  */
