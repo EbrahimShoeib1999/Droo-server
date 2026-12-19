@@ -139,6 +139,41 @@ async function main() {
     return `subscription ${data.status} · plan ${data.plan?.code ?? "?"}`;
   });
 
+  await step("4a. upgrade STARTER -> PRO and the plan's modules follow", async () => {
+    const plans = await call("/platform/plans", { token: platform });
+    assert.equal(plans.status, 200, `list plans: ${plans.status} ${plans.text}`);
+    const rows = rowsOf(plans.json);
+    const pro = rows.find((row) => row.code === "PRO");
+    assert.ok(pro, `a PRO plan exists (codes: ${rows.map((row) => row.code).join(",")})`);
+
+    const accessOf = async (key) => {
+      const res = await call(`/platform/companies/${companyId}/effective-access`, { token: platform });
+      assert.equal(res.status, 200, `effective access: ${res.status} ${res.text}`);
+      return rowsOf(res.json).find((row) => row.moduleKey === key);
+    };
+
+    const facilitiesBefore = await accessOf("facilities");
+    assert.ok(facilitiesBefore, "facilities appears in the effective access list");
+    assert.equal(facilitiesBefore.allowed, false, `facilities is closed on STARTER, got ${JSON.stringify(facilitiesBefore)}`);
+    assert.equal(facilitiesBefore.reason, "PLAN_NOT_INCLUDED", `and says why: ${facilitiesBefore.reason}`);
+
+    const upgraded = await call(`/platform/companies/${companyId}/plan`, {
+      token: platform,
+      method: "PATCH",
+      body: { planCode: pro.code, reason: "flow proof: upgrade" },
+    });
+    assert.equal(upgraded.status, 200, `upgrade plan: ${upgraded.status} ${upgraded.text}`);
+
+    const facilitiesAfter = await accessOf("facilities");
+    assert.equal(facilitiesAfter.allowed, true, `facilities opens on PRO, got ${JSON.stringify(facilitiesAfter)}`);
+
+    // What PRO still does not include stays closed: the upgrade is not "everything".
+    const retail = await accessOf("retail");
+    assert.equal(retail.allowed, false, `retail stays closed on PRO, got ${JSON.stringify(retail)}`);
+    assert.equal(retail.reason, "PLAN_NOT_INCLUDED", `and says why: ${retail.reason}`);
+    return `facilities PLAN_NOT_INCLUDED -> allowed · retail still ${retail.reason} · plan PRO`;
+  });
+
   const invoice = await step("5. the company creates an invoice", async () => {
     const customer = await call("/crm/customers", {
       token: tenant,
