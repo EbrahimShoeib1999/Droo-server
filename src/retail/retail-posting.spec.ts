@@ -316,5 +316,8 @@ describe("goods in transit stay visible", () => {
     expect(rows[1]).toMatchObject({ variantId: "v2", quantity: 9, inTransit: 0 });
     // on hand + in transit is the shop's real total, before and after the trip
     expect(rows[0].quantity + rows[0].inTransit).toBe(8);
+    // and the API states it, so no screen has to add the two numbers itself
+    expect(rows[0].total).toBe(8);
+    expect(rows[1].total).toBe(9);
   });
 });

@@ -225,7 +225,13 @@ export class RetailStockService {
     // are between two of them, so every row of that variant reports the same
     // number and the shop's total stays whole while they travel
     const inTransit = await this.inTransitByVariant(companyId);
-    return rows.map((row) => ({ ...row, inTransit: inTransit.get(row.variantId) ?? 0 }));
+    // total is stated rather than left to the screen to add up: the on-hand and
+    // in-transit numbers come from different places, and a client that adds them
+    // itself can quietly disagree with the ledger.
+    return rows.map((row) => {
+      const travelling = inTransit.get(row.variantId) ?? 0;
+      return { ...row, inTransit: travelling, total: Number(row.quantity ?? 0) + travelling };
+    });
   }
 
   /** The movement register: the audit trail behind every number on screen. */

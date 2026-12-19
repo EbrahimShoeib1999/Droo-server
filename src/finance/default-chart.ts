@@ -65,7 +65,7 @@ export const DEFAULT_CHART_OF_ACCOUNTS = [
     { code: "6600", name: "أتعاب مهنية", nameAr: "أتعاب مهنية", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
     { code: "6700", name: "مصروفات سفر", nameAr: "مصروفات سفر", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
     // the drawer at close: over or short against what the till computed
-    { code: "6900", name: "عجز نقدي", nameAr: "عجز نقدي", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
+    { code: "6900", name: "فروق نقدية (عجز/زيادة)", nameAr: "فروق نقدية (عجز/زيادة)", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
 
     { code: "7000", name: "تكاليف تمويل", nameAr: "تكاليف تمويل", type: AccountType.EXPENSE, subType: "finance", isSystemAccount: true },
     { code: "7100", name: "مصروف فوائد", nameAr: "مصروف فوائد", type: AccountType.EXPENSE, subType: "finance", parentCode: "7000", isSystemAccount: true },
