@@ -16,6 +16,16 @@ import {
   summarizePlan,
 } from "./entitlement-keys.js";
 
+/** Everything the access precedence needs, read once per company. */
+interface AccessContext {
+  sub: any;
+  now: Date;
+  company: { status: string | null; deletedAt: Date | null } | null;
+  overrides: Map<string, any>;
+  modules: Map<string, { isEnabled: boolean }>;
+  blockReason: string | null;
+}
+
 export type SubscriptionStatus =
   | "TRIALING"
   | "ACTIVE"
@@ -191,9 +201,16 @@ export class EntitlementService {
       // Catalog discovery is additive only; core/plan/add-on keys above suffice.
     }
 
+    // One context for the whole answer. This used to ask the database three
+    // times per module - override, company, tenant toggle - which is 45 round
+    // trips for a fifteen-module tenant and took 15.5s on production. The
+    // precedence itself is unchanged; only the reads are batched.
+    const context = await this.loadAccessContext(sub.companyId, sub);
     const modules: Record<string, boolean> = {};
     for (const moduleKey of keys) {
-      modules[moduleKey] = await this.computeAllowed(sub, moduleKey);
+      modules[moduleKey] = context
+        ? this.explainWithContext(context, moduleKey).allowed
+        : false;
     }
 
     return {
@@ -221,18 +238,48 @@ export class EntitlementService {
     };
   }
 
-  private async computeAllowed(sub: any, moduleKey: string): Promise<boolean> {
-    return (await this.explainWithSubscription(sub, moduleKey)).allowed;
+  /**
+   * Everything the precedence rules need, read once: the subscription, the
+   * company's status, every platform override and every tenant toggle for this
+   * company. A caller that explains several modules reuses it.
+   */
+  private async loadAccessContext(companyId: string, sub?: any): Promise<AccessContext | null> {
+    const subscription = sub ?? (await this.getSubscription(companyId));
+    if (!subscription) return null;
+    const now = new Date();
+    const [company, overrides, companyModules] = await Promise.all([
+      this.prisma.company.findUnique({
+        where: { id: companyId },
+        select: { status: true, deletedAt: true },
+      }),
+      this.prisma.platformModuleOverride.findMany({ where: { companyId } }),
+      this.prisma.companyModule.findMany({
+        where: { companyId },
+        select: { moduleKey: true, isEnabled: true },
+      }),
+    ]);
+    return {
+      sub: subscription,
+      now,
+      company,
+      overrides: new Map(overrides.map((o: any) => [o.moduleKey, o])),
+      modules: new Map(companyModules.map((m: any) => [m.moduleKey, m])),
+      blockReason: subscriptionBlockReason(
+        subscription.status,
+        subscription.currentPeriodEnd,
+        now,
+        subscription.trialEndsAt,
+      ),
+    };
   }
 
-  private async explainWithSubscription(
-    sub: any,
+  /** The precedence rules, applied to an already-loaded context. */
+  private explainWithContext(
+    context: AccessContext,
     moduleKey: string,
-  ): Promise<{ moduleKey: string; allowed: boolean; reason: string }> {
-    const now = new Date();
-    const override = await this.prisma.platformModuleOverride.findUnique({
-      where: { companyId_moduleKey: { companyId: sub.companyId, moduleKey } },
-    });
+  ): { moduleKey: string; allowed: boolean; reason: string } {
+    const { sub, now } = context;
+    const override = context.overrides.get(moduleKey);
     const activeOverride =
       override &&
       (!override.startsAt || override.startsAt <= now) &&
@@ -242,25 +289,18 @@ export class EntitlementService {
       return { moduleKey, allowed: false, reason: "PLATFORM_DENY" };
     }
 
-    const blockReason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now, sub.trialEndsAt);
-    if (blockReason) return { moduleKey, allowed: false, reason: blockReason };
+    if (context.blockReason) return { moduleKey, allowed: false, reason: context.blockReason };
 
     // Suspending or archiving a company is a platform decision about the tenant
     // itself, so it has to be enforced here - the one path every module guard
     // asks. It used to be checked only when activating a module, so a suspended
     // company kept full read and write access to every screen.
-    const company = await this.prisma.company.findUnique({
-      where: { id: sub.companyId },
-      select: { status: true, deletedAt: true },
-    });
-    if (company?.deletedAt) return { moduleKey, allowed: false, reason: "COMPANY_DELETED" };
-    if (company?.status === "SUSPENDED" || company?.status === "ARCHIVED") {
-      return { moduleKey, allowed: false, reason: `COMPANY_${company.status}` };
+    if (context.company?.deletedAt) return { moduleKey, allowed: false, reason: "COMPANY_DELETED" };
+    if (context.company?.status === "SUSPENDED" || context.company?.status === "ARCHIVED") {
+      return { moduleKey, allowed: false, reason: `COMPANY_${context.company.status}` };
     }
 
-    const cm = await this.prisma.companyModule.findUnique({
-      where: { companyId_moduleKey: { companyId: sub.companyId, moduleKey } },
-    });
+    const cm = context.modules.get(moduleKey);
     const companyDisabled = !!cm && !cm.isEnabled;
     const entitled = planIncludesModule(sub.plan?.entitlements ?? [], moduleKey);
 
@@ -300,9 +340,9 @@ export class EntitlementService {
     companyId: string,
     moduleKey: string,
   ): Promise<{ moduleKey: string; allowed: boolean; reason: string }> {
-    const sub = await this.getSubscription(companyId);
-    if (!sub) return { moduleKey, allowed: false, reason: "NO_SUBSCRIPTION" };
-    return this.explainWithSubscription(sub, moduleKey);
+    const context = await this.loadAccessContext(companyId);
+    if (!context) return { moduleKey, allowed: false, reason: "NO_SUBSCRIPTION" };
+    return this.explainWithContext(context, moduleKey);
   }
 
   /** Alias used by guards/controllers for backend module-access validation. */
@@ -321,11 +361,13 @@ export class EntitlementService {
     });
     const keys = new Set<string>(catalog.map((m) => m.key));
     for (const k of CORE_MODULE_KEYS) keys.add(k);
-    const out: Array<{ moduleKey: string; allowed: boolean; reason: string }> = [];
-    for (const key of [...keys].sort()) {
-      out.push(await this.explainAccess(companyId, key));
+    const context = await this.loadAccessContext(companyId);
+    if (!context) {
+      return [...keys].sort().map((moduleKey) => ({ moduleKey, allowed: false, reason: "NO_SUBSCRIPTION" }));
     }
-    return out;
+    return [...keys]
+      .sort()
+      .map((moduleKey) => this.explainWithContext(context, moduleKey));
   }
 
   /**
