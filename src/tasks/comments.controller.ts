@@ -25,6 +25,7 @@ export class CommentsController {
   constructor(private readonly tasksService: TasksService) {}
 
   @Get(":taskId/comments")
+  @RequirePermission("tasks.view")
   @ResponseMessage("Comments listed")
   async getComments(
     @CurrentUser() user: any,

@@ -57,6 +57,8 @@ export const PERMISSION_ATOMS = [
   "admin.seed",
   "tasks.view",
   "tasks.create",
+  "meetings.view",
+  "meetings.manage",
   "tasks.edit",
   "tasks.delete",
   "tasks.approve",
@@ -280,6 +282,8 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.manage",
     "payroll.approve",
     "payroll.post",
+    "meetings.view",
+    "meetings.manage",
   ],
   super_admin: [
     "portals.retail",
@@ -399,6 +403,8 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.manage",
     "payroll.approve",
     "payroll.post",
+    "meetings.view",
+    "meetings.manage",
   ],
   admin: [
     "portals.retail",
@@ -517,6 +523,8 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.manage",
     "payroll.approve",
     "payroll.post",
+    "meetings.view",
+    "meetings.manage",
   ],
   manager: [
     "portals.retail",
@@ -606,6 +614,8 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "finance.products.view",
     "finance.settings.view",
     "payroll.view",
+    "meetings.view",
+    "meetings.manage",
   ],
   global_hr_manager: [
     "tasks.view",
@@ -628,6 +638,8 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "people.decide_deductions",
     "payroll.view",
     "payroll.manage",
+    "meetings.view",
+    "meetings.manage",
   ],
   employee: [
     "portals.retail",
@@ -662,6 +674,8 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "custom_modules.view",
     "custom_modules.create",
     "custom_modules.update",
+    "meetings.view",
+    "meetings.manage",
   ],
   viewer: [
     "retail.view",
@@ -671,6 +685,8 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "company.view",
     "pricing.view",
     "crm.view",
+    "meetings.view",
+    "meetings.manage",
   ],
 };
 

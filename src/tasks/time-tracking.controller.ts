@@ -50,11 +50,13 @@ export class TimeTrackingController {
   }
 
   @Get("running")
+  @RequirePermission("tasks.view")
   async running(@CurrentUser() user: any) {
     return this.timeTracking.running(user.companyId, user.id ?? user.userId);
   }
 
   @Get("logs")
+  @RequirePermission("tasks.view")
   async logs(
     @CurrentUser() user: any,
     @Query("from") from?: string,
@@ -75,6 +77,7 @@ export class TimeTrackingController {
   }
 
   @Get("summary")
+  @RequirePermission("tasks.view")
   async summary(
     @CurrentUser() user: any,
     @Query("from") from?: string,
@@ -87,6 +90,7 @@ export class TimeTrackingController {
   }
 
   @Get("tasks/:taskId/total")
+  @RequirePermission("tasks.view")
   async taskTotal(@CurrentUser() user: any, @Param("taskId") taskId: string) {
     return this.timeTracking.taskTotals(user.companyId, taskId);
   }
