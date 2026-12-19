@@ -137,13 +137,13 @@ export class AuditController {
     @Body() dto: CreateAuditDto,
     @CurrentUser() user: any
   ) {
-    // Derive companyId exclusively from authenticated context — NEVER trust client-supplied companyId
+    // Derive companyId exclusively from authenticated context - NEVER trust client-supplied companyId
     const companyId = user.companyId;
     if (!companyId) {
       throw new BadRequestException("companyId not found in user context");
     }
 
-    // Derive actorUserId exclusively from authenticated context — NEVER trust actorUserId supplied by frontend
+    // Derive actorUserId exclusively from authenticated context - NEVER trust actorUserId supplied by frontend
     const actorUserId = user.id;
     if (!actorUserId) {
       throw new BadRequestException("actorUserId not found in user context");
@@ -198,7 +198,7 @@ export class AuditController {
    * E2: List audit events in the caller's company scope.
    * Filters: actorUserId, action, resourceType, resourceId, startDate, endDate.
    * Sorting: sortBy=createdAt, sortDir=asc|desc. Pagination: limit/offset (or page).
-   * AuditLog is immutable through company APIs — there are no update/delete routes.
+   * AuditLog is immutable through company APIs - there are no update/delete routes.
    */
   @Get()
   @RequirePermission("company.view")
