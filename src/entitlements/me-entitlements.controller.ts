@@ -68,9 +68,19 @@ export class MeEntitlementsController {
     ]);
 
     const byKey = new Map(rows.map((r) => [r.moduleKey, r]));
+    // One pass for the whole catalog: asking per module made this endpoint load
+    // the company's access context once per row, which is what turned a reload
+    // into a fifteen-second wait.
+    const accessByKey = new Map(
+      (await this.entitlements.getEffectiveAccess(companyId)).map((a) => [a.moduleKey, a]),
+    );
     const modules: Array<Record<string, unknown>> = [];
     for (const entry of catalog) {
-      const access = await this.entitlements.explainAccess(companyId, entry.key);
+      const access = accessByKey.get(entry.key) ?? {
+        moduleKey: entry.key,
+        allowed: false,
+        reason: "NO_SUBSCRIPTION",
+      };
       const row = byKey.get(entry.key);
       const label = MODULE_CATALOG_LABELS[entry.key];
       modules.push({
