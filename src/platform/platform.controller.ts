@@ -1117,18 +1117,18 @@ export class PlatformController {
       throw new NotFoundException("Company not found");
     }
 
-    // Tell the tenant before the status changes: once it is SUSPENDED every other
-    // route refuses, and a notice written after the lock would be the only thing
-    // they can read about a change they never heard of.
+    // The notice and the status change are one write: a notice about a suspension
+    // that then failed to apply would be a lie the tenant could read.
     let notified = 0;
-    if (body.status === "SUSPENDED" || body.status === "ARCHIVED") {
-      notified = await notifyCompanyClosing(this.prisma, id, "COMPANY_STATUS", body.status);
-    }
-
-    const updated = await this.prisma.company.update({
-      where: { id },
-      data: { status: body.status },
-      include: { subscription: { include: { plan: true } } },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (body.status === "SUSPENDED" || body.status === "ARCHIVED") {
+        notified = await notifyCompanyClosing(tx, id, "COMPANY_STATUS", body.status);
+      }
+      return tx.company.update({
+        where: { id },
+        data: { status: body.status },
+        include: { subscription: { include: { plan: true } } },
+      });
     });
 
     await audit(this.prisma, this.audit, actor, "COMPANY_STATUS_CHANGED", "TENANT_LIFECYCLE", "Company", id, company.id, {
@@ -1671,13 +1671,14 @@ export class PlatformController {
     const billingInterval = body.billingInterval ?? subscription.billingInterval;
 
     // A lapsed subscription closes the tenant's data the same way a suspended
-    // company does, so the notice goes out first, for the same reason.
+    // company does, so it carries the same notice - written in the same
+    // transaction as the status, never one without the other.
     let notified = 0;
-    if (newStatus !== oldStatus && ["PAST_DUE", "SUSPENDED", "EXPIRED"].includes(String(newStatus))) {
-      notified = await notifyCompanyClosing(this.prisma, companyId, "SUBSCRIPTION_STATUS", String(newStatus));
-    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (newStatus !== oldStatus && ["PAST_DUE", "SUSPENDED", "EXPIRED"].includes(String(newStatus))) {
+        notified = await notifyCompanyClosing(tx, companyId, "SUBSCRIPTION_STATUS", String(newStatus));
+      }
       const sub = await tx.subscription.update({
         where: { companyId },
         data: {

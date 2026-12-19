@@ -1,4 +1,4 @@
-import type { PrismaService } from "../common/prisma.service.js";
+import type { PrismaClient } from "@prisma/client";
 
 /**
  * The notice a tenant gets when the platform closes its account.
@@ -12,6 +12,12 @@ import type { PrismaService } from "../common/prisma.service.js";
  * `/notifications` is on the blocked-access allowlist (subscription-access.ts),
  * so a suspended tenant can still read it.
  */
+
+/** A transaction client and the root client both satisfy this. */
+export type NoticeClient = Pick<
+  PrismaClient,
+  "platformSetting" | "company" | "companyMembership" | "appNotification"
+>;
 
 export type ClosingStatus = "SUSPENDED" | "ARCHIVED";
 export type ClosingSubscriptionStatus = "PAST_DUE" | "SUSPENDED" | "EXPIRED";
@@ -27,10 +33,9 @@ export interface ClosingNotice {
 export function closingNotice(
   kind: "COMPANY_STATUS" | "SUBSCRIPTION_STATUS",
   next: string,
-  details: { supportEmail?: string | null; supportWhatsapp?: string | null } = {},
+  details: { supportEmail?: string | null; supportWhatsapp?: string | null; supportPhone?: string | null } = {},
 ): ClosingNotice {
-  const contact =
-    details.supportWhatsapp ?? details.supportEmail ?? null;
+  const contact = details.supportWhatsapp ?? details.supportEmail ?? details.supportPhone ?? null;
   const reach = contact ? `تواصل معنا: ${contact}` : "كلّم مسؤول الشركة عندك.";
 
   if (kind === "COMPANY_STATUS") {
@@ -75,13 +80,17 @@ export function closingNotice(
 }
 
 /** Reads the operator's support channels once, so the notice carries a real way to reach a human. */
-async function supportContact(prisma: PrismaService) {
+async function supportContact(prisma: NoticeClient) {
   try {
     const rows = await prisma.platformSetting.findMany({
       where: { key: { in: ["supportEmail", "supportWhatsapp", "supportPhone"] } },
     });
     const value = (key: string) => rows.find((row) => row.key === key)?.value?.trim() || null;
-    return { supportEmail: value("supportEmail"), supportWhatsapp: value("supportWhatsapp") };
+    return {
+      supportEmail: value("supportEmail"),
+      supportWhatsapp: value("supportWhatsapp"),
+      supportPhone: value("supportPhone"),
+    };
   } catch {
     // A missing settings table must not stop the account from being closed.
     return { supportEmail: null, supportWhatsapp: null };
@@ -93,7 +102,7 @@ async function supportContact(prisma: PrismaService) {
  * received it, which is what the platform audit row and the tests report.
  */
 export async function notifyCompanyClosing(
-  prisma: PrismaService,
+  prisma: NoticeClient,
   companyId: string,
   kind: "COMPANY_STATUS" | "SUBSCRIPTION_STATUS",
   next: string,
