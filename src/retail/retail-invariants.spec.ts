@@ -36,10 +36,10 @@ function stockServiceWith(quantity: number, calls: { movements: any[]; balances:
 describe("retail stock", () => {
   it("refuses a movement that would take the balance below zero, and writes nothing", async () => {
     const calls = { movements: [] as any[], balances: [] as any[] };
-    const { service } = stockServiceWith(2, calls);
+    const { service, prisma } = stockServiceWith(2, calls);
 
     await expect(
-      service.applyMovement({} as any, {
+      service.applyMovement(prisma as any, {
         companyId: "c1",
         warehouseId: "w1",
         variantId: "v1",
@@ -55,9 +55,9 @@ describe("retail stock", () => {
 
   it("moves the balance by exactly the movement it writes", async () => {
     const calls = { movements: [] as any[], balances: [] as any[] };
-    const { service } = stockServiceWith(10, calls);
+    const { service, prisma } = stockServiceWith(10, calls);
 
-    const next = await service.applyMovement({} as any, {
+    const next = await service.applyMovement(prisma as any, {
       companyId: "c1",
       warehouseId: "w1",
       variantId: "v1",
@@ -75,9 +75,9 @@ describe("retail stock", () => {
 
   it("a receipt raises the balance by what came in", async () => {
     const calls = { movements: [] as any[], balances: [] as any[] };
-    const { service } = stockServiceWith(4, calls);
+    const { service, prisma } = stockServiceWith(4, calls);
 
-    const next = await service.applyMovement({} as any, {
+    const next = await service.applyMovement(prisma as any, {
       companyId: "c1",
       warehouseId: "w1",
       variantId: "v1",

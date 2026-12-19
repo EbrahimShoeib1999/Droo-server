@@ -102,6 +102,15 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
       companyMembership: {
         findUnique: jest.fn(async ({ where }: any) => memberships[where.userId] || null),
       },
+      // The guard closes a tenant whose subscription lapsed before it looks at
+      // atoms, so the mock needs a live one or every case throws.
+      subscription: {
+        findUnique: jest.fn(async () => ({
+          status: "ACTIVE",
+          currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          trialEndsAt: null,
+        })),
+      },
       rolePermission: {
         findMany: jest.fn(async ({ where }: any) => {
           const atoms = rolePermissionsMap[where.role] || [];
