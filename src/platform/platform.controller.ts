@@ -41,6 +41,7 @@ import { RoleSlug } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { PlatformAdminGuard } from "./platform-admin.guard.js";
+import { notifyCompanyClosing } from "./company-status-notice.js";
 import { PlatformOnly } from "../auth/decorators/platform-only.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { timeZoneForCurrency } from "../common/company-time.js";
@@ -1116,6 +1117,14 @@ export class PlatformController {
       throw new NotFoundException("Company not found");
     }
 
+    // Tell the tenant before the status changes: once it is SUSPENDED every other
+    // route refuses, and a notice written after the lock would be the only thing
+    // they can read about a change they never heard of.
+    let notified = 0;
+    if (body.status === "SUSPENDED" || body.status === "ARCHIVED") {
+      notified = await notifyCompanyClosing(this.prisma, id, "COMPANY_STATUS", body.status);
+    }
+
     const updated = await this.prisma.company.update({
       where: { id },
       data: { status: body.status },
@@ -1125,6 +1134,7 @@ export class PlatformController {
     await audit(this.prisma, this.audit, actor, "COMPANY_STATUS_CHANGED", "TENANT_LIFECYCLE", "Company", id, company.id, {
       previousStatus: company.status,
       newStatus: body.status,
+      notified,
     });
     return updated;
   }
@@ -1660,6 +1670,13 @@ export class PlatformController {
     const newStatus = body.status ?? subscription.status;
     const billingInterval = body.billingInterval ?? subscription.billingInterval;
 
+    // A lapsed subscription closes the tenant's data the same way a suspended
+    // company does, so the notice goes out first, for the same reason.
+    let notified = 0;
+    if (newStatus !== oldStatus && ["PAST_DUE", "SUSPENDED", "EXPIRED"].includes(String(newStatus))) {
+      notified = await notifyCompanyClosing(this.prisma, companyId, "SUBSCRIPTION_STATUS", String(newStatus));
+    }
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const sub = await tx.subscription.update({
         where: { companyId },
@@ -1696,6 +1713,7 @@ export class PlatformController {
       previousStatus: oldStatus,
       newStatus,
       reason: body.reason,
+      notified,
     });
     return updated;
   }
