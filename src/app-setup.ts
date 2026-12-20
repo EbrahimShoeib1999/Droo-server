@@ -42,9 +42,14 @@ export function configureApp(app: INestApplication): void {
     .filter(Boolean);
 
   if (env.NODE_ENV === "production") {
-    const verifiedVercelOrigin = "https://d-arrow-business-ekzy.vercel.app";
-    if (!allowedOrigins.includes(verifiedVercelOrigin)) {
-      allowedOrigins.push(verifiedVercelOrigin);
+    const verifiedVercelOrigins = [
+      "https://d-arrow-business-ekzy.vercel.app",
+      "https://droo-seven.vercel.app",
+    ];
+    for (const verifiedVercelOrigin of verifiedVercelOrigins) {
+      if (!allowedOrigins.includes(verifiedVercelOrigin)) {
+        allowedOrigins.push(verifiedVercelOrigin);
+      }
     }
   }
 
