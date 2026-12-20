@@ -41,15 +41,15 @@ export function configureApp(app: INestApplication): void {
     .map((o) => o.trim())
     .filter(Boolean);
 
-  if (env.NODE_ENV === "production") {
-    const verifiedVercelOrigins = [
-      "https://d-arrow-business-ekzy.vercel.app",
-      "https://droo-seven.vercel.app",
-    ];
-    for (const verifiedVercelOrigin of verifiedVercelOrigins) {
-      if (!allowedOrigins.includes(verifiedVercelOrigin)) {
-        allowedOrigins.push(verifiedVercelOrigin);
-      }
+  // Published frontend origins are allowed in every environment so a missing or
+  // unset CORS_ALLOWED_ORIGINS can't silently disable the browser integration.
+  const verifiedVercelOrigins = [
+    "https://d-arrow-business-ekzy.vercel.app",
+    "https://droo-seven.vercel.app",
+  ];
+  for (const verifiedVercelOrigin of verifiedVercelOrigins) {
+    if (!allowedOrigins.includes(verifiedVercelOrigin)) {
+      allowedOrigins.push(verifiedVercelOrigin);
     }
   }
 
