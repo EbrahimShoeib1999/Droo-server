@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "private": true,
-  "description": "D-Arrow backend \u2014 NestJS modular monolith (Phase 2 foundation of the platform transformation; governing design in ../docs/transformation/phase-1/).",
+  "description": "D-Arrow backend — NestJS modular monolith (Phase 2 foundation of the platform transformation; governing design in ../docs/transformation/phase-1/).",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=20.19.0"
@@ -55,10 +55,10 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@babel/plugin-transform-runtime": "^8.1.6",
-    "@babel/preset-env": "^8.1.5",
-    "@babel/preset-typescript": "^8.1.5",
-    "@babel/runtime": "^8.1.7",
+    "@babel/plugin-transform-runtime": "^7.29.20",
+    "@babel/preset-env": "^7.29.20",
+    "@babel/preset-typescript": "^7.29.17",
+    "@babel/runtime": "^7.29.20",
     "@nestjs/cli": "^12.0.12",
     "@nestjs/testing": "^12.4.2",
     "@types/bcryptjs": "^2.4.6",
