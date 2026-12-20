@@ -2,11 +2,17 @@ import { EntitlementService } from "./entitlement.service.js";
 
 /** Deterministic precedence + reasons for explainAccess. */
 describe("EntitlementService.explainAccess", () => {
-  function makePrisma(sub: any, override: any = null, companyModule: any = null) {
+  function makePrisma(sub: any, override: any = null, companyModule: any = null, moduleKey = "real_estate") {
     return {
       subscription: { findUnique: jest.fn().mockResolvedValue(sub) },
-      platformModuleOverride: { findUnique: jest.fn().mockResolvedValue(override) },
-      companyModule: { findUnique: jest.fn().mockResolvedValue(companyModule) },
+      platformModuleOverride: {
+        findUnique: jest.fn().mockResolvedValue(override),
+        findMany: jest.fn().mockResolvedValue(override ? [{ moduleKey, ...override }] : []),
+      },
+      companyModule: {
+        findUnique: jest.fn().mockResolvedValue(companyModule),
+        findMany: jest.fn().mockResolvedValue(companyModule ? [{ moduleKey, ...companyModule }] : []),
+      },
       // A suspended or archived company closes every module, so the service reads
       // the row before deciding; without it every case below threw instead of ran.
       company: { findUnique: jest.fn().mockResolvedValue({ status: "ACTIVE", deletedAt: null }) },
@@ -59,7 +65,7 @@ describe("EntitlementService.explainAccess", () => {
 
   it("PLATFORM_GRANT allows a module the plan lacks (subject to toggle)", async () => {
     const svc = new EntitlementService(
-      makePrisma(activeSub(false), { overrideType: "GRANT", startsAt: null, expiresAt: null }),
+      makePrisma(activeSub(false), { overrideType: "GRANT", startsAt: null, expiresAt: null }, null, "agency"),
     );
     expect(await svc.explainAccess("c1", "agency")).toEqual({
       moduleKey: "agency",
