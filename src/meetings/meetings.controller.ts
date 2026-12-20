@@ -23,6 +23,9 @@ import {
   MinLength,
 } from "class-validator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { MeetingsService } from "./meetings.service.js";
@@ -117,11 +120,13 @@ class UpdateMeetingDto {
 @ApiTags("Meetings")
 @ApiBearerAuth("bearer")
 @Controller("meetings")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@UseGuards(JwtAuthGuard, PermissionsGuard, EntitlementGuard)
+@RequireModule("meetings")
 export class MeetingsController {
   constructor(private readonly meetings: MeetingsService) {}
 
   @Get()
+  @RequirePermission("meetings.view")
   @ApiOperation({ summary: "List company meetings" })
   async list(
     @CurrentUser() user: any,
@@ -145,18 +150,21 @@ export class MeetingsController {
   }
 
   @Get(":id")
+  @RequirePermission("meetings.view")
   @ApiOperation({ summary: "Get meeting details" })
   async getById(@CurrentUser() user: any, @Param("id") id: string) {
     return this.meetings.getById(user.companyId, id);
   }
 
   @Post()
+  @RequirePermission("meetings.manage")
   @ApiOperation({ summary: "Schedule a new meeting" })
   async create(@CurrentUser() user: any, @Body() dto: CreateMeetingDto) {
     return this.meetings.create(user.companyId, user.userId || user.id, dto);
   }
 
   @Patch(":id")
+  @RequirePermission("meetings.manage")
   @ApiOperation({ summary: "Update or cancel a meeting" })
   async update(
     @CurrentUser() user: any,
@@ -167,6 +175,7 @@ export class MeetingsController {
   }
 
   @Post(":id/reminded")
+  @RequirePermission("meetings.view")
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Mark authenticated user as reminded for a meeting" })
   async markReminded(@CurrentUser() user: any, @Param("id") id: string) {
@@ -174,6 +183,7 @@ export class MeetingsController {
   }
 
   @Delete(":id")
+  @RequirePermission("meetings.manage")
   @ApiOperation({ summary: "Delete a meeting" })
   async remove(@CurrentUser() user: any, @Param("id") id: string) {
     return this.meetings.remove(user.companyId, user.userId || user.id, user.role, id);

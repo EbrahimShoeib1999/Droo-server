@@ -89,8 +89,9 @@ export function blockedAccessMessage(
     case "COMPANY_DELETED":
       return { code: "COMPANY_DELETED", message: "حساب الشركة اتشال" };
     case "SUBSCRIPTION_SUSPENDED":
+      return { code: "SUBSCRIPTION_SUSPENDED", message: "الاشتراك موقوف. جدّد الاشتراك عشان تكمّل" };
     case "SUBSCRIPTION_EXPIRED":
-      return { code: "SUBSCRIPTION_EXPIRED", message: "الاشتراك موقوف. جدّد الاشتراك عشان تكمّل" };
+      return { code: "SUBSCRIPTION_EXPIRED", message: "الاشتراك انتهى. جدّد الاشتراك عشان تكمّل" };
     case "NO_SUBSCRIPTION":
       return { code: "NO_SUBSCRIPTION", message: "مفيش اشتراك على الشركة. كلّم المسؤول عندك" };
     default:

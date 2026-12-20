@@ -7,7 +7,7 @@ import { configureApp } from "./app-setup.js";
 import { setupSwagger } from "./swagger.js";
 import { loadEnv } from "./config/env.js";
 import { PrismaService } from "./common/prisma.service.js";
-import { manifestChecksum } from "./permissions/manifest.js";
+import { ensureRbacSynced, rbacStatus } from "./permissions/rbac-sync.js";
 import { config as dotenvConfig } from "dotenv";
 
 // Load .env file into process.env before anything else reads it
@@ -34,11 +34,58 @@ export async function createNestApp() {
   await app.init();
 
   // Database connectivity check (never prints connection string/credentials).
+  let prisma: PrismaService | null = null;
   try {
-    const prisma = app.get(PrismaService);
-    await prisma.$queryRaw`SELECT 1`;
+    // Read into a local first: assigning and then dereferencing the same `let`
+    // inside a try does not narrow it, and the build fails on the dereference.
+    const client = app.get(PrismaService);
+    await client.$queryRaw`SELECT 1`;
+    prisma = client;
   } catch {
     // Database unavailable — app still starts; endpoints will fail gracefully.
+    prisma = null;
+  }
+
+  // The permissions the guard reads live in RolePermission. A database that was
+  // migrated but not synced runs with an older grant set, and the symptom is a
+  // 403 on a route that looks guarded correctly. Count the tables (not the
+  // PermissionSyncState row, which is a claim written by whoever ran the last
+  // sync), and repair a drift before the app answers a request.
+  //
+  // This lives in createNestApp, not bootstrap: the serverless entry (api/index.ts)
+  // calls createNestApp directly and would otherwise never run the check.
+  if (prisma) {
+    const client = prisma;
+    let rbacBefore: Awaited<ReturnType<typeof rbacStatus>> | null = null;
+    try {
+      rbacBefore = await rbacStatus(client);
+    } catch (error) {
+      // Reading failed (database unreachable at boot): keep the tolerant stance —
+      // the app starts and endpoints fail per request.
+      console.warn(`[rbac] could not read permissions: ${(error as Error).message}`);
+    }
+
+    if (rbacBefore && !rbacBefore.inSync) {
+      console.warn(
+        `[rbac] grant drift: database ${rbacBefore.atoms} atoms / ${rbacBefore.grants} grants ` +
+          `(checksum ${String(rbacBefore.checksum).slice(0, 12)}) vs manifest ${rbacBefore.expectedAtoms} / ` +
+          `${rbacBefore.expectedGrants} (${rbacBefore.expectedChecksum.slice(0, 12)}). Syncing from the manifest.`,
+      );
+      try {
+        const { status } = await ensureRbacSynced(client);
+        console.log(`[rbac] repaired: ${status.atoms} atoms / ${status.grants} grants`);
+      } catch (error) {
+        // Serving with a grant set the code does not describe is how a route ends
+        // up open or a role ends up locked out. Say so and refuse to serve.
+        console.error(
+          `[rbac] FATAL: could not repair grant drift: ${(error as Error).message}. ` +
+            "Refusing to serve a permission set the manifest does not describe.",
+        );
+        throw error;
+      }
+    } else if (rbacBefore) {
+      console.log(`[rbac] permissions in sync: ${rbacBefore.atoms} atoms / ${rbacBefore.grants} grants`);
+    }
   }
 
   appInstance = app;
@@ -52,24 +99,6 @@ export async function createNestApp() {
 export async function bootstrap(): Promise<void> {
   const env = loadEnv();
   const app = await createNestApp();
-
-  // The permissions the guard reads live in RolePermission. A database that was
-  // migrated but not synced runs with an older grant set, and the symptom is a
-  // 403 on a route that looks guarded correctly. Say so at boot, loudly.
-  try {
-    const prisma = app.get(PrismaService);
-    const state = await prisma.permissionSyncState.findUnique({ where: { id: "current" } });
-    const expected = manifestChecksum();
-    if (!state) {
-      console.warn("[rbac] PermissionSyncState is missing: the grant table has not been synced from the manifest.");
-    } else if (state.manifestChecksum !== expected) {
-      console.warn(
-        `[rbac] grant drift: database ${state.manifestChecksum.slice(0, 12)} (${state.atomCount} atoms / ${state.grantCount} grants) vs manifest ${expected.slice(0, 12)}. Run the RBAC migration or the seed.`,
-      );
-    }
-  } catch (error) {
-    console.warn(`[rbac] could not read PermissionSyncState: ${(error as Error).message}`);
-  }
 
   await app.listen(env.PORT, "0.0.0.0");
 

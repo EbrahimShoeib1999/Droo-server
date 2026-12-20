@@ -36,6 +36,8 @@ export const DEFAULT_CHART_OF_ACCOUNTS = [
     { code: "3100", name: "رأس المال", nameAr: "رأس المال", type: AccountType.EQUITY, subType: "equity", parentCode: "3000", isSystemAccount: true },
     { code: "3200", name: "الأرباح المحتجزة", nameAr: "الأرباح المحتجزة", type: AccountType.EQUITY, subType: "equity", parentCode: "3000", isSystemAccount: true },
     { code: "3300", name: "أرباح السنة الحالية", nameAr: "أرباح السنة الحالية", type: AccountType.EQUITY, subType: "equity", parentCode: "3000", isSystemAccount: true },
+    // the other side of an opening drawer: cash that exists before any sale
+    { code: "3400", name: "أرصدة افتتاحية", nameAr: "أرصدة افتتاحية", type: AccountType.EQUITY, subType: "equity", parentCode: "3000", isSystemAccount: true },
 
     { code: "4000", name: "الإيرادات", nameAr: "الإيرادات", type: AccountType.INCOME, subType: "operating", isSystemAccount: true },
     { code: "4100", name: "إيرادات المبيعات", nameAr: "إيرادات المبيعات", type: AccountType.INCOME, subType: "operating", parentCode: "4000", isSystemAccount: true },
@@ -51,6 +53,8 @@ export const DEFAULT_CHART_OF_ACCOUNTS = [
     { code: "5200", name: "عمالة مباشرة", nameAr: "عمالة مباشرة", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
     { code: "5201", name: "مصروف الإهلاك", nameAr: "مصروف الإهلاك", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
     { code: "5300", name: "تكاليف تصنيع غير مباشرة", nameAr: "تكاليف تصنيع غير مباشرة", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
+    // a count that finds less than the books say is a loss, not a purchase
+    { code: "5400", name: "عجز وتلف المخزون", nameAr: "عجز وتلف المخزون", type: AccountType.EXPENSE, subType: "cogs", parentCode: "5000", isSystemAccount: true },
 
     { code: "6000", name: "مصروفات تشغيلية", nameAr: "مصروفات تشغيلية", type: AccountType.EXPENSE, subType: "operating", isSystemAccount: true },
     { code: "6100", name: "الرواتب والأجور", nameAr: "الرواتب والأجور", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
@@ -60,11 +64,87 @@ export const DEFAULT_CHART_OF_ACCOUNTS = [
     { code: "6500", name: "مصروفات تسويق", nameAr: "مصروفات تسويق", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
     { code: "6600", name: "أتعاب مهنية", nameAr: "أتعاب مهنية", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
     { code: "6700", name: "مصروفات سفر", nameAr: "مصروفات سفر", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
+    // the drawer at close: over or short against what the till computed
+    { code: "6900", name: "فروق نقدية (عجز/زيادة)", nameAr: "فروق نقدية (عجز/زيادة)", type: AccountType.EXPENSE, subType: "operating", parentCode: "6000", isSystemAccount: true },
 
     { code: "7000", name: "تكاليف تمويل", nameAr: "تكاليف تمويل", type: AccountType.EXPENSE, subType: "finance", isSystemAccount: true },
     { code: "7100", name: "مصروف فوائد", nameAr: "مصروف فوائد", type: AccountType.EXPENSE, subType: "finance", parentCode: "7000", isSystemAccount: true },
     { code: "7200", name: "رسوم بنكية", nameAr: "رسوم بنكية", type: AccountType.EXPENSE, subType: "finance", parentCode: "7000", isSystemAccount: true },
 ];
+
+/**
+ * The accounts a module cannot post without.
+ *
+ * A chart is seeded once, at company creation, so a code added to
+ * DEFAULT_CHART_OF_ACCOUNTS later never reaches a company that already has
+ * accounts. Enabling such a module on an older company used to leave it unable
+ * to post its first drawer close ("the chart of accounts has no account for
+ * cash over/short"). Enabling the module now brings the accounts it needs with
+ * it, in the same transaction.
+ */
+export const MODULE_REQUIRED_ACCOUNTS: Record<string, string[]> = {
+  // the drawer, the shelf, what the shelf cost, and the difference at close
+  retail: ["1110", "1300", "2110", "2300", "3400", "4100", "5000", "5400", "6900"],
+};
+
+/**
+ * Idempotent by code: an account the company already has is left exactly as it
+ * is (its name may have been customised), and a missing one is created from the
+ * default chart with its parent resolved by code.
+ */
+export async function ensureChartAccounts(
+  client: any,
+  companyId: string,
+  codes: string[],
+  currency: string,
+): Promise<{ created: string[]; existing: string[] }> {
+  const created: string[] = [];
+  const existing: string[] = [];
+
+  for (const code of codes) {
+    const found = await client.account.findFirst({
+      where: { companyId, code, deletedAt: null },
+      select: { id: true },
+    });
+    if (found) {
+      existing.push(code);
+      continue;
+    }
+
+    const definition = DEFAULT_CHART_OF_ACCOUNTS.find((acc) => acc.code === code);
+    if (!definition) continue;
+
+    let parentId: string | null = null;
+    if (definition.parentCode) {
+      const parent = await client.account.findFirst({
+        where: { companyId, code: definition.parentCode, deletedAt: null },
+        select: { id: true },
+      });
+      parentId = parent?.id ?? null;
+    }
+
+    await client.account.create({
+      data: {
+        companyId,
+        code: definition.code,
+        name: definition.name,
+        type: definition.type,
+        subType: definition.subType ?? "",
+        parentId,
+        description: "",
+        isSystemAccount: definition.isSystemAccount,
+        isActive: true,
+        currency,
+        currentBalance: 0,
+        reconcile: definition.reconcile ?? false,
+        allowManualEntries: definition.allowManualEntries ?? true,
+      },
+    });
+    created.push(code);
+  }
+
+  return { created, existing };
+}
 
 /**
  * Idempotent: a company that already has accounts is left untouched. Runs on a

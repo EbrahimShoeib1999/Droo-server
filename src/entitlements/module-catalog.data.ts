@@ -29,6 +29,7 @@ export const MODULE_CATALOG_LABELS: Record<string, ModuleCatalogLabel> = {
   payroll: { name: "Payroll", nameAr: "الرواتب", description: "مسيرات الرواتب والقسائم والترحيل", category: "CORE" },
   real_estate: { name: "Real Estate", nameAr: "العقارات", description: "الوحدات والإيجارات والتحصيل", category: "ADDON" },
   agency: { name: "Agency", nameAr: "الوكالة", description: "الحملات والمحتوى والتسليمات", category: "ADDON" },
+  retail: { name: "Retail", nameAr: "المخزون والكاشير", description: "المنتجات بالمقاسات والباركود، المخزون لكل مستودع، التحويلات والجرد، والكاشير بالورديات والفواتير", category: "ADDON" },
   chat: { name: "Chat", nameAr: "المحادثات", description: "محادثات الفريق والقنوات", category: "SHARED" },
   meetings: { name: "Meetings", nameAr: "الاجتماعات", description: "جدولة الاجتماعات وتذكيراتها", category: "SHARED" },
   notifications: { name: "Notifications", nameAr: "الإشعارات", description: "إشعارات المستخدمين", category: "SHARED" },

@@ -263,6 +263,14 @@ model Company {
   workLocations             WorkLocation[]
   leaveTypePolicies         LeaveTypePolicy[]
   leaveEntitlements         EmployeeLeaveEntitlement[]
+  retailProducts            RetailProduct[]
+  retailWarehouses          RetailWarehouse[]
+  retailStockMovements      RetailStockMovement[]
+  retailTransfers           RetailTransfer[]
+  retailStockCounts         RetailStockCount[]
+  retailShifts              RetailShift[]
+  retailSales               RetailSale[]
+  retailReturns             RetailReturn[]
 
   @@index([primaryActivity])
 }
@@ -4876,4 +4884,327 @@ model TenantModuleAudit {
 
   @@index([companyId, createdAt])
   @@index([companyId, moduleKey, createdAt])
+}
+
+// ============================================================================
+// Retail — stock (computed from movements) and the cashier that sells it.
+//
+// A tenant that sells goods keeps one stock per warehouse, and the number a
+// screen shows is never typed: every quantity is the sum of the movements in
+// RetailStockMovement, and RetailStockBalance is that sum kept next to the row
+// the sale locks. Amounts are minor units (halalas/piasters) like the rest of
+// the ledger; quantities are whole units.
+// ============================================================================
+
+enum RetailMovementKind {
+  RECEIPT
+  SALE
+  RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUSTMENT
+  COUNT
+}
+
+enum RetailTransferStatus {
+  DRAFT
+  SENT
+  RECEIVED
+  CANCELLED
+}
+
+enum RetailShiftStatus {
+  OPEN
+  CLOSED
+}
+
+enum RetailSaleStatus {
+  COMPLETED
+  PARTIALLY_RETURNED
+  RETURNED
+}
+
+enum RetailCountStatus {
+  DRAFT
+  APPLIED
+  CANCELLED
+}
+
+model RetailProduct {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  nameAr    String   @default("")
+  category  String?
+  // the tax rate a sale of this product starts at; empty means the company's
+  // default rate applies
+  taxRateId String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  variants  RetailVariant[]
+
+  @@index([companyId, isActive])
+  @@index([companyId, name])
+}
+
+model RetailVariant {
+  id            String   @id @default(cuid())
+  companyId     String
+  productId     String
+  product       RetailProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  size          String   @default("")
+  color         String   @default("")
+  barcode       String
+  salePrice     Int      @default(0)
+  // what the piece cost the shop: the sale's cost of goods comes from here
+  purchasePrice Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  balances      RetailStockBalance[]
+  movements     RetailStockMovement[]
+
+  @@unique([companyId, barcode])
+  @@index([companyId, productId])
+}
+
+model RetailWarehouse {
+  id        String   @id @default(cuid())
+  companyId String
+  branchId  String?
+  name      String
+  code      String
+  isDefault Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  balances  RetailStockBalance[]
+  movements RetailStockMovement[]
+
+  @@unique([companyId, code])
+  @@index([companyId, isActive])
+}
+
+/// The running quantity of one variant in one warehouse.
+///
+/// It is a cache of RetailStockMovement, never an input: every write happens in
+/// the same transaction as the movement that caused it, and the row is locked
+/// (`SELECT ... FOR UPDATE`) before a sale decides whether there is enough, so
+/// two cashiers selling the last piece cannot both succeed.
+model RetailStockBalance {
+  id          String   @id @default(cuid())
+  companyId   String
+  warehouseId String
+  variantId   String
+  quantity    Int      @default(0)
+  updatedAt   DateTime @updatedAt
+  warehouse   RetailWarehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  variant     RetailVariant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@unique([warehouseId, variantId])
+  @@index([companyId, variantId])
+}
+
+model RetailStockMovement {
+  id          String   @id @default(cuid())
+  companyId   String
+  warehouseId String
+  variantId   String
+  kind        RetailMovementKind
+  // signed: a receipt is +, a sale is −, so the sum is the stock
+  quantity    Int
+  unitCost    Int?
+  refType     String?
+  refId       String?
+  note        String?
+  // the journal entry this movement posted, when it posted one: a receipt, an
+  // adjustment or a count moves value, a transfer does not, and a sale is
+  // already posted by the till - so this stays null for those on purpose
+  journalEntryId String?
+  createdById String
+  occurredAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  warehouse   RetailWarehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  variant     RetailVariant   @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, occurredAt])
+  @@index([warehouseId, variantId, occurredAt])
+  @@index([refType, refId])
+}
+
+model RetailTransfer {
+  id              String   @id @default(cuid())
+  companyId       String
+  code            String
+  fromWarehouseId String
+  toWarehouseId   String
+  status          RetailTransferStatus @default(DRAFT)
+  note            String?
+  createdById     String
+  sentAt          DateTime?
+  receivedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lines           RetailTransferLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, status])
+}
+
+model RetailTransferLine {
+  id         String @id @default(cuid())
+  companyId  String
+  transferId String
+  variantId  String
+  quantity   Int
+  transfer   RetailTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+
+  @@index([transferId])
+}
+
+model RetailStockCount {
+  id          String   @id @default(cuid())
+  companyId   String
+  warehouseId String
+  code        String
+  status      RetailCountStatus @default(DRAFT)
+  note        String?
+  createdById String
+  appliedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  lines       RetailStockCountLine[]
+
+  @@unique([companyId, code])
+  @@index([companyId, warehouseId, status])
+}
+
+model RetailStockCountLine {
+  id         String @id @default(cuid())
+  companyId  String
+  countId    String
+  variantId  String
+  systemQty  Int
+  countedQty Int
+  count      RetailStockCount @relation(fields: [countId], references: [id], onDelete: Cascade)
+
+  @@index([countId])
+}
+
+model RetailShift {
+  id           String   @id @default(cuid())
+  companyId    String
+  warehouseId  String
+  cashierId    String
+  status       RetailShiftStatus @default(OPEN)
+  openingCash  Int      @default(0)
+  // the entry that put the counted opening drawer into the books
+  openingJournalEntryId String?
+  closingCash  Int?
+  // what the drawer should hold: opening + cash sales − cash refunds
+  expectedCash Int?
+  difference   Int?
+  // the entry that booked the over/short at close, when there was one
+  differenceJournalEntryId String?
+  note         String?
+  openedAt     DateTime @default(now())
+  closedAt     DateTime?
+  company      Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sales        RetailSale[]
+
+  @@index([companyId, status])
+  @@index([companyId, cashierId, status])
+}
+
+model RetailSale {
+  id             String   @id @default(cuid())
+  companyId      String
+  shiftId        String
+  warehouseId    String
+  number         String
+  status         RetailSaleStatus @default(COMPLETED)
+  customerName   String?
+  subtotal       Int      @default(0)
+  discount       Int      @default(0)
+  tax            Int      @default(0)
+  total          Int      @default(0)
+  cashPaid       Int      @default(0)
+  cardPaid       Int      @default(0)
+  changeDue      Int      @default(0)
+  journalEntryId String?
+  createdById    String
+  soldAt         DateTime @default(now())
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  shift          RetailShift @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  lines          RetailSaleLine[]
+  returns        RetailReturn[]
+
+  @@unique([companyId, number])
+  @@index([companyId, soldAt])
+  @@index([shiftId])
+}
+
+model RetailSaleLine {
+  id         String @id @default(cuid())
+  companyId  String
+  saleId     String
+  variantId  String
+  name       String
+  size       String @default("")
+  color      String @default("")
+  barcode    String @default("")
+  quantity   Int
+  unitPrice  Int
+  lineTotal  Int
+  unitCost   Int    @default(0)
+  taxRate    Int    @default(0)
+  lineTax    Int    @default(0)
+  sale       RetailSale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId])
+  @@index([companyId, variantId])
+}
+
+model RetailReturn {
+  id             String   @id @default(cuid())
+  companyId      String
+  saleId         String
+  shiftId        String?
+  number         String
+  subtotal       Int      @default(0)
+  tax            Int      @default(0)
+  total          Int      @default(0)
+  cashRefund     Int      @default(0)
+  cardRefund     Int      @default(0)
+  reason         String?
+  journalEntryId String?
+  createdById    String
+  returnedAt     DateTime @default(now())
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  sale           RetailSale @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  lines          RetailReturnLine[]
+
+  @@unique([companyId, number])
+  @@index([companyId, returnedAt])
+}
+
+model RetailReturnLine {
+  id         String @id @default(cuid())
+  companyId  String
+  returnId   String
+  variantId  String
+  quantity   Int
+  unitPrice  Int
+  lineTotal  Int
+  unitCost   Int    @default(0)
+  lineTax    Int    @default(0)
+  retailReturn RetailReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
+
+  @@index([returnId])
 }

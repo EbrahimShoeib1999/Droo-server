@@ -1,4 +1,5 @@
 import { ProvisioningService } from "./provisioning.service.js";
+import { CORE_MODULE_KEYS } from "./entitlement-keys.js";
 
 // Chart/journals/period seeding is finance's concern (covered by its own specs);
 // provisioning only needs it to be callable.
@@ -59,8 +60,8 @@ describe("ProvisioningService", () => {
     const res = await svc.provisionCompany(tx, "c1");
     expect(res.provisioned).toBe(true);
     expect(tx.subscription.create).toHaveBeenCalledTimes(1);
-    expect(tx.companyModule.upsert).toHaveBeenCalledTimes(5);
-    expect(res.modules).toEqual(["crm", "tasks", "hr_core", "finance", "projects"]);
+    expect(tx.companyModule.upsert).toHaveBeenCalledTimes(CORE_MODULE_KEYS.length);
+    expect(res.modules).toEqual([...CORE_MODULE_KEYS]);
     // add-ons are never auto-granted
     const granted = tx.companyModule.upsert.mock.calls.map((c: any[]) => c[0].create.moduleKey);
     expect(granted).not.toContain("real_estate");
@@ -71,7 +72,7 @@ describe("ProvisioningService", () => {
     const tx = makeTx();
     const svc = new ProvisioningService();
     const keys = await svc.ensureCoreEntitlements(tx, "plan-1");
-    expect(keys).toEqual(["crm", "tasks", "hr_core", "finance", "projects"]);
-    expect(tx.planEntitlement.upsert).toHaveBeenCalledTimes(5);
+    expect(keys).toEqual([...CORE_MODULE_KEYS]);
+    expect(tx.planEntitlement.upsert).toHaveBeenCalledTimes(CORE_MODULE_KEYS.length);
   });
 });

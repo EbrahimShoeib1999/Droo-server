@@ -7,6 +7,9 @@ describe("EntitlementService.explainAccess", () => {
       subscription: { findUnique: jest.fn().mockResolvedValue(sub) },
       platformModuleOverride: { findUnique: jest.fn().mockResolvedValue(override) },
       companyModule: { findUnique: jest.fn().mockResolvedValue(companyModule) },
+      // A suspended or archived company closes every module, so the service reads
+      // the row before deciding; without it every case below threw instead of ran.
+      company: { findUnique: jest.fn().mockResolvedValue({ status: "ACTIVE", deletedAt: null }) },
       moduleCatalog: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
   }

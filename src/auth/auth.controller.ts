@@ -5,16 +5,27 @@ import {
   Get,
   Param,
   Post,
+  Req,
+  Res,
   UseGuards,
   Request,
+  UnauthorizedException,
   HttpCode,
   HttpStatus,
   Inject,
   Patch,
 } from "@nestjs/common";
+import type { Request as ExpressRequest, Response as ExpressResponse } from "express";
 import { ApiTags, ApiOperation } from "@nestjs/swagger";
 import { IsEmail, IsString, MinLength, IsOptional } from "class-validator";
 import { PrismaService } from "../common/prisma.service.js";
+import {
+  clearRefreshCookie,
+  readRefreshCookie,
+  refreshTokenInBody,
+  setRefreshCookie,
+} from "./refresh-cookie.js";
+import { loadEnv } from "../config/env.js";
 import { AuthService } from "./auth.service.js";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
 import { EntitlementService } from "../entitlements/entitlement.service.js";
@@ -54,13 +65,20 @@ export class LoginDto {
 }
 
 export class RefreshDto {
+  /**
+   * Optional on purpose: the token arrives in the httpOnly cookie. The body field
+   * stays only for a client that cannot hold a cookie, and is read second.
+   */
+  @IsOptional()
   @IsString()
-  refreshToken!: string;
+  refreshToken?: string;
 }
 
 export class LogoutDto {
+  /** Optional: the cookie is the source of truth, the body only a fallback. */
+  @IsOptional()
   @IsString()
-  refreshToken!: string;
+  refreshToken?: string;
 }
 
 export class AcceptInvitationDto {
@@ -132,8 +150,10 @@ export class RejectInvitationDto {
 }
 
 export class LogoutCurrentSessionDto {
+  /** Optional: read from the cookie first, like logout. */
+  @IsOptional()
   @IsString()
-  refreshToken!: string;
+  refreshToken?: string;
 }
 
 export class RevokeAllSessionsDto {
@@ -153,6 +173,22 @@ export class AuthController {
     private readonly entitlements: EntitlementService,
     private readonly prisma: PrismaService,
   ) {}
+
+
+  /**
+   * One place that turns a token pair into a response: the refresh token goes
+   * into an httpOnly cookie, and the body carries it only when a deployment has
+   * explicitly opted into the old shape for a client that cannot hold a cookie.
+   */
+  private withRefreshCookie(res: ExpressResponse, req: ExpressRequest, result: any) {
+    const ttlMs = loadEnv().JWT_REFRESH_TTL_SECONDS * 1000;
+    if (result?.refreshToken) {
+      setRefreshCookie(res, result.refreshToken, ttlMs, req);
+    }
+    if (refreshTokenInBody()) return result;
+    const { refreshToken, ...rest } = result ?? {};
+    return rest;
+  }
 
   @Get("my-entitlements")
   @UseGuards(JwtAuthGuard)
@@ -182,8 +218,9 @@ export class AuthController {
       `${req.ip ?? "ip"}:${String(req.body?.email ?? "").trim().toLowerCase()}`,
   })
   @HttpCode(HttpStatus.OK)
-  async login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: ExpressResponse, @Req() req: ExpressRequest) {
+    const result = await this.authService.login(dto);
+    return this.withRefreshCookie(res, req, result);
   }
 
   @Post("refresh")
@@ -195,14 +232,29 @@ export class AuthController {
       `${req.ip ?? "ip"}:${String(req.body?.refreshToken ?? "").slice(0, 24)}`,
   })
   @HttpCode(HttpStatus.OK)
-  async refresh(@Body() dto: RefreshDto) {
-    return this.authService.refresh(dto.refreshToken);
+  async refresh(
+    @Body() dto: RefreshDto,
+    @Res({ passthrough: true }) res: ExpressResponse,
+    @Req() req: ExpressRequest,
+  ) {
+    const token = readRefreshCookie(req) ?? dto?.refreshToken;
+    if (!token) {
+      throw new UnauthorizedException("No refresh token");
+    }
+    const result = await this.authService.refresh(token);
+    return this.withRefreshCookie(res, req, result);
   }
 
   @Post("logout")
   @HttpCode(HttpStatus.OK)
-  async logout(@Body() dto: LogoutDto) {
-    await this.authService.logout(dto.refreshToken);
+  async logout(
+    @Body() dto: LogoutDto,
+    @Res({ passthrough: true }) res: ExpressResponse,
+    @Req() req: ExpressRequest,
+  ) {
+    const token = readRefreshCookie(req) ?? dto?.refreshToken;
+    if (token) await this.authService.logout(token);
+    clearRefreshCookie(res, req);
     return { message: "Logged out" };
   }
 
@@ -343,6 +395,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ResponseMessage("Logged out of current session")
   async logoutCurrentSession(@Request() req: any, @Body() dto: LogoutCurrentSessionDto) {
-    return this.authService.logoutCurrentSession(req.user.userId || req.user.id, dto.refreshToken);
+    const token = readRefreshCookie(req) ?? dto?.refreshToken;
+    return this.authService.logoutCurrentSession(req.user.userId || req.user.id, token ?? "");
   }
 }

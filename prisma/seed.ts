@@ -24,7 +24,7 @@
  * contract in src/config/env.ts (backend/.env, with real environment variables winning),
  * because @prisma/client does not load .env files itself — only the Prisma CLI does.
  */
-import { PrismaClient, RoleSlug } from "@prisma/client";
+import { PrismaClient } from "@prisma/client";
 import { loadEnv } from "../src/config/env.js";
 import {
   PERMISSION_ATOMS,
@@ -41,6 +41,7 @@ import {
 } from "../src/entitlements/entitlement-keys.js";
 import { ProvisioningService } from "../src/entitlements/provisioning.service.js";
 import { seedCompanyAccounting } from "../src/finance/default-chart.js";
+import { syncRbacNow } from "../src/permissions/rbac-sync.js";
 
 // The client reads env("DATABASE_URL") at query time and does NOT load .env itself
 // (verified against @prisma/client 6.19.3: unset DATABASE_URL fails with
@@ -59,17 +60,6 @@ if (!env.DATABASE_URL) {
 }
 
 const prisma = new PrismaClient({ datasourceUrl: env.DATABASE_URL });
-
-/** Frontend role keys (snake_case, verbatim port) → Prisma RoleSlug enum values. */
-const ROLE_SLUG_BY_KEY: Record<(typeof ROLE_ORDER)[number], RoleSlug> = {
-  platform_admin: "PLATFORM_ADMIN",
-  super_admin: "SUPER_ADMIN",
-  admin: "ADMIN",
-  manager: "MANAGER",
-  global_hr_manager: "GLOBAL_HR_MANAGER",
-  employee: "EMPLOYEE",
-  viewer: "VIEWER",
-};
 
 /**
  * Reference plans. Core modules are included by calculation on every plan
@@ -150,30 +140,13 @@ function assertManifestFidelity(): void {
 async function syncRbac(): Promise<void> {
   assertManifestFidelity();
 
-  const grantRows = ROLE_ORDER.flatMap((role) => {
-    const roleSlug = ROLE_SLUG_BY_KEY[role];
-    return ROLE_GRANTS[role].map((atom) => ({ role: roleSlug, atom }));
-  });
-
-  const checksum = manifestChecksum();
-  const atomCount = PERMISSION_ATOMS.length;
-  const grantCount = grantRows.length;
-
-  await prisma.$transaction(async (tx) => {
-    // Derived tables — rebuild wholesale (no user data lives here).
-    await tx.rolePermission.deleteMany({});
-    await tx.permission.deleteMany({});
-    await tx.permission.createMany({ data: PERMISSION_ATOMS.map((atom) => ({ atom })) });
-    await tx.rolePermission.createMany({ data: grantRows });
-    await tx.permissionSyncState.upsert({
-      where: { id: "current" },
-      update: { manifestChecksum: checksum, atomCount, grantCount, syncedAt: new Date() },
-      create: { id: "current", manifestChecksum: checksum, atomCount, grantCount, syncedAt: new Date() },
-    });
-  });
+  // The rebuild lives in src/permissions/rbac-sync.ts because boot needs the
+  // same one (a migrated-but-unsynced database must repair itself, not run with
+  // a stale grant set). One implementation, one checksum.
+  const result = await syncRbacNow(prisma);
 
   console.log(
-    `[seed] RBAC synced: ${atomCount} atoms, ${grantCount} grants (checksum ${checksum.slice(0, 12)}…)`,
+    `[seed] RBAC synced: ${result.atomCount} atoms, ${result.grantCount} grants (checksum ${result.checksum.slice(0, 12)}…)`,
   );
 }
 

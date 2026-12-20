@@ -259,7 +259,12 @@ export class EmployeesService {
       throw new BadRequestException("User quota exceeded");
     }
 
-    const existing = await this.prisma.employee.findUnique({ where: { employeeNumber: data.employeeNumber } });
+    // A caller that leaves the number out still gets a usable record: the column is
+    // required and unique, so it is generated here instead of failing the insert (or
+    // reaching Prisma with an undefined key, which answers "Invalid value for 'where'").
+    const employeeNumber =
+      (data.employeeNumber ?? "").trim() || (await this.nextEmployeeNumber(data.companyId, company.code));
+    const existing = await this.prisma.employee.findUnique({ where: { employeeNumber } });
     if (existing) {
       throw new BadRequestException("Employee number already exists");
     }
@@ -329,7 +334,7 @@ export class EmployeesService {
           companyId: data.companyId,
           branchId: data.branchId ?? null,
           departmentId: data.departmentId ?? null,
-          employeeNumber: data.employeeNumber,
+          employeeNumber,
           jobTitle: data.jobTitle,
           jobTitleAr: data.jobTitleAr ?? "",
           firstName: data.firstName ?? null,

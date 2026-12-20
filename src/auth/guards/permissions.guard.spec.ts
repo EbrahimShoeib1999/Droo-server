@@ -32,10 +32,25 @@ describe("PermissionsGuard — Hardened Tenant Resolution & RBAC", () => {
     ...overrides,
   });
 
-  const makePrisma = (membership: unknown, roleAtoms: string[]) =>
+  // A tenant whose subscription is live: the guard refuses every route when it is
+  // not, so a mock without it made all nine of these tests throw instead of run.
+  const liveSubscription = {
+    status: "ACTIVE",
+    currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    trialEndsAt: null,
+  };
+
+  const makePrisma = (
+    membership: unknown,
+    roleAtoms: string[],
+    subscription: unknown = liveSubscription,
+  ) =>
     ({
       companyMembership: {
         findUnique: jest.fn().mockResolvedValue(membership),
+      },
+      subscription: {
+        findUnique: jest.fn().mockResolvedValue(subscription),
       },
       rolePermission: {
         findMany: jest

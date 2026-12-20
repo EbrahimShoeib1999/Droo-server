@@ -22,6 +22,7 @@ import { ChatModule } from "./chat/chat.module.js";
 import { MeetingsModule } from "./meetings/meetings.module.js";
 import { RealEstateModule } from "./real-estate/real-estate.module.js";
 import { FacilitiesModule } from "./facilities/facilities.module.js";
+import { RetailModule } from "./retail/retail.module.js";
 import { AgencyModule } from "./agency/agency.module.js";
 import { AutomationModule } from "./automation/automation.module.js";
 import { CustomModulesModule } from "./custom-modules/custom-modules.module.js";
@@ -60,6 +61,7 @@ import { PrismaModule } from "./common/prisma.module.js";
     MeetingsModule,
     RealEstateModule,
     FacilitiesModule,
+    RetailModule,
     AgencyModule,
     AutomationModule,
     CustomModulesModule,

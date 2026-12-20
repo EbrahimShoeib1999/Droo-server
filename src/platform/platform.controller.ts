@@ -41,6 +41,7 @@ import { RoleSlug } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { PlatformAdminGuard } from "./platform-admin.guard.js";
+import { notifyCompanyClosing } from "./company-status-notice.js";
 import { PlatformOnly } from "../auth/decorators/platform-only.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { timeZoneForCurrency } from "../common/company-time.js";
@@ -59,6 +60,7 @@ import { PLATFORM_ROLES, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS, PLATFORM_PERMISSIO
 import { randomBytes } from "crypto";
 import { dayBound } from "../common/date-bounds.js";
 import { ProvisioningService } from "../entitlements/provisioning.service.js";
+import { enableModuleRow } from "../entitlements/module-activation.js";
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -1122,15 +1124,24 @@ export class PlatformController {
       throw new NotFoundException("Company not found");
     }
 
-    const updated = await this.prisma.company.update({
-      where: { id },
-      data: { status: body.status },
-      include: { subscription: { include: { plan: true } } },
+    // The notice and the status change are one write: a notice about a suspension
+    // that then failed to apply would be a lie the tenant could read.
+    let notified = 0;
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (body.status === "SUSPENDED" || body.status === "ARCHIVED") {
+        notified = await notifyCompanyClosing(tx, id, "COMPANY_STATUS", body.status);
+      }
+      return tx.company.update({
+        where: { id },
+        data: { status: body.status },
+        include: { subscription: { include: { plan: true } } },
+      });
     });
 
     await audit(this.prisma, this.audit, actor, "COMPANY_STATUS_CHANGED", "TENANT_LIFECYCLE", "Company", id, company.id, {
       previousStatus: company.status,
       newStatus: body.status,
+      notified,
     });
     return updated;
   }
@@ -1666,7 +1677,15 @@ export class PlatformController {
     const newStatus = body.status ?? subscription.status;
     const billingInterval = body.billingInterval ?? subscription.billingInterval;
 
+    // A lapsed subscription closes the tenant's data the same way a suspended
+    // company does, so it carries the same notice - written in the same
+    // transaction as the status, never one without the other.
+    let notified = 0;
+
     const updated = await this.prisma.$transaction(async (tx) => {
+      if (newStatus !== oldStatus && ["PAST_DUE", "SUSPENDED", "EXPIRED"].includes(String(newStatus))) {
+        notified = await notifyCompanyClosing(tx, companyId, "SUBSCRIPTION_STATUS", String(newStatus));
+      }
       const sub = await tx.subscription.update({
         where: { companyId },
         data: {
@@ -1702,6 +1721,7 @@ export class PlatformController {
       previousStatus: oldStatus,
       newStatus,
       reason: body.reason,
+      notified,
     });
     return updated;
   }
@@ -1959,10 +1979,17 @@ export class PlatformController {
       throw new ForbiddenException(`Cannot activate modules: company is ${company.status}`);
     }
 
-    const cm = await this.prisma.companyModule.upsert({
-      where: { companyId_moduleKey: { companyId, moduleKey } },
-      create: { companyId, moduleKey, isEnabled: true, updatedByUserId: actor.actorId },
-      update: { isEnabled: true, updatedByUserId: actor.actorId },
+    // A module that posts money needs its accounts, and the chart was seeded at
+    // company creation: an account added later never reached the companies that
+    // already existed. Enabling the module brings its accounts with it, in the
+    // same transaction as the switch, so a company can never be running a
+    // module whose first posting fails on a missing account. Idempotent: an
+    // account the company already has is left untouched.
+    const cm = await enableModuleRow(this.prisma, {
+      companyId,
+      moduleKey,
+      actorUserId: actor.actorId,
+      currency: (company as { currency?: string }).currency ?? null,
     });
 
     await audit(this.prisma, this.audit, actor, "MODULE_ENABLED", "TENANT_LIFECYCLE", "CompanyModule", cm.id, companyId, {

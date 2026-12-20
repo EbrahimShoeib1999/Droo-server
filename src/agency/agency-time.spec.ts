@@ -17,6 +17,8 @@ function makePrisma() {
       update: jest.fn(),
     },
     companyMembership: { findFirst: jest.fn() },
+    // The summary puts a name next to every id, so it reads the users too.
+    user: { findMany: jest.fn() },
     project: { findFirst: jest.fn() },
     departmentTask: { findFirst: jest.fn() },
     mktContentItem: { findFirst: jest.fn() },
@@ -168,6 +170,10 @@ describe("AgencyTimeService — logged time", () => {
       { userId: "u1", minutes: 60, billable: false, hourlyRate: null, currency: "SAR" },
       { userId: "u2", minutes: 30, billable: true, hourlyRate: decimal("80.00"), currency: "SAR" },
     ]);
+    prisma.user.findMany.mockResolvedValue([
+      { id: "u1", name: "سارة", email: "sara@test.com" },
+      { id: "u2", name: null, email: "khaled@test.com" },
+    ]);
     const { service } = makeService(prisma);
 
     const summary = await service.summary("company-a", {});
@@ -179,6 +185,11 @@ describe("AgencyTimeService — logged time", () => {
       billableAmount: "200.00",
     });
     expect(summary.totalHours).toBe("3.50");
+    // A row belongs to a person: the name travels with the id, never a bare id.
+    expect(sara).toMatchObject({ userName: "سارة" });
+    expect(summary.items.find((item) => item.userId === "u2")).toMatchObject({
+      userName: "khaled@test.com",
+    });
   });
 
   it("lists a page of time scoped to the company", async () => {
