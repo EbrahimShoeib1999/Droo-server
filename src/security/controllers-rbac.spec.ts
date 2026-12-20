@@ -52,6 +52,8 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
       "people.approve_leave",
       "people.view_all_attendance",
       "people.correct_attendance",
+      "finance.invoices.manage",
+      "finance.payments.manage",
     ],
   };
 
@@ -131,6 +133,8 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
       "people.approve_leave",
       "people.view_all_attendance",
       "people.correct_attendance",
+      "finance.invoices.manage",
+      "finance.payments.manage",
     ],
     EMPLOYEE: ["company.view", "portals.billing", "people.view"],
     VIEWER: ["company.view"],
@@ -278,13 +282,13 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
 
     it("DENIES ordinary EMPLOYEE from creating, updating, or deleting invoices", async () => {
       await expect(executeGuard(controller, "create", userEmployee)).rejects.toThrow(
-        "Missing permissions: company.manage",
+        "Missing permissions: finance.invoices.manage",
       );
       await expect(executeGuard(controller, "update", userEmployee)).rejects.toThrow(
-        "Missing permissions: company.manage",
+        "Missing permissions: finance.invoices.manage",
       );
       await expect(executeGuard(controller, "remove", userEmployee)).rejects.toThrow(
-        "Missing permissions: company.manage",
+        "Missing permissions: finance.invoices.manage",
       );
     });
 
@@ -540,7 +544,7 @@ describe("WP-SaaS-03: Controller Authorization & RBAC", () => {
         "Missing permissions: company.manage",
       );
       await expect(executeGuard(invoicesCtrl, "create", userViewer)).rejects.toThrow(
-        "Missing permissions: company.manage",
+        "Missing permissions: finance.invoices.manage",
       );
       await expect(executeGuard(employeesCtrl, "create", userViewer)).rejects.toThrow(
         "Missing permissions: people.manage_employees",
