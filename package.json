@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "nest start --watch",
-    "build": "prisma validate && tsc -p tsconfig.json && node scripts/check-esm-entry.mjs",
+    "build": "prisma generate && tsc -p tsconfig.json && node scripts/check-esm-entry.mjs",
     "check:esm": "node scripts/check-esm-entry.mjs",
     "test:esm-check": "node scripts/check-esm-entry.test.mjs",
     "start": "node dist/src/main.js",
