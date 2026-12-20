@@ -188,7 +188,7 @@ export class InvoicesController {
   ) {}
 
   @Post()
-  @RequirePermission("company.manage")
+  @RequirePermission("finance.invoices.manage")
   async create(
     @Body() body: CreateInvoiceBody,
     @CurrentUser() user: any,
@@ -257,14 +257,14 @@ export class InvoicesController {
   }
 
   @Put(":id")
-  @RequirePermission("company.manage")
+  @RequirePermission("finance.invoices.manage")
   async update(@Param("id") id: string, @Body() body: UpdateInvoiceBody, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.update(id, body, user.companyId, user.id ?? user.userId);
     return invoice;
   }
 
   @Delete(":id")
-  @RequirePermission("company.manage")
+  @RequirePermission("finance.invoices.manage")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.remove(id, user.companyId, user.id ?? user.userId);
     return invoice;

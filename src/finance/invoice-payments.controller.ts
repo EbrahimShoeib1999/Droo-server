@@ -39,7 +39,7 @@ export class InvoicePaymentsController {
   constructor(private readonly service: InvoicePaymentsService) {}
 
   @Post()
-  @RequirePermission("company.manage")
+  @RequirePermission("finance.payments.manage")
   async create(
     @Param("invoiceId") invoiceId: string,
     @Body() body: CreateInvoicePaymentBody,
@@ -59,7 +59,7 @@ export class InvoicePaymentsController {
   }
 
   @Delete(":paymentId")
-  @RequirePermission("company.manage")
+  @RequirePermission("finance.payments.manage")
   async remove(
     @Param("paymentId") paymentId: string,
     @CurrentUser() user: any,
