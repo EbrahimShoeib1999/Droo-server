@@ -83,12 +83,26 @@ try {
     const cors = await request(port, "/api/v1/health", { headers: { Origin: allowed[0] } });
     const echoed = cors.headers["access-control-allow-origin"];
     check("CORS echoes allowed origin", echoed === allowed[0], `acao=${echoed ?? "none"}`);
-  } else {
-    // No allowed origins configured -> CORS is intentionally disabled (origin:false).
-    const r = await request(port, "/api/v1/health", { headers: { Origin: "https://example.com" } });
-    const acao = r.headers["access-control-allow-origin"];
-    check("CORS disabled when no origins configured (no ACAO header)", !acao, `acao=${acao ?? "none"}`);
   }
+
+  const publishedOrigin = "https://droo-seven.vercel.app";
+  const publishedCors = await request(port, "/api/v1/health", {
+    headers: { Origin: publishedOrigin },
+  });
+  check(
+    "CORS allows published Vercel origin",
+    publishedCors.headers["access-control-allow-origin"] === publishedOrigin,
+    `acao=${publishedCors.headers["access-control-allow-origin"] ?? "none"}`,
+  );
+
+  const blocked = await request(port, "/api/v1/health", {
+    headers: { Origin: "https://evil.example" },
+  });
+  check(
+    "CORS does not allow arbitrary origin",
+    !blocked.headers["access-control-allow-origin"],
+    `acao=${blocked.headers["access-control-allow-origin"] ?? "none"}`,
+  );
 
   let seqOk = true;
   for (let i = 0; i < 3; i++) {
