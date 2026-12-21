@@ -53,14 +53,20 @@ export function configureApp(app: INestApplication): void {
     }
   }
 
-  app.enableCors({
-    origin: allowedOrigins.length > 0 ? allowedOrigins : false,
-    credentials: env.CORS_CREDENTIALS && allowedOrigins.length > 0,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    maxAge: 86400, // 24 hours
-  });
-
+  // app.enableCors({
+  //   origin: allowedOrigins.length > 0 ? allowedOrigins : false,
+  //   credentials: env.CORS_CREDENTIALS && allowedOrigins.length > 0,
+  //   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  //   allowedHeaders: ["Content-Type", "Authorization"],
+  //   maxAge: 86400, // 24 hours
+  // });
+app.enableCors({
+  origin: true,
+  credentials: false,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+  maxAge: 86400,
+});
   app.setGlobalPrefix("api/v1");
   app.useGlobalPipes(
     new ValidationPipe({
