@@ -31,6 +31,9 @@ const EnvSchema = z.object({
   /** Refresh token TTL in seconds (default 7 days). */
   JWT_REFRESH_TTL_SECONDS: z.coerce.number().int().positive().default(604800),
 
+  /** Cross-site refresh-cookie policy (lax | strict | none). */
+  AUTH_COOKIE_SAMESITE: z.enum(["lax", "strict", "none"]).optional(),
+
   /** Rate limiting: max requests per window for auth endpoints. */
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
 
@@ -44,6 +47,15 @@ const EnvSchema = z.object({
   CORS_CREDENTIALS: z.coerce.boolean().default(true),
   /** Optional public HTTPS API origin used by Swagger/documentation. */
   PUBLIC_API_BASE_URL: z.string().optional(),
+
+  /**
+   * Platform owner ensured at boot (see src/platform/ensure-platform-admin.ts).
+   * Optional: without PLATFORM_ADMIN_EMAIL nothing is created. The password is
+   * only used the first time the account is created, never on later boots.
+   */
+  PLATFORM_ADMIN_EMAIL: z.string().optional(),
+  PLATFORM_ADMIN_PASSWORD: z.string().optional(),
+  PLATFORM_ADMIN_NAME: z.string().optional(),
 
   /** File storage provider: local (dev/single-instance) | s3 (S3/R2/MinIO persistent object storage). */
   STORAGE_PROVIDER: z.enum(["local", "s3"]).default("local"),

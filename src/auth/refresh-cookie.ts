@@ -12,13 +12,11 @@ import type { Request, Response } from "express";
  *   AUTH_COOKIE_NAME      cookie name (default droo_rt)
  *   AUTH_COOKIE_SAMESITE  lax (default) | none | strict
  *
- * Why lax by default: the app and the API are normally served from the same
- * registrable site (app.example.com + api.example.com), and lax is enough there
- * while still blocking cross-site POSTs. A deployment that really is cross-site
- * (app on one domain, API on another - including two different *.vercel.app
- * hosts, since vercel.app is a public suffix) has to set
- * AUTH_COOKIE_SAMESITE=none; browsers only accept that together with Secure, so
- * `none` forces Secure on even when the request arrives over http.
+ * Why lax by default in development: the app and API are normally served from the
+ * same registrable site. Production defaults to `none` because the app and API
+ * currently use different sites, including separate *.vercel.app hosts. Browsers
+ * require `SameSite=None; Secure` for that credentialed cross-site refresh flow.
+ * A deployment can explicitly set AUTH_COOKIE_SAMESITE to lax, strict or none.
  */
 
 export const REFRESH_COOKIE_NAME = process.env.AUTH_COOKIE_NAME?.trim() || "droo_rt";
@@ -29,8 +27,9 @@ const COOKIE_PATH = "/api/v1/auth";
 type SameSite = "lax" | "strict" | "none";
 
 function sameSite(): SameSite {
-  const raw = (process.env.AUTH_COOKIE_SAMESITE ?? "lax").trim().toLowerCase();
-  return raw === "none" || raw === "strict" ? raw : "lax";
+  const fallback = process.env.NODE_ENV === "production" ? "none" : "lax";
+  const configured = (process.env.AUTH_COOKIE_SAMESITE ?? fallback).trim().toLowerCase();
+  return configured === "none" || configured === "strict" ? configured : "lax";
 }
 
 /**

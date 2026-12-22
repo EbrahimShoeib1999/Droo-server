@@ -10,13 +10,22 @@ describe("parseEnv (T2.1 — config validation)", () => {
       JWT_REFRESH_SECRET: "dev-refresh-secret-change-in-production",
       JWT_ACCESS_TTL_SECONDS: 900,
       JWT_REFRESH_TTL_SECONDS: 604800,
+      AUTH_COOKIE_SAMESITE: undefined,
       RATE_LIMIT_MAX: 10,
       RATE_LIMIT_WINDOW_SECONDS: 60,
       CORS_ALLOWED_ORIGINS: "",
       CORS_CREDENTIALS: true,
+      PLATFORM_ADMIN_EMAIL: undefined,
+      PLATFORM_ADMIN_PASSWORD: undefined,
+      PLATFORM_ADMIN_NAME: undefined,
       STORAGE_PROVIDER: "local",
       STORAGE_REGION: "auto",
     });
+  });
+
+  it("accepts explicit refresh-cookie SameSite values and rejects invalid ones", () => {
+    expect(parseEnv({ AUTH_COOKIE_SAMESITE: "none" }).AUTH_COOKIE_SAMESITE).toBe("none");
+    expect(() => parseEnv({ AUTH_COOKIE_SAMESITE: "invalid" })).toThrow(EnvValidationError);
   });
 
   it("coerces PORT from a numeric string", () => {

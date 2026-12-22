@@ -8,6 +8,11 @@ import { setupSwagger } from "./swagger.js";
 import { loadEnv } from "./config/env.js";
 import { PrismaService } from "./common/prisma.service.js";
 import { ensureRbacSynced, rbacStatus } from "./permissions/rbac-sync.js";
+import {
+  ensurePlatformAdmin,
+  describeEnsurePlatformAdmin,
+  platformAdminConfigFromEnv,
+} from "./platform/ensure-platform-admin.js";
 import { config as dotenvConfig } from "dotenv";
 
 // Load .env file into process.env before anything else reads it
@@ -85,6 +90,21 @@ export async function createNestApp() {
       }
     } else if (rbacBefore) {
       console.log(`[rbac] permissions in sync: ${rbacBefore.atoms} atoms / ${rbacBefore.grants} grants`);
+    }
+  }
+
+  // A database built from the migrations - or one that was just zeroed - has no
+  // platform owner, and every /platform route answers 403 without one. Ensure it
+  // here rather than in bootstrap(): the serverless entry calls createNestApp
+  // directly and would otherwise never run the check. Existing owners are left
+  // untouched (no duplicate row, no password churn on every boot).
+  if (prisma) {
+    try {
+      const result = await ensurePlatformAdmin(prisma, platformAdminConfigFromEnv(process.env));
+      console.log(describeEnsurePlatformAdmin(result));
+    } catch (error) {
+      // Never block the API on this: a tenant user's request must still be served.
+      console.warn(`[platform-admin] could not ensure the platform owner: ${(error as Error).message}`);
     }
   }
 

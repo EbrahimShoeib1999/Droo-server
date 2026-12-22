@@ -46,6 +46,7 @@ export function configureApp(app: INestApplication): void {
   const verifiedVercelOrigins = [
     "https://d-arrow-business-ekzy.vercel.app",
     "https://droo-seven.vercel.app",
+    "https://new-droo-nu.vercel.app",
   ];
   for (const verifiedVercelOrigin of verifiedVercelOrigins) {
     if (!allowedOrigins.includes(verifiedVercelOrigin)) {
@@ -53,20 +54,15 @@ export function configureApp(app: INestApplication): void {
     }
   }
 
-  // app.enableCors({
-  //   origin: allowedOrigins.length > 0 ? allowedOrigins : false,
-  //   credentials: env.CORS_CREDENTIALS && allowedOrigins.length > 0,
-  //   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  //   allowedHeaders: ["Content-Type", "Authorization"],
-  //   maxAge: 86400, // 24 hours
-  // });
-app.enableCors({
-  origin: true,
-  credentials: false,
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
-  maxAge: 86400,
-});
+  // Auth refresh uses an httpOnly cookie, so allow credentials only for this
+  // explicit origin list. Never reflect arbitrary origins with credentials.
+  app.enableCors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : false,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    maxAge: 86400,
+  });
   app.setGlobalPrefix("api/v1");
   app.useGlobalPipes(
     new ValidationPipe({

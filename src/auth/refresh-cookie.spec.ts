@@ -45,6 +45,16 @@ describe("refresh cookie", () => {
     expect(header).toContain("SameSite=Lax");
   });
 
+  it("defaults production refresh cookies to cross-site Secure mode", () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.AUTH_COOKIE_SAMESITE;
+    const res = fakeResponse();
+    setRefreshCookie(res, "tok", 60_000, request());
+    const header = (res as any).headers[0];
+    expect(header).toContain("SameSite=None");
+    expect(header).toContain("Secure");
+  });
+
   it("forces Secure when the cookie has to be cross-site", () => {
     process.env.AUTH_COOKIE_SAMESITE = "none";
     delete process.env.NODE_ENV;
