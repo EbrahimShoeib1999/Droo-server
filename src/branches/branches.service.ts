@@ -9,6 +9,8 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
+import { LIMIT_KEYS } from "../entitlements/feature-keys.js";
 import { MembershipStatus } from "@prisma/client";
 
 export class CreateBranchDto {
@@ -45,6 +47,7 @@ export class BranchesService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly entitlements?: EntitlementService,
   ) {}
 
   private async findActiveBranch(id: string, companyId: string) {
@@ -84,14 +87,15 @@ export class BranchesService {
     if (!existing) {
       const branchCount =
         (await this.prisma.branch.count?.({ where: { companyId: data.companyId, deletedAt: null } })) ?? 0;
-      const sub = await this.prisma.subscription?.findUnique?.({
-        where: { companyId: data.companyId },
-        include: { plan: true },
-      });
-      const maxBranches = (sub?.plan as { maxBranches?: number } | undefined)?.maxBranches;
-      if (sub && typeof maxBranches === "number" && branchCount >= maxBranches) {
-        throw new BadRequestException("Branch quota exceeded");
-      }
+      // The limit is read through the resolver, not off the plan column: 0 means
+      // unlimited there, and reading the raw number closed every branch for a
+      // plan that had said "no limit".
+      await this.entitlements?.assertLimit(
+        data.companyId,
+        LIMIT_KEYS.branches,
+        branchCount + 1,
+        "وصلت لحد الفروع في الخطة الحالية. ارفع الخطة عشان تضيف فرع",
+      );
     }
 
     if (existing?.deletedAt) {
