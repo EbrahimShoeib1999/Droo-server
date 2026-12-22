@@ -191,7 +191,14 @@ export class PermissionsGuard implements CanActivate {
 
     const missing = requiredPermissions.filter((p) => !userPermissions.includes(p));
     if (missing.length > 0) {
-      throw new ForbiddenException(`Missing permissions: ${missing.join(", ")}`);
+      // One code for "your role does not carry this", separate from "the plan
+      // does not carry this": a client that shows a paywall for one and a
+      // permission message for the other needs to tell them apart.
+      throw new ForbiddenException({
+        message: `Missing permissions: ${missing.join(", ")}`,
+        code: "INSUFFICIENT_PERMISSION",
+        missing,
+      });
     }
 
     return true;
