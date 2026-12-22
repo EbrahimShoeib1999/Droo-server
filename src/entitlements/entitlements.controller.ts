@@ -8,6 +8,7 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementService, planRank } from "./entitlement.service.js";
+import { SubscriptionRequestsService } from "./subscription-requests.service.js";
 import {
   CORE_MODULE_KEYS,
   OPTIONAL_ADDON_MODULE_KEYS,
@@ -50,6 +51,33 @@ export class TenantRenewSubscriptionDto {
   reason?: string;
 }
 
+export class TenantSubscriptionRequestDto {
+  @IsEnum(["RENEW", "UPGRADE", "DOWNGRADE", "ADD_MODULE"])
+  kind!: "RENEW" | "UPGRADE" | "DOWNGRADE" | "ADD_MODULE";
+
+  @IsOptional()
+  @IsString()
+  planId?: string;
+
+  @IsOptional()
+  @IsString()
+  planCode?: string;
+
+  @IsOptional()
+  @IsString()
+  moduleKey?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  periods?: number;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
+}
+
 export class TenantSubscriptionReasonDto {
   @IsOptional()
   @IsString()
@@ -70,6 +98,7 @@ export class EntitlementsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly entitlements: EntitlementService,
+    private readonly requests: SubscriptionRequestsService,
   ) {}
 
   private normalizePlan(plan: any) {
@@ -240,22 +269,53 @@ export class EntitlementsController {
 
   @Post("subscription/downgrade")
   @RequirePermission("pricing.manage")
-  @ResponseMessage("Subscription downgraded")
-  @ApiOperation({ summary: "Downgrade to a lower-ranked plan" })
+  @ResponseMessage("Subscription downgrade requested")
+  @ApiOperation({
+    summary: "Ask the platform to move the company down a plan (a request, not a self-service change)",
+    description:
+      "A downgrade decides what the tenant pays and what it keeps, so it goes through the platform " +
+      "like an upgrade does. The request is recorded and the endpoint answers 403 " +
+      "SUBSCRIPTION_CHANGE_REQUIRES_PLATFORM.",
+  })
   async downgrade(@CurrentUser() user: any, @Body() body: TenantChangePlanDto) {
-    return this.entitlements.changePlan(
-      user.companyId,
-      { ...body, direction: "DOWNGRADE", requirePublic: true },
-      user.userId || user.id,
-    );
+    const request = await this.requests.create(user.companyId, user.userId || user.id, {
+      kind: "DOWNGRADE",
+      planId: body?.planId,
+      planCode: body?.planCode,
+      note: body?.reason,
+    });
+    throw new ForbiddenException({
+      message: "طلب التخفيض اتسجل. تغيير الخطة بيتم بموافقة إدارة المنصة",
+      code: "SUBSCRIPTION_CHANGE_REQUIRES_PLATFORM",
+      requestId: request.id,
+      status: request.status,
+      nextStep: "POST /api/v1/subscription/requests",
+    });
   }
 
   @Post("subscription/renew")
   @RequirePermission("pricing.manage")
-  @ResponseMessage("Subscription renewed")
-  @ApiOperation({ summary: "Renew the current subscription period (extends or reactivates)" })
+  @ResponseMessage("Subscription renewal requested")
+  @ApiOperation({
+    summary: "Ask the platform to renew the current period (a request, not a self-service extension)",
+    description:
+      "Renewing moves the paid period end, which is a platform decision taken against a payment. " +
+      "This endpoint records the request and answers 403 SUBSCRIPTION_CHANGE_REQUIRES_PLATFORM; " +
+      "the platform approves it from POST /platform/subscription-requests/:id/approve.",
+  })
   async renew(@CurrentUser() user: any, @Body() body: TenantRenewSubscriptionDto) {
-    return this.entitlements.renewSubscription(user.companyId, body ?? {}, user.userId || user.id);
+    const request = await this.requests.create(user.companyId, user.userId || user.id, {
+      kind: "RENEW",
+      periods: body?.periods,
+      note: body?.reason,
+    });
+    throw new ForbiddenException({
+      message: "طلب التجديد اتسجل. التجديد بيتم بموافقة إدارة المنصة",
+      code: "SUBSCRIPTION_CHANGE_REQUIRES_PLATFORM",
+      requestId: request.id,
+      status: request.status,
+      nextStep: "POST /api/v1/subscription/requests",
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -284,6 +344,51 @@ export class EntitlementsController {
   @ApiOperation({ summary: "Per-module backend access explanation for the current company" })
   async getEffectiveAccess(@CurrentUser() user: any) {
     return this.entitlements.getEffectiveAccess(user.companyId);
+  }
+
+  // -------------------------------------------------------------------------
+  // Requests the platform decides (renewal, plan change, an extra module)
+  // -------------------------------------------------------------------------
+
+  @Post("subscription/requests")
+  @RequirePermission("pricing.manage")
+  @ResponseMessage("Subscription request created")
+  @ApiOperation({
+    summary: "Ask the platform for a renewal, a plan change or an extra module",
+    description:
+      "The only tenant-side path to a change of plan, period or add-on. One open request per " +
+      "thing asked for; approving it runs the same lifecycle code the platform console uses.",
+  })
+  async createRequest(@CurrentUser() user: any, @Body() body: TenantSubscriptionRequestDto) {
+    return this.requests.create(user.companyId, user.userId || user.id, body);
+  }
+
+  @Get("subscription/requests")
+  @RequirePermission("company.view")
+  @ResponseMessage("Subscription requests listed")
+  @ApiOperation({ summary: "This company's subscription requests, newest first" })
+  async listRequests(@CurrentUser() user: any) {
+    return this.requests.listForCompany(user.companyId);
+  }
+
+  @Post("subscription/requests/:id/cancel")
+  @RequirePermission("pricing.manage")
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage("Subscription request cancelled")
+  @ApiOperation({ summary: "Cancel one of this company's pending requests" })
+  async cancelRequest(@CurrentUser() user: any, @Param("id") id: string) {
+    return this.requests.cancel(id, user.companyId, user.userId || user.id);
+  }
+
+  @Get("entitlements/features")
+  @RequirePermission("company.view")
+  @ResponseMessage("Feature access retrieved")
+  @ApiOperation({
+    summary: "Per-feature backend access explanation for the current company",
+    description: "The finer grain under the modules: which features inside them this company may use, and why.",
+  })
+  async getFeatureAccess(@CurrentUser() user: any) {
+    return this.entitlements.getFeatureAccess(user.companyId);
   }
 
   // -------------------------------------------------------------------------

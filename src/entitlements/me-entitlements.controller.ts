@@ -8,6 +8,7 @@ import { PermissionsService } from "../permissions/permissions.service.js";
 import { EntitlementService } from "./entitlement.service.js";
 import { MODULE_CATALOG_LABELS } from "./module-catalog.data.js";
 import { summarizePlan } from "./entitlement-keys.js";
+import { loadSubscriptionPolicy } from "./subscription-policy.js";
 import type { RoleSlug } from "@prisma/client";
 
 interface JwtUser {
@@ -56,7 +57,7 @@ export class MeEntitlementsController {
       };
     }
 
-    const [catalog, rows, subscription, grants] = await Promise.all([
+    const [catalog, rows, subscription, grants, policy] = await Promise.all([
       this.prisma.moduleCatalog.findMany({
         where: { isActive: true },
         select: { key: true, name: true, nameAr: true, category: true },
@@ -65,6 +66,7 @@ export class MeEntitlementsController {
       this.prisma.companyModule.findMany({ where: { companyId } }),
       this.entitlements.getSubscription(companyId),
       this.permissions.rolePermissions(role).catch(() => ({ permissions: [] as string[] })),
+      loadSubscriptionPolicy(this.prisma),
     ]);
 
     const byKey = new Map(rows.map((r) => [r.moduleKey, r]));
@@ -98,11 +100,15 @@ export class MeEntitlementsController {
     }
 
     const plan = subscription?.plan ?? null;
+    const statusValidation = this.entitlements.validateSubscriptionRow(subscription, new Date(), policy);
 
     return {
       companyId,
       role,
       modules,
+      // The finer grain under the modules, same resolver: a screen that shows a
+      // feature-level paywall reads it here instead of guessing from the module.
+      features: await this.entitlements.getFeatureAccess(companyId),
       permissions: grants.permissions,
       limits: plan ? summarizePlan(plan).limits : null,
       subscription: subscription
@@ -110,6 +116,12 @@ export class MeEntitlementsController {
             status: subscription.status,
             planCode: plan?.code ?? null,
             currentPeriodEnd: subscription.currentPeriodEnd ?? null,
+            trialEndsAt: subscription.trialEndsAt ?? null,
+            // The date access actually stops, which is what a renewal prompt
+            // has to count down to.
+            closesAt: statusValidation.closesAt,
+            usable: statusValidation.isUsable,
+            reason: statusValidation.reason,
           }
         : null,
     };

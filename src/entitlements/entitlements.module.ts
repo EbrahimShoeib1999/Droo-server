@@ -7,11 +7,12 @@ import { EntitlementsController } from "./entitlements.controller.js";
 import { MeEntitlementsController } from "./me-entitlements.controller.js";
 import { SupportContactController } from "./support-contact.controller.js";
 import { ModuleCatalogBootstrap } from "./module-catalog.bootstrap.js";
+import { SubscriptionRequestsService } from "./subscription-requests.service.js";
 
 @Module({
   imports: [PermissionsModule],
   controllers: [EntitlementsController, MeEntitlementsController, SupportContactController],
-  providers: [EntitlementService, EntitlementGuard, ProvisioningService, ModuleCatalogBootstrap],
-  exports: [EntitlementService, EntitlementGuard, ProvisioningService],
+  providers: [EntitlementService, EntitlementGuard, ProvisioningService, ModuleCatalogBootstrap, SubscriptionRequestsService],
+  exports: [EntitlementService, EntitlementGuard, ProvisioningService, SubscriptionRequestsService],
 })
 export class EntitlementsModule {}

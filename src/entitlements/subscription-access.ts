@@ -67,12 +67,13 @@ export interface BlockedAccess {
  */
 export function blockedAccessMessage(
   reason: string,
-  details: { trialEndsAt?: Date | null; companyStatus?: string | null } = {},
+  details: { trialEndsAt?: Date | null; periodEndsAt?: Date | null; companyStatus?: string | null } = {},
 ): BlockedAccess {
-  const date = details.trialEndsAt
+  const dateSource = details.trialEndsAt ?? details.periodEndsAt ?? null;
+  const date = dateSource
     // Latin digits, Arabic month: the product rule is 0-9 everywhere, including
     // error messages that carry a date.
-    ? details.trialEndsAt.toLocaleDateString("ar-EG-u-nu-latn", { year: "numeric", month: "long", day: "numeric" })
+    ? dateSource.toLocaleDateString("ar-EG-u-nu-latn", { year: "numeric", month: "long", day: "numeric" })
     : null;
   switch (reason) {
     case "TRIAL_EXPIRED":
@@ -92,6 +93,13 @@ export function blockedAccessMessage(
       return { code: "SUBSCRIPTION_SUSPENDED", message: "الاشتراك موقوف. جدّد الاشتراك عشان تكمّل" };
     case "SUBSCRIPTION_EXPIRED":
       return { code: "SUBSCRIPTION_EXPIRED", message: "الاشتراك انتهى. جدّد الاشتراك عشان تكمّل" };
+    case "SUBSCRIPTION_PERIOD_ENDED":
+      return {
+        code: "SUBSCRIPTION_INACTIVE",
+        message: date
+          ? `انتهت الفترة المدفوعة في ${date}. ابعت طلب تجديد عشان تكمّل`
+          : "انتهت الفترة المدفوعة. ابعت طلب تجديد عشان تكمّل",
+      };
     case "NO_SUBSCRIPTION":
       return { code: "NO_SUBSCRIPTION", message: "مفيش اشتراك على الشركة. كلّم المسؤول عندك" };
     default:

@@ -8,8 +8,11 @@
  * - Core modules are available on ALL plans (STARTER/PRO/ENTERPRISE).
  * - Real Estate + Agency are optional per-company add-ons.
  * - Chat/Meetings/Notifications are shared capabilities.
- * - Facilities/Automation/Custom Modules remain unclassified (no guards yet).
+ * - Facilities/Automation/Custom Modules are catalogued as unclassified, but
+ *   they are modules like any other: each carries @RequireModule.
  */
+
+import { graceDeadline } from "./subscription-policy.js";
 
 export const REAL_ESTATE_MODULE_KEY = "real_estate";
 export const RETAIL_MODULE_KEY = "retail";
@@ -31,7 +34,9 @@ export const OPTIONAL_ADDON_MODULE_KEYS = [REAL_ESTATE_MODULE_KEY, AGENCY_MODULE
 /** Shared capabilities — not paid add-ons. */
 export const SHARED_MODULE_KEYS = ["chat", "meetings", "notifications", "whatsapp"] as const;
 
-/** Unclassified — preserve current behavior; do NOT add @RequireModule yet. */
+/** Unclassified in the catalog — but still a module: every one of these carries a
+ *  @RequireModule guard, so a plan that does not include it cannot reach it.
+ *  "Unclassified" describes the catalog category, not a licence to skip the guard. */
 export const UNCLASSIFIED_MODULE_KEYS = ["facilities", "automation", "custom_modules"] as const;
 
 export type LimitKind = "UNSET" | "UNLIMITED" | "LIMITED";
@@ -159,12 +164,21 @@ export function summarizePlan(
  * Returns the deterministic block reason, or null when modules are usable.
  * SUSPENDED/EXPIRED always block; CANCELLED blocks once the paid period ends
  * (access continues until currentPeriodEnd, preserving historical rights).
+ *
+ * A period that has ended closes the door only when the platform has turned
+ * that policy on (see subscription-policy.ts): the row still says ACTIVE long
+ * after the last paid month, and locking live tenants out is the platform's
+ * decision, taken after it has seen the dry run.
  */
 export function subscriptionBlockReason(
   status: string | null | undefined,
   currentPeriodEnd: Date | null | undefined,
   now: Date = new Date(),
   trialEndsAt: Date | null | undefined = null,
+  options: {
+    policy?: { enforcePeriodEnd: boolean; graceDays: number };
+    graceEndsAt?: Date | null;
+  } = {},
 ): string | null {
   if (!status) return "NO_SUBSCRIPTION";
   if (status === "SUSPENDED" || status === "EXPIRED") return `SUBSCRIPTION_${status}`;
@@ -174,7 +188,31 @@ export function subscriptionBlockReason(
   if (status === "CANCELLED" && currentPeriodEnd && currentPeriodEnd <= now) {
     return "SUBSCRIPTION_EXPIRED";
   }
+
+  // An explicit grace deadline is the platform's own word, so it holds whether
+  // or not the general period-end policy is switched on.
+  if (status === "GRACE_PERIOD" && options.graceEndsAt && options.graceEndsAt <= now) {
+    return "SUBSCRIPTION_PERIOD_ENDED";
+  }
+
+  if (options.policy?.enforcePeriodEnd && ["ACTIVE", "PAST_DUE", "GRACE_PERIOD"].includes(status)) {
+    if (currentPeriodEnd) {
+      const deadline = graceDeadline(currentPeriodEnd, options.graceEndsAt, options.policy.graceDays);
+      if (deadline && deadline <= now) return "SUBSCRIPTION_PERIOD_ENDED";
+    }
+  }
+
   return null;
+}
+
+/** When the current period stops granting access, or null when it is not time-bound. */
+export function periodEndsAt(
+  sub: { currentPeriodEnd?: Date | null; graceEndsAt?: Date | null; trialEndsAt?: Date | null; status?: string | null } | null | undefined,
+  policy: { graceDays: number } = { graceDays: 0 },
+): Date | null {
+  if (!sub) return null;
+  if (sub.status === "TRIALING") return sub.trialEndsAt ?? sub.currentPeriodEnd ?? null;
+  return graceDeadline(sub.currentPeriodEnd ?? null, sub.graceEndsAt ?? null, policy.graceDays);
 }
 
 export function isSubscriptionUsable(
