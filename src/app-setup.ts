@@ -47,6 +47,7 @@ export function configureApp(app: INestApplication): void {
     "https://d-arrow-business-ekzy.vercel.app",
     "https://droo-seven.vercel.app",
     "https://new-droo-nu.vercel.app",
+    "https://new-droo.vercel.app",
   ];
   for (const verifiedVercelOrigin of verifiedVercelOrigins) {
     if (!allowedOrigins.includes(verifiedVercelOrigin)) {
