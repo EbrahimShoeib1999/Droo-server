@@ -13,6 +13,7 @@ import { JwtAuthGuard } from "../../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../../entitlements/entitlement.guard.js";
 import { RequireModule } from "../../entitlements/require-module.decorator.js";
+import { RequireFeature } from "../../entitlements/require-feature.decorator.js";
 import { RequirePermission } from "../../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../../common/decorators/response-message.decorator.js";
@@ -48,6 +49,7 @@ const PAYOUT_PARAMS = ["page", "limit", "sort", "ownerId", "from", "to"] as cons
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("real_estate")
 @Controller("real-estate")
+@RequireFeature("real_estate.owners")
 export class OwnerStatementsController {
   constructor(private readonly statements: OwnerStatementsService) {}
 
