@@ -2,6 +2,8 @@ import { Controller, Get, HttpCode, HttpStatus, Post, Query, UseGuards } from "@
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { AutomationService } from "./automation.service.js";
@@ -9,7 +11,8 @@ import { AutomationService } from "./automation.service.js";
 @ApiTags("Automation")
 @ApiBearerAuth("bearer")
 @Controller("automation")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@RequireModule("automation")
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 export class AutomationController {
   constructor(private readonly automation: AutomationService) {}
 

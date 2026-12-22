@@ -17,6 +17,7 @@ import { CurrentUser } from "../../auth/decorators/current-user.decorator.js";
 import { RequirePermission } from "../../auth/decorators/require-permission.decorator.js";
 import { EntitlementGuard } from "../../entitlements/entitlement.guard.js";
 import { RequireModule } from "../../entitlements/require-module.decorator.js";
+import { RequireFeature } from "../../entitlements/require-feature.decorator.js";
 import { parseListQuery } from "../leasing/support/query.js";
 import { CollectionService } from "./collection.service.js";
 import {
@@ -33,6 +34,7 @@ import {
 @Controller("real-estate")
 @RequireModule("real_estate")
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+@RequireFeature("real_estate.collections")
 export class CollectionController {
   constructor(private readonly collection: CollectionService) {}
 

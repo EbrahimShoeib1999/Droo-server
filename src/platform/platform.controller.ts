@@ -7,6 +7,8 @@ import {
   Delete,
   Body,
   Param,
+  HttpCode,
+  HttpStatus,
   Query,
   UseGuards,
   NotFoundException,
@@ -16,7 +18,7 @@ import {
   Request,
 } from "@nestjs/common";
 import * as bcrypt from "bcryptjs";
-import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, Max, IsUrl, IsDateString, MinLength, MaxLength, Length, IsObject, IsEmail, Matches, IsIn } from "class-validator";
+import { IsString, IsOptional, IsEnum, IsBoolean, IsInt, Min, Max, IsUrl, IsDateString, MinLength, MaxLength, Length, IsObject, IsArray, IsEmail, Matches, IsIn } from "class-validator";
 import {
   ApiTags,
   ApiBearerAuth,
@@ -49,6 +51,9 @@ import { Prisma, TaxProfile } from "@prisma/client";
 import { PlatformAuditService } from "./platform-audit.service.js";
 import { PlatformAnalyticsService } from "./platform-analytics.service.js";
 import { EntitlementService, planRank } from "../entitlements/entitlement.service.js";
+import { SubscriptionRequestsService } from "../entitlements/subscription-requests.service.js";
+import { invalidateSubscriptionPolicyCache } from "../entitlements/subscription-policy.js";
+import { FEATURES, LIMIT_LABELS, isKnownFeature, isKnownLimit } from "../entitlements/feature-keys.js";
 import { CORE_MODULE_KEYS, isCoreModule, summarizePlan } from "../entitlements/entitlement-keys.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { ReconciliationService } from "../reconciliation/reconciliation.service.js";
@@ -608,6 +613,25 @@ export class ToggleCompanyModuleDto {
   isEnabled!: boolean;
 }
 
+export class PlanEntitlementBodyDto {
+  @ApiPropertyOptional({
+    description: "Feature keys this module carries on this plan (see the feature registry). Empty means the whole module.",
+    example: ["real_estate.sales", "real_estate.collections"],
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  features?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Numeric limits for this module on this plan, e.g. {"max_custom_modules": 5}. 0 means unlimited.',
+    example: { max_custom_modules: 5 },
+  })
+  @IsOptional()
+  @IsObject()
+  limits?: Record<string, number>;
+}
+
 export class PlatformOverrideDto {
   @ApiProperty({ description: "Target company id.", example: "cmp_abc123def456" })
   @IsString()
@@ -735,6 +759,7 @@ export class PlatformController {
     private readonly audit: PlatformAuditService,
     private readonly analytics: PlatformAnalyticsService,
     private readonly entitlements: EntitlementService,
+    private readonly subscriptionRequests: SubscriptionRequestsService,
     private readonly reconciliation: ReconciliationService,
     private readonly ops: PlatformOpsService,
     private readonly jobs: PlatformJobsService,
@@ -976,6 +1001,12 @@ export class PlatformController {
       create: { key, value },
       update: { value },
     });
+    if (key.startsWith("subscription.")) {
+      // The subscription policy is read on the hot path of every guarded
+      // request; a change to it has to take effect now, not in a minute.
+      invalidateSubscriptionPolicyCache();
+      this.entitlements.invalidateAccessCache();
+    }
     await audit(this.prisma, this.audit, actorOf(req), "PLATFORM_SETTING_UPDATED", "PLATFORM_ADMIN", "PlatformSetting", key, null, { value });
     return row;
   }
@@ -1549,7 +1580,12 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Plan not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("plans/:planId/entitlements/:moduleKey")
-  async addPlanEntitlement(@Request() req: any, @Param("planId") planId: string, @Param("moduleKey") moduleKey: string) {
+  async addPlanEntitlement(
+    @Request() req: any,
+    @Param("planId") planId: string,
+    @Param("moduleKey") moduleKey: string,
+    @Body() body?: PlanEntitlementBodyDto,
+  ) {
     const actor = actorOf(req);
     const plan = await this.prisma.subscriptionPlan.findUnique({ where: { id: planId } });
     if (!plan) {
@@ -1560,14 +1596,52 @@ export class PlatformController {
       throw new NotFoundException("Module not found in catalog");
     }
 
+    // Features are validated against the registry and against the module they
+    // belong to: a plan row that names real_estate.sales on the finance module
+    // would grant nothing and hide the mistake.
+    const features = body?.features;
+    if (features) {
+      for (const key of features) {
+        if (!isKnownFeature(key)) throw new BadRequestException(`Unknown feature: ${key}`);
+        const feature = FEATURES.find((f) => f.key === key);
+        if (feature && feature.moduleKey !== moduleKey) {
+          throw new BadRequestException(`Feature ${key} belongs to module ${feature.moduleKey}, not ${moduleKey}`);
+        }
+      }
+    }
+    const limits = body?.limits;
+    if (limits) {
+      for (const key of Object.keys(limits)) {
+        if (!isKnownLimit(key)) throw new BadRequestException(`Unknown limit key: ${key}`);
+        const value = limits[key];
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+          throw new BadRequestException(`Limit ${key} must be a number of 0 or more (0 means unlimited)`);
+        }
+      }
+    }
+
     const entitlement = await this.prisma.planEntitlement.upsert({
       where: { planId_moduleKey: { planId, moduleKey } },
-      create: { planId, moduleKey, isIncluded: true },
-      update: { isIncluded: true },
+      create: {
+        planId,
+        moduleKey,
+        isIncluded: true,
+        ...(features ? { features } : {}),
+        ...(limits ? { limits: limits as Prisma.InputJsonValue } : {}),
+      },
+      update: {
+        isIncluded: true,
+        ...(features ? { features } : {}),
+        ...(limits ? { limits: limits as Prisma.InputJsonValue } : {}),
+      },
     });
+    // A plan row decides access for every company on the plan.
+    this.entitlements.invalidateAccessCache();
     await audit(this.prisma, this.audit, actor, "PLAN_ENTITLEMENT_ADDED", "ENTITLEMENT", "PlanEntitlement", entitlement.id, null, {
       planId,
       moduleKey,
+      features: features ?? null,
+      limits: limits ?? null,
     });
     return entitlement;
   }
@@ -1594,6 +1668,7 @@ export class PlatformController {
       throw new NotFoundException("Plan entitlement not found");
     }
     await this.prisma.planEntitlement.delete({ where: { planId_moduleKey: { planId, moduleKey } } });
+    this.entitlements.invalidateAccessCache();
     await audit(this.prisma, this.audit, actor, "PLAN_ENTITLEMENT_REMOVED", "ENTITLEMENT", "PlanEntitlement", entitlement.id, null, {
       planId,
       moduleKey,
@@ -2151,12 +2226,181 @@ export class PlatformController {
         updatedAt: new Date(),
       },
     });
+    this.entitlements.invalidateAccessCache(body.companyId);
     await audit(this.prisma, this.audit, actor, "OVERRIDE_CREATE", "ENTITLEMENT", "PlatformModuleOverride", override.id, body.companyId, {
       moduleKey: body.moduleKey,
       overrideType: body.overrideType,
       reason: body.reason,
     });
     return override;
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("overrides.write")
+  @ApiTags("Platform", "Overrides")
+  @ApiOperation({
+    summary: "Revoke a module override",
+    description:
+      "Removes the platform's GRANT or DENY for one module on one company, so the plan decides again. " +
+      "The row is deleted and the decision is audited with what it was.",
+  })
+  @ApiParam({ name: "companyId", description: "Company (tenant) identifier", type: String })
+  @ApiParam({ name: "moduleKey", description: "Module catalog key", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @Delete("overrides/:companyId/:moduleKey")
+  async revokeOverride(
+    @Request() req: any,
+    @Param("companyId") companyId: string,
+    @Param("moduleKey") moduleKey: string,
+  ) {
+    const actor = actorOf(req);
+    const existing = await this.prisma.platformModuleOverride.findUnique({
+      where: { companyId_moduleKey: { companyId, moduleKey } },
+    });
+    if (!existing) {
+      throw new NotFoundException("Override not found");
+    }
+    await this.prisma.platformModuleOverride.delete({
+      where: { companyId_moduleKey: { companyId, moduleKey } },
+    });
+    this.entitlements.invalidateAccessCache(companyId);
+    await audit(
+      this.prisma,
+      this.audit,
+      actor,
+      "OVERRIDE_REVOKED",
+      "ENTITLEMENT",
+      "PlatformModuleOverride",
+      existing.id,
+      companyId,
+      { moduleKey, overrideType: existing.overrideType, reason: existing.reason },
+    );
+    return { revoked: true, companyId, moduleKey };
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("overrides.read")
+  @ApiTags("Platform", "Entitlements")
+  @ApiOperation({
+    summary: "The feature registry and limit keys the backend enforces",
+    description: "What a plan row may name in features and limits, with the module each key belongs to.",
+  })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @Get("features")
+  async listFeatures() {
+    return { features: FEATURES, limits: LIMIT_LABELS };
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("subscriptions.read")
+  @ApiTags("Platform", "Subscriptions")
+  @ApiOperation({
+    summary: "Subscription requests from tenants",
+    description: "Renewals, plan changes and add-on requests waiting for a decision, newest first.",
+  })
+  @ApiQuery({ name: "status", required: false, enum: ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] })
+  @ApiQuery({ name: "page", required: false, type: Number })
+  @ApiQuery({ name: "limit", required: false, type: Number })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: PaginatedApiSuccessEnvelopeDto })
+  @Get("subscription-requests")
+  async listSubscriptionRequests(
+    @Query("status") status?: string,
+    @Query("page") page = "1",
+    @Query("limit") limit = "20",
+  ) {
+    return this.subscriptionRequests.listForPlatform(
+      (status as any) || undefined,
+      parseInt(page, 10) || 1,
+      parseInt(limit, 10) || 20,
+    );
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("subscriptions.write")
+  @ApiTags("Platform", "Subscriptions")
+  @ApiOperation({
+    summary: "Approve a subscription request",
+    description:
+      "Runs the real lifecycle for what was asked: renewal extends the paid period, a plan change moves the " +
+      "plan, an add-on becomes a platform GRANT. Audited.",
+  })
+  @ApiParam({ name: "id", description: "Subscription request id", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @Post("subscription-requests/:id/approve")
+  @HttpCode(HttpStatus.OK)
+  async approveSubscriptionRequest(
+    @Request() req: any,
+    @Param("id") id: string,
+    @Body() body?: { note?: string },
+  ) {
+    const actor = actorOf(req);
+    const result = await this.subscriptionRequests.approve(id, {
+      actorId: actor.actorId,
+      actorEmail: actor.actorEmail,
+      note: body?.note,
+    });
+    await audit(
+      this.prisma,
+      this.audit,
+      actor,
+      "SUBSCRIPTION_REQUEST_APPROVED",
+      "SUBSCRIPTION",
+      "SubscriptionRequest",
+      id,
+      result.request.companyId,
+      { kind: result.request.kind, targetPlanId: result.request.targetPlanId, moduleKey: result.request.moduleKey },
+    );
+    return result;
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("subscriptions.write")
+  @ApiTags("Platform", "Subscriptions")
+  @ApiOperation({ summary: "Reject a subscription request", description: "Closes the request with the platform's reason. Audited." })
+  @ApiParam({ name: "id", description: "Subscription request id", type: String })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @Post("subscription-requests/:id/reject")
+  @HttpCode(HttpStatus.OK)
+  async rejectSubscriptionRequest(
+    @Request() req: any,
+    @Param("id") id: string,
+    @Body() body?: { note?: string },
+  ) {
+    const actor = actorOf(req);
+    const request = await this.subscriptionRequests.reject(id, {
+      actorId: actor.actorId,
+      actorEmail: actor.actorEmail,
+      note: body?.note,
+    });
+    await audit(
+      this.prisma,
+      this.audit,
+      actor,
+      "SUBSCRIPTION_REQUEST_REJECTED",
+      "SUBSCRIPTION",
+      "SubscriptionRequest",
+      id,
+      request.companyId,
+      { kind: request.kind, note: body?.note ?? "" },
+    );
+    return request;
+  }
+
+  @PlatformOnly()
+  @RequirePlatformPermission("subscriptions.read")
+  @ApiTags("Platform", "Subscriptions")
+  @ApiOperation({
+    summary: "Who the period-end policy would close, before it is switched on",
+    description:
+      "Read-only dry run of the subscription period-end rule: every ACTIVE, PAST_DUE or GRACE_PERIOD company " +
+      "whose grace has already run out, with the date it ran out. Nothing is written and nothing is blocked " +
+      "by reading this; the switch itself is PlatformSetting subscription.enforcePeriodEnd.",
+  })
+  @ApiQuery({ name: "limit", required: false, type: Number })
+  @ApiOkResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto })
+  @Get("subscriptions/period-end-dry-run")
+  async periodEndDryRun(@Query("limit") limit = "200") {
+    return this.entitlements.periodEndDryRun(parseInt(limit, 10) || 200);
   }
 
   @PlatformOnly()

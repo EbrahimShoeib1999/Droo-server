@@ -44,6 +44,10 @@ export class StorageController {
     if (file.size > MAX_UPLOAD_BYTES) throw new BadRequestException("File exceeds 25MB");
     if (!user.companyId) throw new ForbiddenException("Company context is required");
 
+    // The quota is checked before a byte is written, against the bytes already
+    // stored for this company, not against what a screen last showed.
+    await this.storage.assertStorageAvailable(user.companyId, file.size);
+
     const key = this.storage.generateKey(
       user.companyId,
       entityType || "general",
@@ -51,6 +55,7 @@ export class StorageController {
       file.originalname,
     );
     await this.storage.saveFile(key, file.buffer, file.mimetype);
+    await this.storage.recordStoredFile(user.companyId, key, file.size);
 
     return {
       key,
@@ -82,6 +87,7 @@ export class StorageController {
     if (!key) throw new BadRequestException("Storage path is required");
     const authorizedKey = await this.storage.requireTenantFile(user.companyId, key);
     await this.storage.deleteFile(authorizedKey);
+    await this.storage.releaseStoredFile(user.companyId, authorizedKey);
     return { deleted: true };
   }
 }

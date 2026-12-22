@@ -2,12 +2,15 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
+import { LIMIT_KEYS } from "../entitlements/feature-keys.js";
 
 @Injectable()
 export class CustomModulesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly entitlements: EntitlementService,
   ) {}
 
   async listDefinitions(companyId: string) {
@@ -18,6 +21,18 @@ export class CustomModulesService {
   }
 
   async upsertDefinition(companyId: string, actorId: string, dto: Record<string, any>) {
+    // A new definition takes one of the plan's slots; editing an existing one
+    // does not. The count is read here, next to the write, so the limit is the
+    // tenant's own usage rather than whatever a screen last displayed.
+    const existing = await this.prisma.customModuleDefinition.findUnique({
+      where: { companyId_key: { companyId, key: dto.key } },
+      select: { id: true },
+    });
+    if (!existing) {
+      const count = await this.prisma.customModuleDefinition.count({ where: { companyId } });
+      await this.entitlements.assertLimit(companyId, LIMIT_KEYS.customModules, count + 1);
+    }
+
     const def = await this.prisma.customModuleDefinition.upsert({
       where: { companyId_key: { companyId, key: dto.key } },
       create: {

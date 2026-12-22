@@ -23,6 +23,7 @@
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --forceExit",
     "test:platform": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-platform.json --runInBand --forceExit",
+    "test:entitlements": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-entitlements.json --runInBand",
     "test:platform:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --forceExit --testPathPatterns=platform",
     "swagger:check": "node scripts/swagger-check.mjs",
     "check:security": "node scripts/check-no-obfuscated-loader.mjs",
