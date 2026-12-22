@@ -5,8 +5,10 @@ import { S3StorageAdapter } from "./s3-storage.adapter.js";
 import { StorageService } from "./storage.service.js";
 import { StorageController } from "./storage.controller.js";
 import { loadEnv } from "../config/env.js";
+import { EntitlementsModule } from "../entitlements/entitlements.module.js";
 
 @Module({
+  imports: [EntitlementsModule],
   controllers: [StorageController],
   providers: [
     LocalStorageAdapter,
