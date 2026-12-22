@@ -1,0 +1,17 @@
+{
+  "testEnvironment": "node",
+  "rootDir": "..",
+  "roots": ["<rootDir>/test"],
+  "testMatch": ["**/entitlements-engine.e2e-spec.ts"],
+  "extensionsToTreatAsEsm": [".ts"],
+  "transform": {
+    "^.+\\.ts$": ["ts-jest", { "tsconfig": "tsconfig.json", "diagnostics": false, "useESM": true }]
+  },
+  "transformIgnorePatterns": [
+    "node_modules/(?!(@nestjs|@nestjs/|@prisma|bcryptjs|uuid|supertest|class-validator|class-transformer|reflect-metadata))"
+  ],
+  "moduleFileExtensions": ["ts", "js", "json"],
+  "resolver": "<rootDir>/jest.resolver.cjs",
+  "clearMocks": true,
+  "testTimeout": 120000
+}
