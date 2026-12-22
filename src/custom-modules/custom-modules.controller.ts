@@ -13,6 +13,9 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { IsBoolean, IsObject, IsOptional, IsString } from "class-validator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequireFeature } from "../entitlements/require-feature.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { CustomModulesService } from "./custom-modules.service.js";
@@ -75,7 +78,8 @@ class UpdateCustomRecordBody {
 @ApiTags("Custom Modules")
 @ApiBearerAuth("bearer")
 @Controller("custom-modules")
-@UseGuards(JwtAuthGuard, PermissionsGuard)
+@RequireModule("custom_modules")
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 export class CustomModulesController {
   constructor(private readonly customModules: CustomModulesService) {}
 
@@ -93,6 +97,7 @@ export class CustomModulesController {
     return this.customModules.upsertDefinition(user.companyId, user.userId || user.id, dto);
   }
 
+  @RequireFeature("custom_modules.records")
   @Get(":moduleKey/records")
   @RequirePermission("custom_modules.view")
   @ApiOperation({ summary: "List records for a custom module" })
@@ -104,6 +109,7 @@ export class CustomModulesController {
     return this.customModules.listRecords(user.companyId, moduleKey, includeArchived === "true");
   }
 
+  @RequireFeature("custom_modules.records")
   @Post(":moduleKey/records")
   @RequirePermission("custom_modules.create")
   @ApiOperation({ summary: "Create a record in a custom module" })
@@ -115,6 +121,7 @@ export class CustomModulesController {
     return this.customModules.createRecord(user.companyId, user.userId || user.id, moduleKey, dto);
   }
 
+  @RequireFeature("custom_modules.records")
   @Patch(":moduleKey/records/:id")
   @RequirePermission("custom_modules.update")
   @ApiOperation({ summary: "Update or archive a custom module record" })
