@@ -15,6 +15,9 @@ import {
   subscriptionBlockReason,
   summarizePlan,
 } from "./entitlement-keys.js";
+import { DEFAULT_SUBSCRIPTION_POLICY, graceDeadline, loadSubscriptionPolicy } from "./subscription-policy.js";
+import type { SubscriptionPolicy } from "./subscription-policy.js";
+import { LIMIT_KEYS, LIMIT_LABELS, FEATURES as FEATURE_REGISTRY, getFeature, moduleOfFeature } from "./feature-keys.js";
 import { enableModuleRow } from "./module-activation.js";
 
 /** Everything the access precedence needs, read once per company. */
@@ -23,7 +26,9 @@ interface AccessContext {
   now: Date;
   company: { status: string | null; deletedAt: Date | null } | null;
   overrides: Map<string, any>;
-  modules: Map<string, { isEnabled: boolean }>;
+  modules: Map<string, { isEnabled: boolean; limits: unknown }>;
+  planEntitlements: Map<string, { isIncluded: boolean; features: string[]; limits: unknown }>;
+  policy: SubscriptionPolicy;
   blockReason: string | null;
 }
 
@@ -88,9 +93,38 @@ export function addBillingPeriods(from: Date, interval: BillingInterval, periods
   return end;
 }
 
+/** A numeric limit out of a JSON column, or undefined when the key is not there. */
+function pickLimit(json: unknown, key: string): number | undefined {
+  if (!json || typeof json !== "object") return undefined;
+  const value = (json as Record<string, unknown>)[key];
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+  return undefined;
+}
+
 @Injectable()
 export class EntitlementService {
+  /**
+   * A very short-lived copy of the access context.
+   *
+   * Every guarded request asks the same four questions (subscription + plan,
+   * company, overrides, tenant toggles). Ten seconds of reuse turns a screen
+   * that fires fifteen requests into four queries instead of sixty, and every
+   * write path in this service drops the copy, so a module switched off is off
+   * on the next request rather than ten seconds later. Under test the cache is
+   * off: a spec that writes a row and then asks is entitled to the truth.
+   */
+  private readonly accessCache = new Map<string, { context: AccessContext; at: number }>();
+  private readonly accessCacheTtlMs: number =
+    process.env.NODE_ENV === "test" ? 0 : Number(process.env.ENTITLEMENT_ACCESS_CACHE_MS ?? 10_000);
+
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Drop the cached context for one company, or for every company. */
+  invalidateAccessCache(companyId?: string): void {
+    if (!companyId) this.accessCache.clear();
+    else this.accessCache.delete(companyId);
+  }
 
   async getSubscription(companyId: string) {
     return this.prisma.subscription.findUnique({
@@ -100,7 +134,7 @@ export class EntitlementService {
   }
 
   /** Deterministic lifecycle validation for a subscription row (null-safe). */
-  validateSubscriptionRow(sub: any, now: Date = new Date()) {
+  validateSubscriptionRow(sub: any, now: Date = new Date(), policy: SubscriptionPolicy = DEFAULT_SUBSCRIPTION_POLICY) {
     if (!sub) {
       return {
         subscriptionId: null,
@@ -114,6 +148,9 @@ export class EntitlementService {
         isCancelled: false,
         isTrialing: false,
         periodEndPassed: false,
+        closesAt: null,
+        policyEnforcesPeriodEnd: policy.enforcePeriodEnd,
+        graceDays: policy.graceDays,
         currentPeriodStart: null,
         currentPeriodEnd: null,
         trialEndsAt: null,
@@ -121,7 +158,10 @@ export class EntitlementService {
         reason: "NO_SUBSCRIPTION",
       };
     }
-    const blockReason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now, sub.trialEndsAt);
+    const blockReason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now, sub.trialEndsAt, {
+      policy,
+      graceEndsAt: sub.graceEndsAt ?? null,
+    });
     const periodEndPassed = !!sub.currentPeriodEnd && sub.currentPeriodEnd <= now;
     return {
       subscriptionId: sub.id,
@@ -132,12 +172,20 @@ export class EntitlementService {
       canAccessModules: blockReason === null,
       isExpired:
         sub.status === "EXPIRED" ||
+        blockReason === "SUBSCRIPTION_PERIOD_ENDED" ||
         (sub.status === "CANCELLED" && periodEndPassed) ||
         (sub.status === "TRIALING" && !!sub.trialEndsAt && sub.trialEndsAt <= now),
       isSuspended: sub.status === "SUSPENDED",
       isCancelled: sub.status === "CANCELLED",
       isTrialing: sub.status === "TRIALING",
       periodEndPassed,
+      // The date the door closes: what a person needs in order to act before it does.
+      closesAt:
+        sub.status === "TRIALING"
+          ? (sub.trialEndsAt ?? sub.currentPeriodEnd ?? null)
+          : graceDeadline(sub.currentPeriodEnd ?? null, sub.graceEndsAt ?? null, policy.graceDays),
+      policyEnforcesPeriodEnd: policy.enforcePeriodEnd,
+      graceDays: policy.graceDays,
       currentPeriodStart: sub.currentPeriodStart ?? null,
       currentPeriodEnd: sub.currentPeriodEnd ?? null,
       trialEndsAt: sub.trialEndsAt ?? null,
@@ -147,8 +195,11 @@ export class EntitlementService {
   }
 
   async validateSubscription(companyId: string) {
-    const sub = await this.getSubscription(companyId);
-    return { companyId, ...this.validateSubscriptionRow(sub) };
+    const [sub, policy] = await Promise.all([
+      this.getSubscription(companyId),
+      loadSubscriptionPolicy(this.prisma),
+    ]);
+    return { companyId, ...this.validateSubscriptionRow(sub, new Date(), policy) };
   }
 
   async hasModuleAccess(companyId: string, moduleKey: string): Promise<boolean> {
@@ -235,7 +286,18 @@ export class EntitlementService {
       optionalAddons: Object.fromEntries(
         OPTIONAL_ADDON_MODULE_KEYS.map((k) => [k, modules[k] ?? false]),
       ) as Record<string, boolean>,
-      statusValidation: this.validateSubscriptionRow(sub),
+      // The finer grain, so a client can render a feature-level paywall without
+      // guessing: same context, no extra reads.
+      features: context
+        ? Object.fromEntries(
+            FEATURE_REGISTRY.map((f) => [f.key, this.explainFeatureWithContext(context, f.key).allowed]),
+          )
+        : {},
+      statusValidation: this.validateSubscriptionRow(
+        sub,
+        new Date(),
+        context?.policy ?? DEFAULT_SUBSCRIPTION_POLICY,
+      ),
     };
   }
 
@@ -245,10 +307,17 @@ export class EntitlementService {
    * company. A caller that explains several modules reuses it.
    */
   private async loadAccessContext(companyId: string, sub?: any): Promise<AccessContext | null> {
+    if (!sub) {
+      const cached = this.accessCache.get(companyId);
+      if (cached && this.accessCacheTtlMs > 0 && Date.now() - cached.at < this.accessCacheTtlMs) {
+        return cached.context;
+      }
+    }
+
     const subscription = sub ?? (await this.getSubscription(companyId));
     if (!subscription) return null;
     const now = new Date();
-    const [company, overrides, companyModules] = await Promise.all([
+    const [company, overrides, companyModules, policy] = await Promise.all([
       this.prisma.company.findUnique({
         where: { id: companyId },
         select: { status: true, deletedAt: true },
@@ -256,22 +325,36 @@ export class EntitlementService {
       this.prisma.platformModuleOverride.findMany({ where: { companyId } }),
       this.prisma.companyModule.findMany({
         where: { companyId },
-        select: { moduleKey: true, isEnabled: true },
+        select: { moduleKey: true, isEnabled: true, limits: true },
       }),
+      loadSubscriptionPolicy(this.prisma),
     ]);
-    return {
+    const planEntitlements = new Map<string, { isIncluded: boolean; features: string[]; limits: unknown }>(
+      ((subscription.plan?.entitlements ?? []) as any[]).map((e: any) => [
+        e.moduleKey,
+        { isIncluded: !!e.isIncluded, features: Array.isArray(e.features) ? e.features : [], limits: e.limits ?? null },
+      ]),
+    );
+    const context: AccessContext = {
       sub: subscription,
       now,
       company,
       overrides: new Map(overrides.map((o: any) => [o.moduleKey, o])),
       modules: new Map(companyModules.map((m: any) => [m.moduleKey, m])),
+      planEntitlements,
+      policy,
       blockReason: subscriptionBlockReason(
         subscription.status,
         subscription.currentPeriodEnd,
         now,
         subscription.trialEndsAt,
+        { policy, graceEndsAt: subscription.graceEndsAt ?? null },
       ),
     };
+    if (!sub && this.accessCacheTtlMs > 0) {
+      this.accessCache.set(companyId, { context, at: Date.now() });
+    }
+    return context;
   }
 
   /** The precedence rules, applied to an already-loaded context. */
@@ -402,17 +485,188 @@ export class EntitlementService {
     });
   }
 
+  // -------------------------------------------------------------------------
+  // Features: the finer grain inside a module
+  // -------------------------------------------------------------------------
+
+  /**
+   * A feature passes only when its module passes, then only when the plan does
+   * not restrict the module to a named feature list.
+   */
+  private explainFeatureWithContext(
+    context: AccessContext,
+    featureKey: string,
+  ): { featureKey: string; moduleKey: string | null; allowed: boolean; reason: string } {
+    const feature = getFeature(featureKey);
+    if (!feature) {
+      return { featureKey, moduleKey: null, allowed: false, reason: "UNKNOWN_FEATURE" };
+    }
+    const moduleAccess = this.explainWithContext(context, feature.moduleKey);
+    if (!moduleAccess.allowed) {
+      return { featureKey, moduleKey: feature.moduleKey, allowed: false, reason: moduleAccess.reason };
+    }
+    // A platform GRANT is a decision about the whole module, features included.
+    if (moduleAccess.reason === "PLATFORM_GRANT") {
+      return { featureKey, moduleKey: feature.moduleKey, allowed: true, reason: "PLATFORM_GRANT" };
+    }
+    const declared = context.planEntitlements.get(feature.moduleKey)?.features ?? [];
+    if (declared.length === 0) {
+      return { featureKey, moduleKey: feature.moduleKey, allowed: true, reason: "MODULE_INCLUDED_WHOLE" };
+    }
+    return declared.includes(featureKey)
+      ? { featureKey, moduleKey: feature.moduleKey, allowed: true, reason: "ALLOWED" }
+      : { featureKey, moduleKey: feature.moduleKey, allowed: false, reason: "FEATURE_NOT_INCLUDED" };
+  }
+
+  async explainFeature(
+    companyId: string,
+    featureKey: string,
+  ): Promise<{ featureKey: string; moduleKey: string | null; allowed: boolean; reason: string }> {
+    const context = await this.loadAccessContext(companyId);
+    if (!context) return { featureKey, moduleKey: moduleOfFeature(featureKey), allowed: false, reason: "NO_SUBSCRIPTION" };
+    return this.explainFeatureWithContext(context, featureKey);
+  }
+
+  /** Every feature the backend enforces, with this company's answer for each. */
+  async getFeatureAccess(companyId: string): Promise<
+    Array<{ featureKey: string; moduleKey: string; allowed: boolean; reason: string }>
+  > {
+    const context = await this.loadAccessContext(companyId);
+    if (!context) {
+      return FEATURE_REGISTRY.map((f) => ({
+        featureKey: f.key,
+        moduleKey: f.moduleKey,
+        allowed: false,
+        reason: "NO_SUBSCRIPTION",
+      }));
+    }
+    return FEATURE_REGISTRY.map((f) => {
+      const explained = this.explainFeatureWithContext(context, f.key);
+      return { featureKey: f.key, moduleKey: f.moduleKey, allowed: explained.allowed, reason: explained.reason };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Usage limits
+  // -------------------------------------------------------------------------
+
+  /**
+   * Where a limit's number comes from, in precedence order: the tenant's own
+   * module row (the platform sets these), then the plan's per-module limits,
+   * then the plan's own columns. Missing everywhere is UNSET, never unlimited.
+   */
+  async resolveLimitFor(
+    companyId: string,
+    key: string,
+  ): Promise<{ key: string; kind: "UNSET" | "UNLIMITED" | "LIMITED"; value: number | null; source: string }> {
+    const context = await this.loadAccessContext(companyId);
+    if (!context) return { key, ...resolveLimit(null), source: "NO_SUBSCRIPTION" };
+
+    const moduleKey = LIMIT_LABELS[key]?.moduleKey ?? null;
+    const fromTenant = pickLimit(context.modules.get(moduleKey ?? "")?.limits, key);
+    if (fromTenant !== undefined) return { key, ...resolveLimit(fromTenant), source: "COMPANY_MODULE" };
+
+    const fromPlanRow = pickLimit(context.planEntitlements.get(moduleKey ?? "")?.limits, key);
+    if (fromPlanRow !== undefined) return { key, ...resolveLimit(fromPlanRow), source: "PLAN_ENTITLEMENT" };
+
+    const plan = context.sub.plan ?? {};
+    const column =
+      key === LIMIT_KEYS.users
+        ? plan.maxUsers
+        : key === LIMIT_KEYS.branches
+          ? plan.maxBranches
+          : key === LIMIT_KEYS.storageMb
+            ? plan.storageQuotaMb
+            : undefined;
+    if (column !== undefined && column !== null) return { key, ...resolveLimit(column), source: "PLAN" };
+
+    return { key, ...resolveLimit(null), source: "UNSET" };
+  }
+
+  /**
+   * Throws PLAN_LIMIT_EXCEEDED when taking one more would pass the limit.
+   * `nextUsage` is what the count becomes if this write lands, so a caller
+   * inside a transaction passes its own in-transaction count.
+   */
+  async assertLimit(
+    companyId: string,
+    key: string,
+    nextUsage: number,
+    message?: string,
+  ): Promise<{ key: string; kind: string; value: number | null; source: string }> {
+    const limit = await this.resolveLimitFor(companyId, key);
+    if (limit.kind !== "LIMITED" || limit.value === null) return limit;
+    if (nextUsage <= limit.value) return limit;
+    const label = LIMIT_LABELS[key]?.name ?? key;
+    throw new ForbiddenException({
+      message:
+        message ??
+        `وصلت لحد ${label} في الخطة الحالية (${limit.value}). ارفع الخطة عشان تزوّد`,
+      code: "PLAN_LIMIT_EXCEEDED",
+      limitKey: key,
+      limit: limit.value,
+      usage: nextUsage,
+      limitSource: limit.source,
+    });
+  }
+
+  /**
+   * Who would be closed if the period-end policy were switched on right now.
+   * Read-only on purpose: the platform looks before it turns the switch.
+   */
+  async periodEndDryRun(limit = 200): Promise<{
+    policy: SubscriptionPolicy;
+    checked: number;
+    wouldBlock: number;
+    companies: Array<Record<string, unknown>>;
+  }> {
+    const policy = await loadSubscriptionPolicy(this.prisma);
+    const now = new Date();
+    const where = { status: { in: ["ACTIVE", "PAST_DUE", "GRACE_PERIOD"] as any } };
+    const [total, rows] = await Promise.all([
+      this.prisma.subscription.count({ where }),
+      this.prisma.subscription.findMany({
+        where,
+        include: { plan: { select: { code: true } }, company: { select: { id: true, name: true, status: true } } },
+        orderBy: { currentPeriodEnd: "asc" },
+        take: Math.max(1, Math.min(1000, limit)),
+      }),
+    ]);
+
+    const companies = (rows as any[]).map((sub) => {
+      const deadline = graceDeadline(sub.currentPeriodEnd ?? null, sub.graceEndsAt ?? null, policy.graceDays);
+      const reason = subscriptionBlockReason(sub.status, sub.currentPeriodEnd, now, sub.trialEndsAt, {
+        policy: { enforcePeriodEnd: true, graceDays: policy.graceDays },
+        graceEndsAt: sub.graceEndsAt ?? null,
+      });
+      return {
+        companyId: sub.companyId,
+        companyName: sub.company?.name ?? null,
+        companyStatus: sub.company?.status ?? null,
+        planCode: sub.plan?.code ?? null,
+        subscriptionStatus: sub.status,
+        currentPeriodEnd: sub.currentPeriodEnd,
+        graceEndsAt: sub.graceEndsAt,
+        closesAt: deadline,
+        daysPastDeadline: deadline ? Math.floor((now.getTime() - deadline.getTime()) / 86_400_000) : null,
+        wouldBlock: reason === "SUBSCRIPTION_PERIOD_ENDED",
+        reason: reason ?? "OK",
+      };
+    });
+
+    return {
+      policy,
+      checked: total,
+      wouldBlock: companies.filter((c) => c.wouldBlock).length,
+      companies,
+    };
+  }
+
   /** Current usage vs plan limits (UNSET = not configured, fail-closed display). */
   async getUsageLimits(companyId: string) {
-    const sub: any = await this.getSubscription(companyId);
-    const plan = sub?.plan ?? null;
-    const limits = {
-      maxUsers: resolveLimit(plan?.maxUsers ?? null),
-      maxBranches: resolveLimit(plan?.maxBranches ?? null),
-      storageQuotaMb: resolveLimit(plan?.storageQuotaMb ?? null),
-    };
-
-    const [users, branches, storageGroups] = await Promise.all([
+    const [sub, policy, users, branches, storageGroups, customModules] = await Promise.all([
+      this.getSubscription(companyId),
+      loadSubscriptionPolicy(this.prisma),
       this.prisma.companyMembership.count({ where: { companyId } }),
       this.prisma.branch.count({ where: { companyId, deletedAt: null } }),
       this.prisma.storageReservation.groupBy({
@@ -420,39 +674,62 @@ export class EntitlementService {
         where: { companyId, status: "COMMITTED" },
         _sum: { sizeBytes: true },
       }),
+      this.prisma.customModuleDefinition.count({ where: { companyId } }),
     ]);
+    const plan: any = (sub as any)?.plan ?? null;
     const storageBytes = Number(storageGroups?.[0]?._sum?.sizeBytes ?? 0);
     const storageMbUsed = storageBytes / (1024 * 1024);
 
-    const check = (key: string, limit: ReturnType<typeof resolveLimit>, usage: number) => ({
+    const [usersLimit, branchesLimit, storageLimit, customModulesLimit] = await Promise.all([
+      this.resolveLimitFor(companyId, LIMIT_KEYS.users),
+      this.resolveLimitFor(companyId, LIMIT_KEYS.branches),
+      this.resolveLimitFor(companyId, LIMIT_KEYS.storageMb),
+      this.resolveLimitFor(companyId, LIMIT_KEYS.customModules),
+    ]);
+
+    const check = (
+      key: string,
+      resolved: { kind: string; value: number | null; source: string },
+      usage: number,
+    ) => ({
       key,
-      limit,
+      limit: { kind: resolved.kind, value: resolved.value },
+      limitSource: resolved.source,
       usage,
       withinLimit:
-        limit.kind === "UNLIMITED" ? true : limit.kind === "LIMITED" ? usage <= (limit.value as number) : null,
-      overLimit:
-        limit.kind === "LIMITED" ? usage > (limit.value as number) : false,
+        resolved.kind === "UNLIMITED"
+          ? true
+          : resolved.kind === "LIMITED"
+            ? usage <= (resolved.value as number)
+            : null,
+      overLimit: resolved.kind === "LIMITED" ? usage > (resolved.value as number) : false,
     });
 
     const checks = [
-      check("users", limits.maxUsers, users),
-      check("branches", limits.maxBranches, branches),
-      check("storageQuotaMb", limits.storageQuotaMb, storageMbUsed),
+      check(LIMIT_KEYS.users, usersLimit, users),
+      check(LIMIT_KEYS.branches, branchesLimit, branches),
+      check(LIMIT_KEYS.storageMb, storageLimit, Math.round(storageMbUsed * 100) / 100),
+      check(LIMIT_KEYS.customModules, customModulesLimit, customModules),
     ];
 
     return {
       companyId,
       plan: plan?.code ?? null,
-      subscriptionStatus: sub?.status ?? null,
-      limits,
+      subscriptionStatus: (sub as any)?.status ?? null,
+      limits: {
+        maxUsers: { kind: usersLimit.kind, value: usersLimit.value },
+        maxBranches: { kind: branchesLimit.kind, value: branchesLimit.value },
+        storageQuotaMb: { kind: storageLimit.kind, value: storageLimit.value },
+        maxCustomModules: { kind: customModulesLimit.kind, value: customModulesLimit.value },
+      },
       quotas: plan
         ? { maxUsers: plan.maxUsers, maxBranches: plan.maxBranches, storageQuotaMb: plan.storageQuotaMb }
         : {},
-      usage: { users, branches, storageBytes, storageQuotaMb: storageMbUsed },
+      usage: { users, branches, storageBytes, storageQuotaMb: storageMbUsed, customModules },
       checks,
       withinLimits: checks.every((c) => c.withinLimit !== false),
       overLimit: checks.some((c) => c.overLimit),
-      statusValidation: this.validateSubscriptionRow(sub),
+      statusValidation: this.validateSubscriptionRow(sub, new Date(), policy),
     };
   }
 
@@ -463,6 +740,7 @@ export class EntitlementService {
    * freshly calculated entitlements. Never deletes rows.
    */
   async recalculateEntitlements(companyId: string, actorUserId?: string) {
+    this.invalidateAccessCache(companyId);
     const sub: any = await this.getSubscription(companyId);
     if (!sub) {
       return {
@@ -515,6 +793,7 @@ export class EntitlementService {
   // -------------------------------------------------------------------------
 
   async activateModule(companyId: string, moduleKey: string, actorUserId?: string) {
+    this.invalidateAccessCache(companyId);
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
     if (!company) throw new NotFoundException("Company not found");
     const module = await this.prisma.moduleCatalog.findUnique({ where: { key: moduleKey } });
@@ -538,17 +817,15 @@ export class EntitlementService {
       (!override.startsAt || override.startsAt <= now) &&
       (!override.expiresAt || override.expiresAt > now);
     if (activeOverride && override.overrideType === "DENY") {
-      // Clearing the platform's DENY is restoring the tenant's own toggle, not a
-      // new grant: it happens whatever the plan includes, otherwise a module
-      // denied once could never be enabled again.
-      await this.prisma.platformModuleOverride.delete({
-        where: { companyId_moduleKey: { companyId, moduleKey } },
-      });
-      return enableModuleRow(this.prisma, {
-        companyId,
+      // A DENY is the platform's own decision about this tenant (an unpaid
+      // module, a stop for abuse). The tenant used to be able to erase it from
+      // its own settings screen, which made every platform denial advisory.
+      // Only the platform route clears it, and that route audits the change.
+      throw new ForbiddenException({
+        message: "الموديول ده موقوف من إدارة المنصة. كلّم الدعم",
+        code: "MODULE_DISABLED",
         moduleKey,
-        actorUserId: actorUserId ?? null,
-        currency: (company as { currency?: string }).currency ?? null,
+        reason: "PLATFORM_DENY",
       });
     }
 
@@ -577,6 +854,7 @@ export class EntitlementService {
   }
 
   async deactivateModule(companyId: string, moduleKey: string, actorUserId?: string) {
+    this.invalidateAccessCache(companyId);
     // D6: core modules are always available; deactivating one is invalid.
     if (isCoreModule(moduleKey)) {
       throw new BadRequestException(
@@ -658,6 +936,7 @@ export class EntitlementService {
   }
 
   async createSubscription(companyId: string, input: CreateSubscriptionInput, actorUserId?: string) {
+    this.invalidateAccessCache(companyId);
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
     if (!company || (company as any).deletedAt) throw new NotFoundException("Company not found");
 
@@ -750,6 +1029,7 @@ export class EntitlementService {
   }
 
   async changeSubscription(companyId: string, input: ChangeSubscriptionInput, actorUserId?: string) {
+    this.invalidateAccessCache(companyId);
     const subscription: any = await this.subscriptionOrThrow(companyId);
     const oldPlanId = subscription.planId;
     const oldStatus = subscription.status as SubscriptionStatus;
@@ -838,6 +1118,7 @@ export class EntitlementService {
   }
 
   async renewSubscription(companyId: string, input: RenewSubscriptionInput, actorUserId?: string) {
+    this.invalidateAccessCache(companyId);
     const subscription: any = await this.subscriptionOrThrow(companyId);
     const interval: BillingInterval = input.billingInterval ?? subscription.billingInterval ?? "MONTHLY";
     const periods = Math.max(1, Math.min(12, Math.trunc(input.periods ?? 1) || 1));
@@ -889,6 +1170,7 @@ export class EntitlementService {
     input: { reason?: string } = {},
     actorUserId?: string,
   ) {
+    this.invalidateAccessCache(companyId);
     const subscription: any = await this.subscriptionOrThrow(companyId);
     const oldStatus = subscription.status as SubscriptionStatus;
     if (oldStatus === newStatus) return subscription;
