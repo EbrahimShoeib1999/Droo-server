@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import {
   IsArray,
   IsBoolean,
@@ -183,15 +185,38 @@ export class ReviewDailyReportBody {
   @Min(1)
   @Max(5)
   managerRating?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  approved?: boolean;
+
+  @IsOptional()
+  @IsString()
+  feedback?: string;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  @Max(5)
+  rating?: number;
 }
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/daily-reports")
 export class DailyReportsController {
   constructor(private readonly service: DailyReportsService) {}
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("people.view")
   async list(
     @CurrentUser() user: any,
@@ -217,12 +242,26 @@ export class DailyReportsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.service.get(user.companyId, id);
   }
 
   @Get("employee/:employeeId/date/:date")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get By Employee And Date (employee/:employeeId/date/:date)", description: "employee/:employeeId/date/:date" })
+@ApiOperation({ summary: "عرض get By Employee And Date (employee/:employeeId/date/:date)", description: "employee/:employeeId/date/:date" })
+
   @RequirePermission("people.view")
   async getByEmployeeAndDate(
     @Param("employeeId") employeeId: string,
@@ -233,6 +272,15 @@ export class DailyReportsController {
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Daily report created")
   async create(@Body() body: CreateDailyReportBody, @CurrentUser() user: any) {
@@ -240,6 +288,14 @@ export class DailyReportsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Daily report updated")
   async update(
@@ -250,7 +306,31 @@ export class DailyReportsController {
     return this.service.update(user.companyId, user.id, id, body, user);
   }
 
+  @Put(":id/review")
+  @RequirePermission("people.manage_employees")
+  @ResponseMessage("Daily report reviewed")
+  async reviewPut(
+    @Param("id") id: string,
+    @Body() body: ReviewDailyReportBody,
+    @CurrentUser() user: any,
+  ) {
+    const normalized = {
+      managerComment: body.managerComment ?? body.feedback,
+      managerRating: body.managerRating ?? body.rating,
+    };
+    return this.service.review(user.companyId, user.id, id, normalized);
+  }
+
   @Post(":id/review")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء review (id/review)", description: ":id/review" })
+@ApiOperation({ summary: "إنشاء review (id/review)", description: ":id/review" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Daily report reviewed")
   async review(
@@ -258,10 +338,22 @@ export class DailyReportsController {
     @Body() body: ReviewDailyReportBody,
     @CurrentUser() user: any,
   ) {
-    return this.service.review(user.companyId, user.id, id, body);
+    const normalized = {
+      managerComment: body.managerComment ?? body.feedback,
+      managerRating: body.managerRating ?? body.rating,
+    };
+    return this.service.review(user.companyId, user.id, id, normalized);
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Daily report deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {

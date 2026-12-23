@@ -11,6 +11,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -39,6 +41,8 @@ const TYPES = [
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/attendance")
 export class AttendanceNotificationsCompatController {
   constructor(private readonly prisma: PrismaService) {}
@@ -56,6 +60,13 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Get("notifications")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (notifications)", description: "notifications" })
+@ApiOperation({ summary: "عرض list (notifications)", description: "notifications" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Attendance notifications listed")
   async list(
@@ -79,6 +90,13 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Get("notifications/unread-count")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض unread Count (notifications/unread-count)", description: "notifications/unread-count" })
+@ApiOperation({ summary: "عرض unread Count (notifications/unread-count)", description: "notifications/unread-count" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Unread attendance notifications counted")
   async unreadCount(@CurrentUser() user: any) {
@@ -89,6 +107,15 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Post("notifications/mark-all-read")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء mark All Read (notifications/mark-all-read)", description: "notifications/mark-all-read" })
+@ApiOperation({ summary: "إنشاء mark All Read (notifications/mark-all-read)", description: "notifications/mark-all-read" })
+
   @RequirePermission("people.view")
   @ResponseMessage("All attendance notifications marked as read")
   async markAllRead(@CurrentUser() user: any) {
@@ -100,6 +127,15 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Post("notifications/bulk")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء bulk Create (notifications/bulk)", description: "notifications/bulk" })
+@ApiOperation({ summary: "إنشاء bulk Create (notifications/bulk)", description: "notifications/bulk" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Attendance notifications created")
   async bulkCreate(@Body() body: any, @CurrentUser() user: any) {
@@ -113,6 +149,15 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Post("notifications")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (notifications)", description: "notifications" })
+@ApiOperation({ summary: "إنشاء create (notifications)", description: "notifications" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Attendance notification created")
   async create(@Body() body: any, @CurrentUser() user: any) {
@@ -154,6 +199,13 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Get("notifications/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get (notifications/:id)", description: "notifications/:id" })
+@ApiOperation({ summary: "عرض get (notifications/:id)", description: "notifications/:id" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Attendance notification fetched")
   async get(@Param("id") id: string, @CurrentUser() user: any) {
@@ -165,6 +217,14 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Patch("notifications/:id/read")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي mark Read (notifications/:id/read)", description: "notifications/:id/read" })
+@ApiOperation({ summary: "تعديل جزئي mark Read (notifications/:id/read)", description: "notifications/:id/read" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Attendance notification marked as read")
   async markRead(@Param("id") id: string, @CurrentUser() user: any) {
@@ -179,6 +239,14 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Put("notifications/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (notifications/:id)", description: "notifications/:id" })
+@ApiOperation({ summary: "تعديل update (notifications/:id)", description: "notifications/:id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Attendance notification updated")
   async update(@Param("id") id: string, @Body() body: any, @CurrentUser() user: any) {
@@ -197,6 +265,14 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Delete("notifications/:id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (notifications/:id)", description: "notifications/:id" })
+@ApiOperation({ summary: "حذف remove (notifications/:id)", description: "notifications/:id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Attendance notification deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
@@ -209,6 +285,13 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Get("notification-preferences")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Preferences (notification-preferences)", description: "notification-preferences" })
+@ApiOperation({ summary: "عرض get Preferences (notification-preferences)", description: "notification-preferences" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Notification preferences fetched")
   async getPreferences(@CurrentUser() user: any) {
@@ -226,6 +309,14 @@ export class AttendanceNotificationsCompatController {
   }
 
   @Patch("notification-preferences")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي update Preferences (notification-preferences)", description: "notification-preferences" })
+@ApiOperation({ summary: "تعديل جزئي update Preferences (notification-preferences)", description: "notification-preferences" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Notification preferences updated")
   async updatePreferences(@Body() body: any, @CurrentUser() user: any) {

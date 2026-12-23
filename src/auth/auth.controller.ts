@@ -16,7 +16,13 @@ import {
   Patch,
 } from "@nestjs/common";
 import type { Request as ExpressRequest, Response as ExpressResponse } from "express";
-import { ApiTags, ApiOperation } from "@nestjs/swagger";
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiTags,
+  ApiBody,
+  ApiResponse,
+} from "@nestjs/swagger";
 import { IsEmail, IsString, MinLength, IsOptional } from "class-validator";
 import { PrismaService } from "../common/prisma.service.js";
 import {
@@ -207,6 +213,41 @@ export class AuthController {
 
   @Post("login")
   @ApiOperation({ summary: "Login and obtain a JWT access token (use for Swagger Authorize)" })
+  @ApiBody({
+    type: LoginDto,
+    examples: {
+      standard: {
+        summary: "Test account login",
+        value: {
+          email: "company-admin@testco.example.com",
+          password: "TestPass123!",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Login successful. Returns accessToken and sets refresh token in httpOnly cookie.",
+    schema: {
+      example: {
+        accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+        user: {
+          id: "usr_12345678",
+          email: "company-admin@testco.example.com",
+          name: "مدير الشركة التجريبي",
+          companyId: "comp_12345678",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Invalid email or password",
+  })
+  @ApiResponse({
+    status: 429,
+    description: "Rate limit exceeded",
+  })
   // Per address + account: a shared office address no longer spends one bucket
   // for everybody, and one account still cannot be brute-forced. The wider
   // per-address bucket catches spraying across many accounts.
@@ -275,7 +316,6 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   async getMe(@Request() req: any) {
-    // the token payload has no avatar; the header reads it, so look it up
     const user = req.user ?? {};
     const id = user.userId || user.id;
     const row = id
@@ -285,12 +325,16 @@ export class AuthController {
         })
       : null;
     return {
+      id,
+      userId: id,
       ...user,
       name: row?.name ?? user.name,
       nameAr: row?.nameAr ?? user.nameAr,
       email: row?.email ?? user.email,
       avatar: row?.avatar ?? "",
       avatarUrl: row?.avatar ?? "",
+      role: user.role,
+      isPlatformAdmin: user.isPlatformAdmin === true,
     };
   }
 

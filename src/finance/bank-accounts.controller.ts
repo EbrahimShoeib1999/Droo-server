@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsEnum, IsNumber, IsOptional, IsString, Min, IsBoolean } from "class-validator";
 import { BankAccountType } from "@prisma/client";
 import { BankAccountsService } from "./bank-accounts.service.js";
@@ -96,11 +98,20 @@ export class UpdateBankAccountBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/bank-accounts")
 export class BankAccountsController {
   constructor(private readonly bankAccountsService: BankAccountsService) {}
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("finance.bank.view")
   async list(
     @CurrentUser() user: any,
@@ -118,12 +129,28 @@ export class BankAccountsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("finance.bank.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.bankAccountsService.findOne(id, user.companyId);
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("finance.bank.manage")
   @ResponseMessage("Bank account created")
   async create(@Body() body: CreateBankAccountBody, @CurrentUser() user: any) {
@@ -135,6 +162,14 @@ export class BankAccountsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("finance.bank.manage")
   @ResponseMessage("Bank account updated")
   async update(@Param("id") id: string, @Body() body: UpdateBankAccountBody, @CurrentUser() user: any) {
@@ -147,6 +182,14 @@ export class BankAccountsController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("finance.bank.manage")
   @ResponseMessage("Bank account deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {

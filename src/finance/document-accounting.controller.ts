@@ -5,6 +5,8 @@ import {
   Post,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsOptional, IsString } from "class-validator";
 import { DocumentAccountingService } from "./document-accounting.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -23,11 +25,22 @@ export class PostDocumentBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/documents")
 export class DocumentAccountingController {
   constructor(private readonly service: DocumentAccountingService) {}
 
   @Post("invoices/:id/post")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء post Invoice (invoices/:id/post)", description: "invoices/:id/post" })
+@ApiOperation({ summary: "إنشاء post Invoice (invoices/:id/post)", description: "invoices/:id/post" })
+
   @RequirePermission("finance.invoices.manage")
   @ResponseMessage("Invoice posted to journal")
   async postInvoice(
@@ -40,6 +53,15 @@ export class DocumentAccountingController {
   }
 
   @Post("bills/:id/post")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء post Bill (bills/:id/post)", description: "bills/:id/post" })
+@ApiOperation({ summary: "إنشاء post Bill (bills/:id/post)", description: "bills/:id/post" })
+
   @RequirePermission("finance.bills.manage")
   @ResponseMessage("Bill posted to journal")
   async postBill(
@@ -52,6 +74,15 @@ export class DocumentAccountingController {
   }
 
   @Post("payments/:id/post")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء post Payment (payments/:id/post)", description: "payments/:id/post" })
+@ApiOperation({ summary: "إنشاء post Payment (payments/:id/post)", description: "payments/:id/post" })
+
   @RequirePermission("finance.payments.manage")
   @ResponseMessage("Payment posted to journal")
   async postPayment(
@@ -64,6 +95,15 @@ export class DocumentAccountingController {
   }
 
   @Post("vouchers/:id/post")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء post Voucher (vouchers/:id/post)", description: "vouchers/:id/post" })
+@ApiOperation({ summary: "إنشاء post Voucher (vouchers/:id/post)", description: "vouchers/:id/post" })
+
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Voucher posted to journal")
   async postVoucher(

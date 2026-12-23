@@ -10,6 +10,8 @@ import {
   Query,
   ForbiddenException,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsArray, IsString, IsOptional, IsIn } from "class-validator";
 import { EmployeesService } from "./employees.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -230,11 +232,22 @@ function withDisplayFields(emp: any) {
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
 
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/employees")
 export class EmployeesController {
   constructor(private readonly employeesService: EmployeesService) {}
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("people.manage_employees")
   async create(@Body() body: CreateEmployeeBody, @CurrentUser() user: any) {
     if (!body.userId) {
@@ -249,6 +262,13 @@ export class EmployeesController {
   }
 
   @Get("check-email")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض check Email (check-email)", description: "check-email" })
+@ApiOperation({ summary: "عرض check Email (check-email)", description: "check-email" })
+
   @RequirePermission("people.view")
   async checkEmail(
     @Query("email") email: string,
@@ -263,6 +283,13 @@ export class EmployeesController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("people.view")
   async findAll(@CurrentUser() user: any) {
     const canManage = user?.permissions?.includes("people.manage_employees");
@@ -280,6 +307,13 @@ export class EmployeesController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     const canManage = user?.permissions?.includes("people.manage_employees");
@@ -292,12 +326,28 @@ export class EmployeesController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("people.manage_employees")
   async update(@Param("id") id: string, @Body() body: UpdateEmployeeBody, @CurrentUser() user: any) {
     return this.employeesService.update(id, body, user.companyId, user.userId || user.id);
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("people.manage_employees")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     await this.employeesService.remove(id, user.companyId, user.userId || user.id);

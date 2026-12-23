@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsArray, IsBoolean, IsEnum, IsNumber, IsOptional, IsString, Min, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { AccountType, JournalEntryStatus } from "@prisma/client";
@@ -187,6 +189,8 @@ export class ReverseJournalEntryBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/journals")
 export class JournalsController {
   constructor(
@@ -195,6 +199,15 @@ export class JournalsController {
   ) {}
 
   @Post("seed")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء seed Defaults (seed)", description: "seed" })
+@ApiOperation({ summary: "إنشاء seed Defaults (seed)", description: "seed" })
+
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Default journals seeded")
   async seedDefaults(@CurrentUser() user: any) {
@@ -202,6 +215,13 @@ export class JournalsController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("finance.journals.view")
   async list(
     @CurrentUser() user: any,
@@ -211,6 +231,15 @@ export class JournalsController {
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Journal created")
   async create(@Body() body: CreateJournalBody, @CurrentUser() user: any) {
@@ -218,6 +247,14 @@ export class JournalsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Journal updated")
   async update(@Param("id") id: string, @Body() body: UpdateJournalBody, @CurrentUser() user: any) {
@@ -226,6 +263,13 @@ export class JournalsController {
 
   // Journal Entries
   @Get("entries")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Entries (entries)", description: "entries" })
+@ApiOperation({ summary: "عرض list Entries (entries)", description: "entries" })
+
   @RequirePermission("finance.journals.view")
   async listEntries(
     @CurrentUser() user: any,
@@ -251,12 +295,28 @@ export class JournalsController {
   }
 
   @Get("entries/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Entry (entries/:id)", description: "entries/:id" })
+@ApiOperation({ summary: "عرض get Entry (entries/:id)", description: "entries/:id" })
+
   @RequirePermission("finance.journals.view")
   async getEntry(@Param("id") id: string, @CurrentUser() user: any) {
     return this.entriesService.get(user.companyId, id);
   }
 
   @Post("entries")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Entry (entries)", description: "entries" })
+@ApiOperation({ summary: "إنشاء create Entry (entries)", description: "entries" })
+
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Journal entry created")
   async createEntry(@Body() body: CreateJournalEntryBody, @CurrentUser() user: any) {
@@ -264,6 +324,14 @@ export class JournalsController {
   }
 
   @Put("entries/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Entry (entries/:id)", description: "entries/:id" })
+@ApiOperation({ summary: "تعديل update Entry (entries/:id)", description: "entries/:id" })
+
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Journal entry updated")
   async updateEntry(@Param("id") id: string, @Body() body: UpdateJournalEntryBody, @CurrentUser() user: any) {
@@ -271,6 +339,15 @@ export class JournalsController {
   }
 
   @Post("entries/:id/post")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء post Entry (entries/:id/post)", description: "entries/:id/post" })
+@ApiOperation({ summary: "إنشاء post Entry (entries/:id/post)", description: "entries/:id/post" })
+
   @RequirePermission("finance.journals.post")
   @ResponseMessage("Journal entry posted")
   async postEntry(
@@ -282,6 +359,15 @@ export class JournalsController {
   }
 
   @Post("entries/:id/reverse")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء reverse Entry (entries/:id/reverse)", description: "entries/:id/reverse" })
+@ApiOperation({ summary: "إنشاء reverse Entry (entries/:id/reverse)", description: "entries/:id/reverse" })
+
   @RequirePermission("finance.journals.reverse")
   @ResponseMessage("Journal entry reversed")
   async reverseEntry(
@@ -293,6 +379,15 @@ export class JournalsController {
   }
 
   @Post("entries/:id/cancel")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء cancel Entry (entries/:id/cancel)", description: "entries/:id/cancel" })
+@ApiOperation({ summary: "إنشاء cancel Entry (entries/:id/cancel)", description: "entries/:id/cancel" })
+
   @RequirePermission("finance.journals.manage")
   @ResponseMessage("Journal entry cancelled")
   async cancelEntry(@Param("id") id: string, @CurrentUser() user: any) {
@@ -301,6 +396,13 @@ export class JournalsController {
   // declared last: a ":id" route above "entries" swallowed the entry list and
   // answered GET /finance/journals/entries with 404 "Journal not found"
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("finance.journals.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.journalsService.get(user.companyId, id);

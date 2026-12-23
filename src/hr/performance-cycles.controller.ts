@@ -8,6 +8,8 @@ import {
   Put,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -27,6 +29,8 @@ import { assertTenantRefs } from "../common/tenant-refs.js";
  */
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("performance-cycles")
 @RequireFeature("hr_core.performance")
 export class PerformanceCyclesController {
@@ -41,6 +45,13 @@ export class PerformanceCyclesController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Performance cycles listed")
   async list(@CurrentUser() user: any) {
@@ -51,6 +62,15 @@ export class PerformanceCyclesController {
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Performance cycle created")
   async create(@Body() body: any, @CurrentUser() user: any) {
@@ -71,6 +91,13 @@ export class PerformanceCyclesController {
   }
 
   @Get("me/appraisals")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض mine (me/appraisals)", description: "me/appraisals" })
+@ApiOperation({ summary: "عرض mine (me/appraisals)", description: "me/appraisals" })
+
   @RequirePermission("people.view")
   @ResponseMessage("My appraisals listed")
   async mine(@CurrentUser() user: any) {
@@ -98,6 +125,13 @@ export class PerformanceCyclesController {
   }
 
   @Get(":id/appraisals")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Appraisals (id/appraisals)", description: ":id/appraisals" })
+@ApiOperation({ summary: "عرض list Appraisals (id/appraisals)", description: ":id/appraisals" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Appraisals listed")
   async listAppraisals(@Param("id") id: string, @CurrentUser() user: any) {
@@ -112,6 +146,14 @@ export class PerformanceCyclesController {
   }
 
   @Put(":id/appraisals/:employeeId")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل save Appraisal (id/appraisals/:employeeId)", description: ":id/appraisals/:employeeId" })
+@ApiOperation({ summary: "تعديل save Appraisal (id/appraisals/:employeeId)", description: ":id/appraisals/:employeeId" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Appraisal saved")
   async saveAppraisal(

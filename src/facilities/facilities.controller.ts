@@ -21,8 +21,9 @@ import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { FacilitiesService } from "./facilities.service.js";
 
 export class CreateFacilityBody {
+  @IsOptional()
   @IsString()
-  name!: string;
+  name?: string;
 
   @IsOptional()
   @IsString()
@@ -176,6 +177,13 @@ export class FacilitiesController {
     return this.fm.createFacility(user.companyId, user.userId || user.id, dto);
   }
 
+  @Get(":id")
+  @RequirePermission("facilities.view")
+  @ApiOperation({ summary: "Get facility by ID" })
+  async getFacility(@CurrentUser() user: any, @Param("id") id: string) {
+    return this.fm.getFacility(user.companyId, id);
+  }
+
   @Patch(":id")
   @RequirePermission("facilities.manage")
   async updateFacility(
@@ -208,6 +216,18 @@ export class FacilitiesController {
   @RequirePermission("facilities.manage")
   async createVendor(@CurrentUser() user: any, @Body() dto: CreateVendorBody) {
     return this.fm.createVendor(user.companyId, dto);
+  }
+
+  @Get("schedules")
+  @RequirePermission("facilities.view")
+  async listSchedulesAlias(@CurrentUser() user: any) {
+    return this.fm.listPmSchedules(user.companyId);
+  }
+
+  @Post("schedules")
+  @RequirePermission("facilities.manage")
+  async createScheduleAlias(@CurrentUser() user: any, @Body() dto: CreatePmScheduleBody) {
+    return this.fm.createPmSchedule(user.companyId, dto);
   }
 
   @Get("pm-schedules")

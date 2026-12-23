@@ -4,11 +4,14 @@ import {
   Get,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Put,
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -56,18 +59,41 @@ export class HrCompatController {
   // ---------------- schedule templates ----------------
 
   @Get("hr/schedule-templates")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (hr/schedule-templates)", description: "hr/schedule-templates" })
+@ApiOperation({ summary: "عرض list (hr/schedule-templates)", description: "hr/schedule-templates" })
+
   @RequirePermission("people.view")
   listTemplates(@CurrentUser() user: any) {
     return this.templates.list(user.companyId);
   }
 
   @Get("hr/schedule-templates/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (hr/schedule-templates/:id)", description: "hr/schedule-templates/:id" })
+@ApiOperation({ summary: "عرض list (hr/schedule-templates/:id)", description: "hr/schedule-templates/:id" })
+
   @RequirePermission("people.view")
   getTemplate(@Param("id") id: string, @CurrentUser() user: any) {
     return this.templates.get(user.companyId, id);
   }
 
   @Post("hr/schedule-templates")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء list (hr/schedule-templates)", description: "hr/schedule-templates" })
+@ApiOperation({ summary: "إنشاء list (hr/schedule-templates)", description: "hr/schedule-templates" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule template created")
   createTemplate(@Body() body: CreateScheduleTemplateBody, @CurrentUser() user: any) {
@@ -75,6 +101,14 @@ export class HrCompatController {
   }
 
   @Put("hr/schedule-templates/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل list (hr/schedule-templates/:id)", description: "hr/schedule-templates/:id" })
+@ApiOperation({ summary: "تعديل list (hr/schedule-templates/:id)", description: "hr/schedule-templates/:id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule template updated")
   updateTemplate(
@@ -89,18 +123,41 @@ export class HrCompatController {
   // ---------------- schedule assignments ----------------
 
   @Get("hr/schedule-assignments")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (hr/schedule-assignments)", description: "hr/schedule-assignments" })
+@ApiOperation({ summary: "عرض list (hr/schedule-assignments)", description: "hr/schedule-assignments" })
+
   @RequirePermission("people.view")
   listAssignments(@CurrentUser() user: any) {
     return this.assignments.list(user.companyId);
   }
 
   @Get("hr/schedule-assignments/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (hr/schedule-assignments/:id)", description: "hr/schedule-assignments/:id" })
+@ApiOperation({ summary: "عرض list (hr/schedule-assignments/:id)", description: "hr/schedule-assignments/:id" })
+
   @RequirePermission("people.view")
   getAssignment(@Param("id") id: string, @CurrentUser() user: any) {
     return this.assignments.get(user.companyId, id);
   }
 
   @Post("hr/schedule-assignments")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء list (hr/schedule-assignments)", description: "hr/schedule-assignments" })
+@ApiOperation({ summary: "إنشاء list (hr/schedule-assignments)", description: "hr/schedule-assignments" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule assignment created")
   createAssignment(@Body() body: CreateScheduleAssignmentBody, @CurrentUser() user: any) {
@@ -108,6 +165,14 @@ export class HrCompatController {
   }
 
   @Put("hr/schedule-assignments/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل list (hr/schedule-assignments/:id)", description: "hr/schedule-assignments/:id" })
+@ApiOperation({ summary: "تعديل list (hr/schedule-assignments/:id)", description: "hr/schedule-assignments/:id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule assignment updated")
   updateAssignment(
@@ -121,18 +186,41 @@ export class HrCompatController {
   // ---------------- lateness policies ----------------
 
   @Get("hr/lateness-policies")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (hr/lateness-policies)", description: "hr/lateness-policies" })
+@ApiOperation({ summary: "عرض list (hr/lateness-policies)", description: "hr/lateness-policies" })
+
   @RequirePermission("people.view")
   listPolicies(@CurrentUser() user: any) {
     return this.policies.list(user.companyId);
   }
 
   @Get("hr/lateness-policies/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (hr/lateness-policies/:id)", description: "hr/lateness-policies/:id" })
+@ApiOperation({ summary: "عرض list (hr/lateness-policies/:id)", description: "hr/lateness-policies/:id" })
+
   @RequirePermission("people.view")
   getPolicy(@Param("id") id: string, @CurrentUser() user: any) {
     return this.policies.get(user.companyId, id);
   }
 
   @Post("hr/lateness-policies")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء list (hr/lateness-policies)", description: "hr/lateness-policies" })
+@ApiOperation({ summary: "إنشاء list (hr/lateness-policies)", description: "hr/lateness-policies" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Lateness policy created")
   createPolicy(@Body() body: CreateLatenessPolicyBody, @CurrentUser() user: any) {
@@ -140,6 +228,14 @@ export class HrCompatController {
   }
 
   @Put("hr/lateness-policies/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل list (hr/lateness-policies/:id)", description: "hr/lateness-policies/:id" })
+@ApiOperation({ summary: "تعديل list (hr/lateness-policies/:id)", description: "hr/lateness-policies/:id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Lateness policy updated")
   updatePolicy(
@@ -153,20 +249,69 @@ export class HrCompatController {
   // ---------------- deduction cases ----------------
 
   @Get("hr/deduction-cases")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (hr/deduction-cases)", description: "hr/deduction-cases" })
+@ApiOperation({ summary: "عرض list (hr/deduction-cases)", description: "hr/deduction-cases" })
+
   @RequirePermission("people.view")
   listCases(@CurrentUser() user: any, @Query("status") status?: string) {
     return this.cases.list(user.companyId, status);
   }
 
   @Get("hr/deduction-cases/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (hr/deduction-cases/:id)", description: "hr/deduction-cases/:id" })
+@ApiOperation({ summary: "عرض list (hr/deduction-cases/:id)", description: "hr/deduction-cases/:id" })
+
   @RequirePermission("people.view")
   getCase(@Param("id") id: string, @CurrentUser() user: any) {
     return this.cases.get(user.companyId, id);
   }
 
+  @Patch("hr/deduction-cases/:id/status")
+  @RequirePermission("people.manage_employees")
+  @ResponseMessage("Deduction case status updated")
+  async updateCaseStatus(
+    @Param("id") id: string,
+    @Body() body: { status: string; note?: string },
+    @CurrentUser() user: any,
+  ) {
+    const actionMap: Record<string, { action: "approve" | "reject" | "post" | "reverse"; atom: string }> = {
+      approved: { action: "approve", atom: "people.decide_deductions" },
+      APPROVED: { action: "approve", atom: "people.decide_deductions" },
+      rejected: { action: "reject", atom: "people.decide_deductions" },
+      REJECTED: { action: "reject", atom: "people.decide_deductions" },
+      posted: { action: "post", atom: "people.post_deductions" },
+      POSTED: { action: "post", atom: "people.post_deductions" },
+      reversed: { action: "reverse", atom: "people.reverse_deductions" },
+      REVERSED: { action: "reverse", atom: "people.reverse_deductions" },
+    };
+    const mapped = actionMap[body?.status];
+    if (!mapped) {
+      return this.cases.get(user.companyId, id);
+    }
+    return this.cases.transition(user.companyId, user.id, id, {
+      action: mapped.action,
+      note: body.note,
+    });
+  }
+
   // ---------------- daily reports ----------------
 
   @Get("daily-reports")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (daily-reports)", description: "daily-reports" })
+@ApiOperation({ summary: "عرض list (daily-reports)", description: "daily-reports" })
+
   @RequirePermission("people.view")
   listDailyReports(
     @CurrentUser() user: any,
@@ -188,6 +333,13 @@ export class HrCompatController {
   }
 
   @Get("daily-reports/attendance/:attendanceId")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Daily Report By Attendance (daily-reports/attendance/:attendanceId)", description: "daily-reports/attendance/:attendanceId" })
+@ApiOperation({ summary: "عرض get Daily Report By Attendance (daily-reports/attendance/:attendanceId)", description: "daily-reports/attendance/:attendanceId" })
+
   @RequirePermission("people.view")
   async getDailyReportByAttendance(
     @Param("attendanceId") attendanceId: string,
@@ -201,6 +353,15 @@ export class HrCompatController {
   }
 
   @Post("daily-reports/today/completed-task")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء append Completed Task (daily-reports/today/completed-task)", description: "daily-reports/today/completed-task" })
+@ApiOperation({ summary: "إنشاء append Completed Task (daily-reports/today/completed-task)", description: "daily-reports/today/completed-task" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Completed task added to today's report")
   async appendCompletedTask(@Body() body: any, @CurrentUser() user: any) {
@@ -236,12 +397,28 @@ export class HrCompatController {
   }
 
   @Get("daily-reports/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض handler (daily-reports/:id)", description: "daily-reports/:id" })
+@ApiOperation({ summary: "عرض handler (daily-reports/:id)", description: "daily-reports/:id" })
+
   @RequirePermission("people.view")
   getDailyReport(@Param("id") id: string, @CurrentUser() user: any) {
     return this.dailyReports.get(user.companyId, id);
   }
 
   @Post("daily-reports")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء handler (daily-reports)", description: "daily-reports" })
+@ApiOperation({ summary: "إنشاء handler (daily-reports)", description: "daily-reports" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Daily report created")
   createDailyReport(@Body() body: CreateDailyReportBody, @CurrentUser() user: any) {

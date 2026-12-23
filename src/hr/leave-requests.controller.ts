@@ -9,6 +9,8 @@ import {
   Query,
   ForbiddenException,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsEnum, IsString, IsOptional } from "class-validator";
 import { LeaveStatus, LeaveType } from "@prisma/client";
 import { LeaveRequestsService } from "./leave-requests.service.js";
@@ -47,11 +49,22 @@ export class UpdateLeaveRequestBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/leave-requests")
 export class LeaveRequestsController {
   constructor(private readonly leaveRequestsService: LeaveRequestsService) {}
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("people.view")
   async create(@Body() body: CreateLeaveRequestBody, @CurrentUser() user: any) {
     const leaveRequest = await this.leaveRequestsService.create(
@@ -63,6 +76,13 @@ export class LeaveRequestsController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("people.view")
   async findAll(
     @CurrentUser() user: any,
@@ -89,6 +109,13 @@ export class LeaveRequestsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     const canApprove = user?.permissions?.includes("people.approve_leave");
@@ -101,6 +128,14 @@ export class LeaveRequestsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("people.approve_leave")
   async update(
     @Param("id") id: string,

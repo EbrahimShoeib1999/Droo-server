@@ -10,6 +10,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsString, IsOptional, IsNumber } from "class-validator";
 import { ActivitiesService } from "./activities.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -99,11 +101,20 @@ export class ReassignActivitiesBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("crm")
+@ApiTags("CRM")
+@ApiBearerAuth("bearer")
 @Controller("crm/activities")
 export class ActivitiesController {
   constructor(private readonly activitiesService: ActivitiesService) {}
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Activities retrieved")
   async findAll(
@@ -116,6 +127,13 @@ export class ActivitiesController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Activity retrieved")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
@@ -123,6 +141,15 @@ export class ActivitiesController {
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("crm.manage_tasks")
   @ResponseMessage("Activity created")
   async create(@Body() body: CreateActivityBody, @CurrentUser() user: any) {
@@ -130,6 +157,14 @@ export class ActivitiesController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("crm.manage_tasks")
   @ResponseMessage("Activity updated")
   async update(
@@ -141,6 +176,14 @@ export class ActivitiesController {
   }
 
   @Patch(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي patch (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل جزئي patch (id)", description: ":id" })
+
   @RequirePermission("crm.manage_tasks")
   @ResponseMessage("Activity updated")
   async patch(
@@ -152,6 +195,15 @@ export class ActivitiesController {
   }
 
   @Post("reassign")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء reassign (reassign)", description: "reassign" })
+@ApiOperation({ summary: "إنشاء reassign (reassign)", description: "reassign" })
+
   @RequirePermission("crm.manage_tasks")
   @ResponseMessage("Activities reassigned")
   async reassign(
@@ -168,6 +220,14 @@ export class ActivitiesController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("crm.delete")
   @ResponseMessage("Activity deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {

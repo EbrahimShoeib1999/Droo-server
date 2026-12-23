@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsOptional, IsString, IsDateString, IsEnum, IsNumber, IsBoolean, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { FiscalPeriodsService, BillingSettingsService, DocumentSequencesService } from "./fiscal-periods.service.js";
@@ -125,6 +127,8 @@ export class UpdateDocumentSequenceBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/periods")
 export class FiscalPeriodsController {
   constructor(
@@ -134,18 +138,40 @@ export class FiscalPeriodsController {
   ) {}
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("finance.fiscal_periods.view")
   async list(@CurrentUser() user: any) {
     return this.periodsService.list(user.companyId);
   }
 
   @Get("settings")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Settings (settings)", description: "settings" })
+@ApiOperation({ summary: "عرض get Settings (settings)", description: "settings" })
+
   @RequirePermission("finance.settings.view")
   async getSettings(@CurrentUser() user: any) {
     return this.settingsService.get(user.companyId);
   }
 
   @Put("settings")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Settings (settings)", description: "settings" })
+@ApiOperation({ summary: "تعديل update Settings (settings)", description: "settings" })
+
   @RequirePermission("finance.settings.manage")
   @ResponseMessage("Billing settings updated")
   async updateSettings(@Body() body: UpdateBillingSettingsBody, @CurrentUser() user: any) {
@@ -154,6 +180,15 @@ export class FiscalPeriodsController {
 
   // Document Sequences
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("finance.fiscal_periods.manage")
   @ResponseMessage("Fiscal period created")
   async create(@Body() body: CreateFiscalPeriodBody, @CurrentUser() user: any) {
@@ -161,6 +196,14 @@ export class FiscalPeriodsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("finance.fiscal_periods.manage")
   @ResponseMessage("Fiscal period updated")
   async update(@Param("id") id: string, @Body() body: UpdateFiscalPeriodBody, @CurrentUser() user: any) {
@@ -168,6 +211,15 @@ export class FiscalPeriodsController {
   }
 
   @Post(":id/close")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء close (id/close)", description: ":id/close" })
+@ApiOperation({ summary: "إنشاء close (id/close)", description: ":id/close" })
+
   @RequirePermission("finance.fiscal_periods.manage")
   @ResponseMessage("Fiscal period closed")
   async close(@Param("id") id: string, @CurrentUser() user: any) {
@@ -176,24 +228,54 @@ export class FiscalPeriodsController {
 
   // Billing Settings
   @Get("sequences")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Sequences (sequences)", description: "sequences" })
+@ApiOperation({ summary: "عرض list Sequences (sequences)", description: "sequences" })
+
   @RequirePermission("finance.sequences.view")
   async listSequences(@CurrentUser() user: any) {
     return this.sequencesService.list(user.companyId);
   }
 
   @Get("sequences/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Sequence (sequences/:id)", description: "sequences/:id" })
+@ApiOperation({ summary: "عرض get Sequence (sequences/:id)", description: "sequences/:id" })
+
   @RequirePermission("finance.sequences.view")
   async getSequence(@Param("id") id: string, @CurrentUser() user: any) {
     return this.sequencesService.get(user.companyId, id);
   }
 
   @Get("sequences/type/:type")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Sequence By Type (sequences/type/:type)", description: "sequences/type/:type" })
+@ApiOperation({ summary: "عرض get Sequence By Type (sequences/type/:type)", description: "sequences/type/:type" })
+
   @RequirePermission("finance.sequences.view")
   async getSequenceByType(@Param("type") type: string, @CurrentUser() user: any) {
     return this.sequencesService.getByType(user.companyId, type);
   }
 
   @Post("sequences")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Sequence (sequences)", description: "sequences" })
+@ApiOperation({ summary: "إنشاء create Sequence (sequences)", description: "sequences" })
+
   @RequirePermission("finance.sequences.manage")
   @ResponseMessage("Document sequence created")
   async createSequence(@Body() body: CreateDocumentSequenceBody, @CurrentUser() user: any) {
@@ -201,6 +283,14 @@ export class FiscalPeriodsController {
   }
 
   @Put("sequences/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Sequence (sequences/:id)", description: "sequences/:id" })
+@ApiOperation({ summary: "تعديل update Sequence (sequences/:id)", description: "sequences/:id" })
+
   @RequirePermission("finance.sequences.manage")
   @ResponseMessage("Document sequence updated")
   async updateSequence(@Param("id") id: string, @Body() body: UpdateDocumentSequenceBody, @CurrentUser() user: any) {
@@ -208,6 +298,15 @@ export class FiscalPeriodsController {
   }
 
   @Post("sequences/next/:type")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء get Next Number (sequences/next/:type)", description: "sequences/next/:type" })
+@ApiOperation({ summary: "إنشاء get Next Number (sequences/next/:type)", description: "sequences/next/:type" })
+
   @RequirePermission("finance.sequences.manage")
   @ResponseMessage("Next sequence number generated")
   async getNextNumber(@Param("type") type: string, @CurrentUser() user: any) {
@@ -217,6 +316,13 @@ export class FiscalPeriodsController {
   // last: a ":id" route above "sequences" answered the sequence list with
   // "fiscal period not found"
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("finance.fiscal_periods.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.periodsService.get(user.companyId, id);

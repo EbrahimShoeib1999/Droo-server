@@ -9,6 +9,8 @@ import {
   UseGuards,
   Query,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsString, IsOptional, IsArray } from "class-validator";
 import { LeadsService } from "./leads.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -173,11 +175,22 @@ export class ConvertLeadBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("crm")
+@ApiTags("CRM")
+@ApiBearerAuth("bearer")
 @Controller("crm/leads")
 export class LeadsController {
   constructor(private readonly leadsService: LeadsService) {}
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("crm.manage_leads")
   @ResponseMessage("Lead created")
   async create(@Body() body: CreateLeadBody, @CurrentUser() user: any) {
@@ -188,6 +201,13 @@ export class LeadsController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Leads listed")
   async findAll(@CurrentUser() user: any) {
@@ -195,6 +215,13 @@ export class LeadsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Lead retrieved")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
@@ -202,6 +229,14 @@ export class LeadsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("crm.manage_leads")
   @ResponseMessage("Lead updated")
   async update(@Param("id") id: string, @Body() body: UpdateLeadBody, @CurrentUser() user: any) {
@@ -209,6 +244,15 @@ export class LeadsController {
   }
 
   @Post(":id/convert")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء convert (id/convert)", description: ":id/convert" })
+@ApiOperation({ summary: "إنشاء convert (id/convert)", description: ":id/convert" })
+
   @RequirePermission("crm.manage_leads")
   @ResponseMessage("Lead converted")
   async convert(@Param("id") id: string, @Body() body: ConvertLeadBody, @CurrentUser() user: any) {
@@ -216,6 +260,14 @@ export class LeadsController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("crm.delete")
   @ResponseMessage("Lead deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {

@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import {
   IsArray,
   IsBoolean,
@@ -115,11 +117,20 @@ export class UpdateEmployeeWorkConfigBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr")
 export class WorkLocationsController {
   constructor(private readonly service: WorkLocationsService) {}
 
   @Get("work-locations")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (work-locations)", description: "work-locations" })
+@ApiOperation({ summary: "عرض list (work-locations)", description: "work-locations" })
+
   @RequirePermission("people.view")
   async list(
     @CurrentUser() user: any,
@@ -137,18 +148,42 @@ export class WorkLocationsController {
   }
 
   @Get("work-locations/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (work-locations/:id)", description: "work-locations/:id" })
+@ApiOperation({ summary: "عرض find One (work-locations/:id)", description: "work-locations/:id" })
+
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.service.get(user.companyId, id);
   }
 
   @Post("work-locations")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (work-locations)", description: "work-locations" })
+@ApiOperation({ summary: "إنشاء create (work-locations)", description: "work-locations" })
+
   @RequirePermission("people.manage_employees")
   async create(@Body() body: CreateWorkLocationBody, @CurrentUser() user: any) {
     return this.service.create(user.companyId, user.id, body);
   }
 
   @Put("work-locations/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (work-locations/:id)", description: "work-locations/:id" })
+@ApiOperation({ summary: "تعديل update (work-locations/:id)", description: "work-locations/:id" })
+
   @RequirePermission("people.manage_employees")
   async update(
     @Param("id") id: string,
@@ -159,18 +194,42 @@ export class WorkLocationsController {
   }
 
   @Delete("work-locations/:id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (work-locations/:id)", description: "work-locations/:id" })
+@ApiOperation({ summary: "حذف remove (work-locations/:id)", description: "work-locations/:id" })
+
   @RequirePermission("people.manage_employees")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     return this.service.remove(user.companyId, user.id, id);
   }
 
   @Get("work-locations/:id/employees")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Employees (work-locations/:id/employees)", description: "work-locations/:id/employees" })
+@ApiOperation({ summary: "عرض list Employees (work-locations/:id/employees)", description: "work-locations/:id/employees" })
+
   @RequirePermission("people.view")
   async listEmployees(@Param("id") id: string, @CurrentUser() user: any) {
     return this.service.listEmployees(user.companyId, id);
   }
 
   @Post("work-locations/:id/employees/:employeeId")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء assign (work-locations/:id/employees/:employeeId)", description: "work-locations/:id/employees/:employeeId" })
+@ApiOperation({ summary: "إنشاء assign (work-locations/:id/employees/:employeeId)", description: "work-locations/:id/employees/:employeeId" })
+
   @RequirePermission("people.manage_employees")
   async assign(
     @Param("id") id: string,
@@ -181,6 +240,14 @@ export class WorkLocationsController {
   }
 
   @Delete("work-locations/:id/employees/:employeeId")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف unassign (work-locations/:id/employees/:employeeId)", description: "work-locations/:id/employees/:employeeId" })
+@ApiOperation({ summary: "حذف unassign (work-locations/:id/employees/:employeeId)", description: "work-locations/:id/employees/:employeeId" })
+
   @RequirePermission("people.manage_employees")
   async unassign(
     @Param("id") id: string,
@@ -191,12 +258,27 @@ export class WorkLocationsController {
   }
 
   @Get("employees/:employeeId/work-config")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Work Config (employees/:employeeId/work-config)", description: "employees/:employeeId/work-config" })
+@ApiOperation({ summary: "عرض get Work Config (employees/:employeeId/work-config)", description: "employees/:employeeId/work-config" })
+
   @RequirePermission("people.view")
   async getWorkConfig(@Param("employeeId") employeeId: string, @CurrentUser() user: any) {
     return this.service.getEmployeeWorkConfig(user.companyId, employeeId);
   }
 
   @Put("employees/:employeeId/work-config")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Work Config (employees/:employeeId/work-config)", description: "employees/:employeeId/work-config" })
+@ApiOperation({ summary: "تعديل update Work Config (employees/:employeeId/work-config)", description: "employees/:employeeId/work-config" })
+
   @RequirePermission("people.manage_employees")
   async updateWorkConfig(
     @Param("employeeId") employeeId: string,

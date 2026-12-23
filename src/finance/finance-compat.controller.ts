@@ -6,6 +6,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -26,6 +28,8 @@ import { DocumentAccountingService } from "./document-accounting.service.js";
  */
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance")
 export class FinanceCompatController {
   constructor(
@@ -36,6 +40,13 @@ export class FinanceCompatController {
   ) {}
 
   @Get("invoices/payments")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Invoice Payments (invoices/payments)", description: "invoices/payments" })
+@ApiOperation({ summary: "عرض list Invoice Payments (invoices/payments)", description: "invoices/payments" })
+
   @RequirePermission("finance.payments.view")
   @ResponseMessage("Invoice payments listed")
   async listInvoicePayments(
@@ -81,6 +92,15 @@ export class FinanceCompatController {
   }
 
   @Post("invoices/payments")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Invoice Payment (invoices/payments)", description: "invoices/payments" })
+@ApiOperation({ summary: "إنشاء create Invoice Payment (invoices/payments)", description: "invoices/payments" })
+
   @RequirePermission("finance.payments.manage")
   @ResponseMessage("Invoice payment recorded")
   async createInvoicePayment(@Body() body: any, @CurrentUser() user: any) {
@@ -88,6 +108,15 @@ export class FinanceCompatController {
   }
 
   @Post("payments")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Payment (payments)", description: "payments" })
+@ApiOperation({ summary: "إنشاء create Payment (payments)", description: "payments" })
+
   @RequirePermission("finance.payments.manage")
   @ResponseMessage("Payment recorded")
   async createPayment(@Body() body: any, @CurrentUser() user: any) {
@@ -99,6 +128,13 @@ export class FinanceCompatController {
   }
 
   @Get("bank-reconciliations/unmatched")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض unmatched (bank-reconciliations/unmatched)", description: "bank-reconciliations/unmatched" })
+@ApiOperation({ summary: "عرض unmatched (bank-reconciliations/unmatched)", description: "bank-reconciliations/unmatched" })
+
   @RequirePermission("finance.bank.view")
   @ResponseMessage("Unmatched statement lines listed")
   async unmatched(
@@ -120,6 +156,13 @@ export class FinanceCompatController {
   }
 
   @Get("documents/default-accounts")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض default Accounts (documents/default-accounts)", description: "documents/default-accounts" })
+@ApiOperation({ summary: "عرض default Accounts (documents/default-accounts)", description: "documents/default-accounts" })
+
   @RequirePermission("finance.reports.view")
   @ResponseMessage("Default accounts")
   async defaultAccounts(@CurrentUser() user: any) {

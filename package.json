@@ -20,6 +20,7 @@
     "db:deploy": "node scripts/vercel-migrate.mjs",
     "check:rbac": "node scripts/verify-rbac-counts.mjs",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed-test-data": "tsx prisma/seed-test-data.ts",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs",
     "test:e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand --forceExit",
     "test:platform": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config test/jest-platform.json --runInBand --forceExit",

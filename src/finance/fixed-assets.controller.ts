@@ -10,6 +10,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsEnum, IsIn, IsNumber, IsOptional, IsString, IsDateString, Min, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { DepreciationMethod } from "@prisma/client";
@@ -141,11 +143,20 @@ export class UpdateFixedAssetBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/fixed-assets")
 export class FixedAssetsController {
   constructor(private readonly fixedAssetsService: FixedAssetsService) {}
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("finance.assets.view")
   async list(
     @CurrentUser() user: any,
@@ -163,12 +174,28 @@ export class FixedAssetsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("finance.assets.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.fixedAssetsService.findOne(id, user.companyId);
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("finance.assets.manage")
   @ResponseMessage("Fixed asset created")
   async create(@Body() body: CreateFixedAssetBody, @CurrentUser() user: any) {
@@ -185,6 +212,14 @@ export class FixedAssetsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("finance.assets.manage")
   @ResponseMessage("Fixed asset updated")
   async update(@Param("id") id: string, @Body() body: UpdateFixedAssetBody, @CurrentUser() user: any) {
@@ -196,6 +231,14 @@ export class FixedAssetsController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("finance.assets.manage")
   @ResponseMessage("Fixed asset deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
@@ -205,6 +248,15 @@ export class FixedAssetsController {
   // an asset recorded before purchase entries existed owes the books an opening
   // entry; this posts it, and a body { fundingSource } says what paid for it
   @Post(":id/post-purchase")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء post Purchase (id/post-purchase)", description: ":id/post-purchase" })
+@ApiOperation({ summary: "إنشاء post Purchase (id/post-purchase)", description: ":id/post-purchase" })
+
   @RequirePermission("finance.assets.manage")
   @ResponseMessage("Asset purchase entry posted")
   async postPurchase(
@@ -220,7 +272,39 @@ export class FixedAssetsController {
     );
   }
 
+  @Post(":id/dispose")
+  @RequirePermission("finance.assets.manage")
+  @ResponseMessage("Fixed asset disposed")
+  async dispose(
+    @Param("id") id: string,
+    @Body() body: { disposalDate?: string; disposalValue?: number; reason?: string },
+    @CurrentUser() user: any,
+  ) {
+    const existing = await this.fixedAssetsService.findOne(id, user.companyId);
+    const note = body?.reason
+      ? `${existing.description ? existing.description + "\n" : ""}Disposed: ${body.reason}`
+      : existing.description ?? undefined;
+    return this.fixedAssetsService.update(
+      id,
+      {
+        status: "DISPOSED",
+        description: note,
+      },
+      user.companyId,
+      user.id ?? user.userId,
+    );
+  }
+
   @Post("depreciation/run")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء run Depreciation (depreciation/run)", description: "depreciation/run" })
+@ApiOperation({ summary: "إنشاء run Depreciation (depreciation/run)", description: "depreciation/run" })
+
   @RequirePermission("finance.assets.manage")
   @ResponseMessage("Depreciation run completed")
   async runDepreciation(

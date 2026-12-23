@@ -10,6 +10,8 @@ import {
   ForbiddenException,
   HttpCode,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsString, IsOptional, IsNumber } from "class-validator";
 import { AttendanceService } from "./attendance.service.js";
 import { ShiftsService } from "./shifts.service.js";
@@ -129,6 +131,8 @@ export class BreakBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/attendance")
 export class AttendanceController {
   constructor(
@@ -137,6 +141,15 @@ export class AttendanceController {
   ) {}
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("people.view")
   async create(@Body() body: CreateAttendanceBody, @CurrentUser() user: any) {
     const attendance = await this.attendanceService.create(
@@ -148,6 +161,13 @@ export class AttendanceController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("people.view")
   async findAll(
     @CurrentUser() user: any,
@@ -175,6 +195,13 @@ export class AttendanceController {
   }
 
   @Get("current")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض current (current)", description: "current" })
+@ApiOperation({ summary: "عرض current (current)", description: "current" })
+
   @RequirePermission("people.view")
   async current(@CurrentUser() user: any) {
     return this.attendanceService.getCurrent(user.companyId, user.userId || user.id);
@@ -182,6 +209,13 @@ export class AttendanceController {
 
   // the screen's numbers for a period, computed here and not in the browser
   @Get("summary")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض summary (summary)", description: "summary" })
+@ApiOperation({ summary: "عرض summary (summary)", description: "summary" })
+
   @RequirePermission("people.view")
   async summary(
     @CurrentUser() user: any,
@@ -205,6 +239,13 @@ export class AttendanceController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     const attendance = await this.attendanceService.findOne(id, user.companyId);
@@ -217,12 +258,30 @@ export class AttendanceController {
   }
 
   @Post("check-in")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء check In (check-in)", description: "check-in" })
+@ApiOperation({ summary: "إنشاء check In (check-in)", description: "check-in" })
+
   @RequirePermission("people.view")
   async checkIn(@Body() body: CheckInBody, @CurrentUser() user: any) {
     return this.attendanceService.checkIn(user.companyId, user, body);
   }
 
   @Post("check-out")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء check Out (check-out)", description: "check-out" })
+@ApiOperation({ summary: "إنشاء check Out (check-out)", description: "check-out" })
+
   @HttpCode(200)
   @RequirePermission("people.view")
   async checkOut(@Body() body: CheckOutBody, @CurrentUser() user: any) {
@@ -230,6 +289,15 @@ export class AttendanceController {
   }
 
   @Post("break")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء break Start (break)", description: "break" })
+@ApiOperation({ summary: "إنشاء break Start (break)", description: "break" })
+
   @HttpCode(200)
   @RequirePermission("people.view")
   async breakStart(@Body() body: BreakBody, @CurrentUser() user: any) {
@@ -237,6 +305,14 @@ export class AttendanceController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("people.correct_attendance")
   async update(@Param("id") id: string, @Body() body: UpdateAttendanceBody, @CurrentUser() user: any) {
     const attendance = await this.attendanceService.update(id, body, user.companyId, user);

@@ -10,6 +10,8 @@ import {
   UseGuards,
   Query,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsString, IsOptional, IsBoolean } from "class-validator";
 import { NotificationsService } from "./notifications.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -53,6 +55,8 @@ export class CreateNotificationBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("crm")
+@ApiTags("CRM")
+@ApiBearerAuth("bearer")
 @Controller("crm/notifications")
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
@@ -67,6 +71,13 @@ export class NotificationsController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Notifications retrieved")
   async findAll(
@@ -85,6 +96,13 @@ export class NotificationsController {
   }
 
   @Get("unread-count")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Unread Count (unread-count)", description: "unread-count" })
+@ApiOperation({ summary: "عرض get Unread Count (unread-count)", description: "unread-count" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Unread count retrieved")
   async getUnreadCount(@CurrentUser() user: any) {
@@ -92,6 +110,15 @@ export class NotificationsController {
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Notification created")
   async create(
@@ -102,6 +129,15 @@ export class NotificationsController {
   }
 
   @Post("mark-all-read")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء mark All As Read (mark-all-read)", description: "mark-all-read" })
+@ApiOperation({ summary: "إنشاء mark All As Read (mark-all-read)", description: "mark-all-read" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("All notifications marked as read")
   async markAllAsRead(@CurrentUser() user: any) {
@@ -109,6 +145,14 @@ export class NotificationsController {
   }
 
   @Patch(":id/read")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي mark As Read Patch (id/read)", description: ":id/read" })
+@ApiOperation({ summary: "تعديل جزئي mark As Read Patch (id/read)", description: ":id/read" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Notification marked as read")
   async markAsReadPatch(
@@ -119,6 +163,14 @@ export class NotificationsController {
   }
 
   @Put(":id/read")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل mark As Read Put (id/read)", description: ":id/read" })
+@ApiOperation({ summary: "تعديل mark As Read Put (id/read)", description: ":id/read" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Notification marked as read")
   async markAsReadPut(
@@ -129,6 +181,14 @@ export class NotificationsController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Notification deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
@@ -141,6 +201,13 @@ export class NotificationsController {
   // matches the caller's own company; it is never an authorization source.
 
   @Get("user-info")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get User Info (user-info)", description: "user-info" })
+@ApiOperation({ summary: "عرض get User Info (user-info)", description: "user-info" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("User info retrieved")
   async getUserInfo(@Query() query: { userId: string; companyId?: string }, @CurrentUser() user: any) {
@@ -148,6 +215,13 @@ export class NotificationsController {
   }
 
   @Get("admins")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Admins (admins)", description: "admins" })
+@ApiOperation({ summary: "عرض get Admins (admins)", description: "admins" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Admin emails retrieved")
   async getAdmins(@Query() query: { companyId?: string }, @CurrentUser() user: any) {
@@ -155,6 +229,13 @@ export class NotificationsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Notification retrieved")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {

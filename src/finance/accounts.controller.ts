@@ -10,6 +10,8 @@ import {
   Res,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import type { Response } from "express";
 import { IsOptional, IsString, IsEnum, IsNumber, IsBoolean, Min, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
@@ -110,11 +112,22 @@ export class UpdateAccountBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/accounts")
 export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
   @Post("seed")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء seed Defaults (seed)", description: "seed" })
+@ApiOperation({ summary: "إنشاء seed Defaults (seed)", description: "seed" })
+
   @RequirePermission("finance.accounts.manage")
   @ResponseMessage("Default chart of accounts seeded")
   async seedDefaults(@CurrentUser() user: any) {
@@ -122,12 +135,26 @@ export class AccountsController {
   }
 
   @Get("tree")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Tree (tree)", description: "tree" })
+@ApiOperation({ summary: "عرض get Tree (tree)", description: "tree" })
+
   @RequirePermission("finance.accounts.view")
   async getTree(@CurrentUser() user: any) {
     return this.accountsService.getTree(user.companyId);
   }
 
   @Get("balance-consistency")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض balance Consistency (balance-consistency)", description: "balance-consistency" })
+@ApiOperation({ summary: "عرض balance Consistency (balance-consistency)", description: "balance-consistency" })
+
   @RequirePermission("finance.accounts.view")
   @ResponseMessage("Account balances checked against the ledger")
   async balanceConsistency(@CurrentUser() user: any) {
@@ -135,6 +162,13 @@ export class AccountsController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("finance.accounts.view")
   async list(
     @CurrentUser() user: any,
@@ -144,12 +178,28 @@ export class AccountsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("finance.accounts.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.accountsService.get(user.companyId, id);
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("finance.accounts.manage")
   @ResponseMessage("Account created")
   async create(
@@ -165,6 +215,14 @@ export class AccountsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("finance.accounts.manage")
   @ResponseMessage("Account updated")
   async update(@Param("id") id: string, @Body() body: UpdateAccountBody, @CurrentUser() user: any) {
@@ -172,6 +230,15 @@ export class AccountsController {
   }
 
   @Post(":id/deactivate")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء deactivate (id/deactivate)", description: ":id/deactivate" })
+@ApiOperation({ summary: "إنشاء deactivate (id/deactivate)", description: ":id/deactivate" })
+
   @RequirePermission("finance.accounts.manage")
   @ResponseMessage("Account deactivated")
   async deactivate(@Param("id") id: string, @CurrentUser() user: any) {

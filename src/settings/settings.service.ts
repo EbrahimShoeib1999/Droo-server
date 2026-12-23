@@ -1,171 +1,230 @@
-import { BadRequestException, NotFoundException, Injectable, Optional } from "@nestjs/common";
+import {
+  BadRequestException,
+  NotFoundException,
+  Injectable,
+} from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
-import { AuditService } from "../audit/audit.service.js";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
-/** WP-10: Company profile schema */
-const companyProfileSchema = z.object({
-  name: z.string().min(2, "Company name is required"),
-  logoUrl: z.string().url("Invalid URL").optional(),
-  address: z.string().min(2, "Address is required"),
-  commercialRegister: z.string().optional(),
-  taxNumber: z.string().optional(),
-  email: z.string().email("Invalid email").optional().or(z.literal("")),
-  phone: z.string().optional(),
-  website: z.string().url("Invalid URL").optional(),
-});
+/**
+ * D-Arrow Settings Service
+ *
+ * API contract (frontend source of truth:
+ * New-Droo/src/features/settings/api/settings-api.ts):
+ *   GET    /settings/company  -> CompanySettings (flat)
+ *   POST   /settings/company  -> body CompanySettings (flat) -> CompanySettings
+ *   GET    /settings/user     -> UserPreferences
+ *
+ * Flat company-settings shape:
+ *   { name, nameAr?, logo?, timezone?, locale?, workWeekStart? }
+ * User preferences:
+ *   { theme?, language?, notifications?: { email, push } }
+ *
+ * Internally, `Company.settings` (Json) keeps a nested structure so other
+ * modules (billing reads companyProfile.currencies.taxes...) keep working.
+ * This service maps between the flat API contract and the nested storage
+ * shape, leniently preserving any extra keys already stored.
+ */
 
-/** WP-10: Currency schema */
-const currencySchema = z.object({
-  code: z.string().length(3, "Currency code must be 3 characters"),
-  symbol: z.string(),
-  name: z.string(),
-  isDefault: z.boolean().default(false),
-});
+/** ---------------------------------------------------------------
+ *  Flat API contract shapes (frontend source of truth).
+ *  --------------------------------------------------------------- */
 
-/** WP-10: Tax setting schema */
-const taxSettingsSchema = z.object({
-  id: z.string(),
-  name: z.string().min(1, "Tax name is required"),
-  rate: z.number().min(0).max(100),
-  isDefault: z.boolean().default(false),
-  isActive: z.boolean().default(true),
-});
+export interface CompanySettings {
+  name: string;
+  nameAr?: string;
+  logo?: string;
+  timezone?: string;
+  locale?: string;
+  workWeekStart?: number;
+}
 
-/** WP-10: Payment method schema */
-const paymentMethodSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  details: z.string().optional(),
-  isActive: z.boolean().default(true),
-});
+export interface UserPreferences {
+  theme?: string;
+  language?: string;
+  notifications?: { email: boolean; push: boolean };
+}
 
-/** WP-10: Notification preferences schema */
-const notificationPreferencesSchema = z.object({
-  emailEnabled: z.boolean().default(true),
-  inAppEnabled: z.boolean().default(true),
-  allowedTypes: z.array(z.string()).default(["task_created", "task_updated", "task_assigned"]),
-});
-
-/** WP-10: Localization schema */
-const localizationSchema = z.object({
-  locale: z.enum(["en", "ar"]).default("en"),
-  timezone: z.string().default("Riyadh"),
-  dateFormat: z.enum(["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"]).default("DD/MM/YYYY"),
-  timeFormat: z.enum(["12h", "24h"]).default("12h"),
-});
-
-/** WP-10: Full company settings schema */
-const companySettingsSchema = z.object({
-  companyProfile: companyProfileSchema,
-  currencies: z.array(currencySchema).min(1, "At least one currency is required"),
-  taxes: z.array(taxSettingsSchema).default([]),
-  paymentMethods: z.array(paymentMethodSchema).default([]),
-  notificationPreferences: notificationPreferencesSchema,
-  localization: localizationSchema,
-});
-
-/** WP-10: Infer types from schemas */
-export type CompanyProfile = z.infer<typeof companyProfileSchema>;
-export type Currency = z.infer<typeof currencySchema>;
-export type TaxSettings = z.infer<typeof taxSettingsSchema>;
-export type PaymentMethod = z.infer<typeof paymentMethodSchema>;
-export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
-export type Localization = z.infer<typeof localizationSchema>;
-export type CompanySettings = z.infer<typeof companySettingsSchema>;
-
-/** WP-10: Create/update company settings DTO (exported for controller use — Gate B1) */
 export interface CreateCompanySettingsDto {
-  companyProfile?: Partial<CompanyProfile>;
-  currencies?: Partial<Currency>[];
-  taxes?: Partial<TaxSettings>[];
-  paymentMethods?: Partial<PaymentMethod>[];
-  notificationPreferences?: Partial<NotificationPreferences>;
-  localization?: Partial<Localization>;
+  name?: string;
+  nameAr?: string;
+  logo?: string;
+  timezone?: string;
+  locale?: string;
+  workWeekStart?: number;
 }
 
-/** WP-10: Response DTO for company settings (exported for controller use — Gate B1) */
-export interface CompanySettingsResponse {
-  companyProfile: CompanyProfile;
-  currencies: Currency[];
-  taxes: TaxSettings[];
-  paymentMethods: PaymentMethod[];
-  notificationPreferences: NotificationPreferences;
-  localization: Localization;
+/** Minimal validation for the flat write body. */
+const CreateCompanySettingsSchema = z
+  .object({
+    name: z.string().min(2, "Company name is required").optional(),
+    nameAr: z.string().optional(),
+    logo: z.string().url("Invalid logo URL").optional().or(z.literal("")),
+    timezone: z.string().optional(),
+    locale: z.string().optional(),
+    workWeekStart: z.number().int().min(1).max(7).optional(),
+  })
+  .strict();
+
+/** ---------------------------------------------------------------
+ *  Internal nested storage shape (preserved for other modules).
+ *  --------------------------------------------------------------- */
+
+interface NestedCompanyProfile {
+  name?: string;
+  nameAr?: string;
+  logoUrl?: string;
+  address?: string;
+  commercialRegister?: string;
+  taxNumber?: string;
+  email?: string;
+  phone?: string;
+  website?: string;
+  [key: string]: unknown;
 }
 
-/** WP-10: Settings service */
+interface NestedLocalization {
+  locale?: string;
+  timezone?: string;
+  dateFormat?: string;
+  timeFormat?: string;
+  [key: string]: unknown;
+}
+
+interface NestedSettings {
+  companyProfile?: NestedCompanyProfile;
+  currencies?: unknown[];
+  taxes?: unknown[];
+  paymentMethods?: unknown[];
+  notificationPreferences?: unknown;
+  localization?: NestedLocalization;
+  workWeekStart?: number;
+  [key: string]: unknown;
+}
+
+const EMPTY_NESTED: NestedSettings = {
+  companyProfile: {},
+  localization: {},
+};
+
+/** ---------------------------------------------------------------
+ *  Mapping helpers
+ *  --------------------------------------------------------------- */
+
+function asNestedSettings(value: unknown): NestedSettings {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as NestedSettings;
+  }
+  return { ...EMPTY_NESTED };
+}
+
+function nestedToFlat(nested: NestedSettings): CompanySettings {
+  const cp = nested.companyProfile ?? {};
+  const loc = nested.localization ?? {};
+  return {
+    name: (typeof cp.name === "string" ? cp.name : "") as string,
+    nameAr:
+      typeof cp.nameAr === "string" && cp.nameAr.length > 0
+        ? cp.nameAr
+        : undefined,
+    logo:
+      typeof cp.logoUrl === "string" && cp.logoUrl.length > 0
+        ? cp.logoUrl
+        : undefined,
+    timezone:
+      typeof loc.timezone === "string" && loc.timezone.length > 0
+        ? loc.timezone
+        : undefined,
+    locale:
+      typeof loc.locale === "string" && loc.locale.length > 0
+        ? loc.locale
+        : undefined,
+    workWeekStart:
+      typeof nested.workWeekStart === "number"
+        ? nested.workWeekStart
+        : undefined,
+  };
+}
+
+function flatToNested(
+  flat: CreateCompanySettingsDto,
+  current: NestedSettings,
+): NestedSettings {
+  const cp: NestedCompanyProfile = {
+    ...(current.companyProfile ?? {}),
+  };
+  const loc: NestedLocalization = {
+    ...(current.localization ?? {}),
+  };
+  if (flat.name !== undefined) cp.name = flat.name;
+  if (flat.nameAr !== undefined) cp.nameAr = flat.nameAr;
+  if (flat.logo !== undefined) cp.logoUrl = flat.logo ?? undefined;
+  if (flat.timezone !== undefined) loc.timezone = flat.timezone;
+  if (flat.locale !== undefined) loc.locale = flat.locale;
+
+  return {
+    ...current,
+    companyProfile: cp,
+    localization: loc,
+    ...(flat.workWeekStart !== undefined
+      ? { workWeekStart: flat.workWeekStart }
+      : {}),
+  };
+}
+
+/** Default flat company settings (used when nothing is stored yet). */
+function getDefaultFlatSettings(): CompanySettings {
+  return {
+    name: "",
+    nameAr: undefined,
+    logo: undefined,
+    timezone: "Asia/Riyadh",
+    locale: "en",
+    workWeekStart: undefined,
+  };
+}
+
+/** Default user preferences (honest defaults; no dedicated storage table). */
+function getDefaultUserPreferences(locale?: string): UserPreferences {
+  return {
+    theme: "light",
+    language: locale || "en",
+    notifications: { email: true, push: true },
+  };
+}
+
+/** ---------------------------------------------------------------
+ *  Settings service
+ *  --------------------------------------------------------------- */
 @Injectable()
 export class SettingsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Get company settings, merging with defaults */
-  async getCompanySettings(companyId: string): Promise<CompanySettingsResponse> {
+  /** Get company settings in the flat API contract shape. */
+  async getCompanySettings(companyId: string): Promise<CompanySettings> {
     const company = await this.prisma.company.findUnique({
       where: { id: companyId },
       select: { settings: true },
     });
 
-    let rawSettings: Record<string, unknown> = {};
-    if (company?.settings) {
-      rawSettings = company.settings as Record<string, unknown>;
-    }
-
-    // Merge with defaults and validate
-    const parsed = companySettingsSchema.safeParse(rawSettings);
-
-    if (!parsed.success) {
-      // Return default settings if validation fails
-      const defaults = this.getDefaultCompanySettings();
-      return defaults;
-    }
-
-    return parsed.data as CompanySettingsResponse;
+    const nested = asNestedSettings(company?.settings ?? undefined);
+    return nestedToFlat(nested);
   }
 
-  /** Get default company settings */
-  private getDefaultCompanySettings(): CompanySettingsResponse {
-    return {
-      companyProfile: {
-        name: "",
-        logoUrl: undefined,
-        address: "",
-        commercialRegister: undefined,
-        taxNumber: undefined,
-        email: "",
-        phone: undefined,
-        website: undefined,
-      },
-      currencies: [
-        {
-          code: "SAR",
-          symbol: "﷼",
-          name: "Saudi Riyal",
-          isDefault: true,
-        },
-      ],
-      taxes: [],
-      paymentMethods: [],
-      notificationPreferences: {
-        emailEnabled: true,
-        inAppEnabled: true,
-        allowedTypes: ["task_created", "task_updated", "task_assigned"],
-      },
-      localization: {
-        locale: "en",
-        timezone: "Riyadh",
-        dateFormat: "DD/MM/YYYY",
-        timeFormat: "12h",
-      },
-    };
-  }
-
-  /** Update company settings (admin only) */
+  /** Update company settings from the flat API contract body. */
   async updateCompanySettings(
     companyId: string,
-    dto: CreateCompanySettingsDto
-  ): Promise<CompanySettingsResponse> {
+    dto: CreateCompanySettingsDto,
+  ): Promise<CompanySettings> {
+    const parsed = CreateCompanySettingsSchema.safeParse(dto);
+    if (!parsed.success) {
+      throw new BadRequestException(
+        "Invalid settings data: " +
+          parsed.error.issues.map((i) => i.message).join(", "),
+      );
+    }
+
     const company = await this.prisma.company.findUnique({
       where: { id: companyId },
     });
@@ -174,34 +233,31 @@ export class SettingsService {
       throw new NotFoundException("Company not found");
     }
 
-    // Get existing settings
-    let currentSettings: Record<string, unknown> = {};
-    if (company.settings) {
-      currentSettings = company.settings as Record<string, unknown>;
-    }
+    const current = asNestedSettings(company.settings);
+    const merged = flatToNested(parsed.data, current);
 
-    // Merge existing with updates
-    const mergedSettings = {
-      ...currentSettings,
-      ...dto,
-    };
-
-    // Validate merged settings
-    const parsed = companySettingsSchema.safeParse(mergedSettings);
-
-    if (!parsed.success) {
-      // Gate B1: zod v4 exposes validation problems via `.issues` (not `.errors`)
-      throw new BadRequestException(
-        "Invalid settings data: " + parsed.error.issues.map((issue) => issue.message).join(", ")
-      );
-    }
-
-    // Persist to Prisma
     await this.prisma.company.update({
       where: { id: companyId },
-      data: { settings: parsed.data as Prisma.InputJsonValue },
+      data: { settings: merged as Prisma.InputJsonValue },
     });
 
-    return parsed.data as CompanySettingsResponse;
+    return nestedToFlat(merged);
+  }
+
+  /** Get user preferences. No dedicated storage table exists; derive honest
+   *  defaults from the user/company context. */
+  async getUserPreferences(
+    userId: string,
+    locale?: string,
+  ): Promise<UserPreferences> {
+    let userLocale = locale;
+    if (!userLocale) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { locale: true },
+      });
+      userLocale = user?.locale ?? undefined;
+    }
+    return getDefaultUserPreferences(userLocale);
   }
 }

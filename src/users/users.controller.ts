@@ -40,13 +40,13 @@ class UpdateRoleBody {
 
 class UpdateStatusBody {
   @IsString()
-  @IsIn(["ACTIVE", "SUSPENDED", "REMOVED"])
+  @IsIn(["ACTIVE", "SUSPENDED", "REMOVED", "DISABLED"])
   status!: string;
 }
 
 class UpdatePortalAccessBody {
   @IsOptional()
-  portalAccess?: string[] | null;
+  portalAccess?: boolean | string[] | null;
 
   @IsOptional()
   portalSubRoles?: Record<string, unknown> | null;
@@ -182,7 +182,10 @@ export class UsersController {
     @Param("id") id: string,
     @Body() body: UpdateStatusBody,
   ) {
-    return this.usersService.updateStatus(user.companyId, user.id, id, body.status);
+    // The frontend may send "DISABLED"; map it to SUSPENDED so the account
+    // is deactivated without data loss.
+    const status = body.status === "DISABLED" ? "SUSPENDED" : body.status;
+    return this.usersService.updateStatus(user.companyId, user.id, id, status);
   }
 
   @Patch(":id/activate")
@@ -207,11 +210,19 @@ export class UsersController {
     @Param("id") id: string,
     @Body() body: UpdatePortalAccessBody,
   ) {
+    // The frontend may send portalAccess as a boolean (true/false) instead of
+    // a string array. A boolean true means "use role defaults", false/null means
+    // "clear custom access". Only a string array is persisted as-is.
+    let portalAccess: string[] | null = null;
+    if (Array.isArray(body.portalAccess)) {
+      portalAccess = body.portalAccess;
+    }
+    // boolean true/false or undefined → null (use role defaults)
     return this.usersService.updatePortalAccess(
       user.companyId,
       user.id,
       id,
-      body.portalAccess ?? null,
+      portalAccess,
       body.portalSubRoles ?? null,
     );
   }

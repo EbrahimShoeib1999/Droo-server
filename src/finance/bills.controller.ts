@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsOptional, IsString, IsEnum, IsNumber, IsDateString, ValidateNested, IsArray, Min } from "class-validator";
 import { Type } from "class-transformer";
 import { BillStatus } from "@prisma/client";
@@ -151,11 +153,22 @@ export class UpdateBillBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/bills")
 export class BillsController {
   constructor(private readonly billsService: BillsService) {}
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("finance.bills.manage")
   @ResponseMessage("Bill created")
   async create(@Body() body: CreateBillBody, @CurrentUser() user: any) {
@@ -174,6 +187,13 @@ export class BillsController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("finance.bills.view")
   async findAll(
     @CurrentUser() user: any,
@@ -195,12 +215,27 @@ export class BillsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("finance.bills.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.billsService.findOne(id, user.companyId);
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("finance.bills.manage")
   @ResponseMessage("Bill updated")
   async update(@Param("id") id: string, @Body() body: UpdateBillBody, @CurrentUser() user: any) {
@@ -213,6 +248,14 @@ export class BillsController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("finance.bills.manage")
   @ResponseMessage("Bill deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
@@ -220,6 +263,15 @@ export class BillsController {
   }
 
   @Post(":id/post")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء post (id/post)", description: ":id/post" })
+@ApiOperation({ summary: "إنشاء post (id/post)", description: ":id/post" })
+
   @RequirePermission("finance.bills.manage")
   @ResponseMessage("Bill posted to journal")
   async post(@Param("id") id: string, @CurrentUser() user: any) {
@@ -227,6 +279,15 @@ export class BillsController {
   }
 
   @Post(":id/cancel")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء cancel (id/cancel)", description: ":id/cancel" })
+@ApiOperation({ summary: "إنشاء cancel (id/cancel)", description: ":id/cancel" })
+
   @RequirePermission("finance.bills.manage")
   @ResponseMessage("Bill cancelled")
   async cancel(@Param("id") id: string, @CurrentUser() user: any) {

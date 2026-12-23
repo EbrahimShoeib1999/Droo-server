@@ -698,6 +698,40 @@ export class ChangeStaffRoleDto {
   role!: string;
 }
 
+export class CreatePlatformStaffDto {
+  @ApiProperty({ description: "Full name of the platform staff member.", example: "Sara Ahmed" })
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  name!: string;
+
+  @ApiProperty({ description: "Login email. Must be unique.", example: "sara@d-arrow.local" })
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+
+  @ApiProperty({
+    description: "Platform role slug.",
+    enum: ["SUPER_ADMIN", "PLATFORM_ADMIN", "AUDITOR", "SUPPORT", "BILLING_ADMIN", "OPERATIONS_ADMIN"],
+    example: "PLATFORM_ADMIN",
+  })
+  @IsString()
+  @IsIn([...PLATFORM_ROLES])
+  role!: string;
+
+  @ApiProperty({ description: "Initial password (minimum 8 characters).", minLength: 8, example: "D-Arrow@2026!Secure" })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  password!: string;
+
+  @ApiPropertyOptional({ description: "Arabic name, when the member uses one.", example: "سارة أحمد" })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  nameAr?: string;
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -782,6 +816,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("analytics")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Analytics (analytics)", description: "analytics" })
+@ApiOperation({ summary: "عرض get Analytics (analytics)", description: "analytics" })
+
   async getAnalytics(@Query("from") from?: string, @Query("to") to?: string) {
     return this.analytics.getOverview(
       dayBound(from, "start"),
@@ -806,6 +847,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("companies")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Companies (companies)", description: "companies" })
+@ApiOperation({ summary: "عرض list Companies (companies)", description: "companies" })
+
   async listCompanies(@Request() req: any, @Query("page") page = "1", @Query("limit") limit = "20", @Query("search") search?: string) {
     const actor = actorOf(req);
     const p = Math.max(1, parseInt(page, 10) || 1);
@@ -840,6 +888,15 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("companies")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Company (companies)", description: "companies" })
+@ApiOperation({ summary: "إنشاء create Company (companies)", description: "companies" })
+
   async createCompany(@Request() req: any, @Body() body: CreateCompanyPlatformDto) {
     const actor = actorOf(req);
     const code = body.code?.trim() ? body.code.trim().toLowerCase() : null;
@@ -974,6 +1031,13 @@ export class PlatformController {
   @ApiTags("Platform", "Settings")
   @ApiOperation({ summary: "Platform defaults", description: "Platform-wide defaults used when creating companies (default currency)." })
   @Get("settings")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Platform Settings (settings)", description: "settings" })
+@ApiOperation({ summary: "عرض get Platform Settings (settings)", description: "settings" })
+
   async getPlatformSettings() {
     const rows = await this.prisma.platformSetting.findMany({ orderBy: { key: "asc" } });
     return {
@@ -987,6 +1051,14 @@ export class PlatformController {
   @ApiTags("Platform", "Settings")
   @ApiOperation({ summary: "Update a platform default", description: "Sets a platform-wide default such as defaultCurrency." })
   @Put("settings/:key")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل set Platform Setting (settings/:key)", description: "settings/:key" })
+@ApiOperation({ summary: "تعديل set Platform Setting (settings/:key)", description: "settings/:key" })
+
   async setPlatformSetting(
     @Param("key") key: string,
     @Body() body: { value: string },
@@ -1027,6 +1099,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("users")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Users (users)", description: "users" })
+@ApiOperation({ summary: "عرض list Users (users)", description: "users" })
+
   async listUsers(
     @Query("page") page = "1",
     @Query("limit") limit = "20",
@@ -1115,6 +1194,13 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("companies/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Company (companies/:id)", description: "companies/:id" })
+@ApiOperation({ summary: "عرض get Company (companies/:id)", description: "companies/:id" })
+
   async getCompany(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({
@@ -1148,6 +1234,14 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Company not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Patch("companies/:id/status")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي change Company Status (companies/:id/status)", description: "companies/:id/status" })
+@ApiOperation({ summary: "تعديل جزئي change Company Status (companies/:id/status)", description: "companies/:id/status" })
+
   async changeCompanyStatus(@Request() req: any, @Param("id") id: string, @Body() body: ChangeCompanyStatusDto) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({ where: { id } });
@@ -1180,6 +1274,14 @@ export class PlatformController {
   @PlatformOnly()
   @RequirePlatformPermission("companies.write")
   @Patch("companies/:id/tax-profile")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي change Company Tax Profile (companies/:id/tax-profile)", description: "companies/:id/tax-profile" })
+@ApiOperation({ summary: "تعديل جزئي change Company Tax Profile (companies/:id/tax-profile)", description: "companies/:id/tax-profile" })
+
   async changeCompanyTaxProfile(@Request() req: any, @Param("id") id: string, @Body() body: ChangeCompanyTaxProfileDto) {
     const actor = actorOf(req);
     // The tax profile decides whether a document claims to be a tax invoice, so
@@ -1214,6 +1316,13 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("companies/:id/entitlements")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Company Entitlements (companies/:id/entitlements)", description: "companies/:id/entitlements" })
+@ApiOperation({ summary: "عرض get Company Entitlements (companies/:id/entitlements)", description: "companies/:id/entitlements" })
+
   async getCompanyEntitlements(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({ where: { id } });
@@ -1238,6 +1347,15 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("reconciliation/:companyId")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء reconcile Company (reconciliation/:companyId)", description: "reconciliation/:companyId" })
+@ApiOperation({ summary: "إنشاء reconcile Company (reconciliation/:companyId)", description: "reconciliation/:companyId" })
+
   async reconcileCompany(@Request() req: any, @Param("companyId") companyId: string, @Query("apply") apply = "false") {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
@@ -1271,6 +1389,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("plans")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Plans (plans)", description: "plans" })
+@ApiOperation({ summary: "عرض list Plans (plans)", description: "plans" })
+
   @ResponseMessage("Plans listed")
   async listPlans() {
     const plans = await this.prisma.subscriptionPlan.findMany({
@@ -1290,6 +1415,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 404, description: "Plan not found", type: ApiErrorResponseDto })
   @Get("plans/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Plan (plans/:id)", description: "plans/:id" })
+@ApiOperation({ summary: "عرض get Plan (plans/:id)", description: "plans/:id" })
+
   @ResponseMessage("Plan retrieved")
   async getPlan(@Param("id") id: string) {
     const plan = await this.prisma.subscriptionPlan.findFirst({
@@ -1310,6 +1442,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 404, description: "Plan not found", type: ApiErrorResponseDto })
   @Get("plans/:id/limits")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Plan Limits (plans/:id/limits)", description: "plans/:id/limits" })
+@ApiOperation({ summary: "عرض get Plan Limits (plans/:id/limits)", description: "plans/:id/limits" })
+
   @ResponseMessage("Plan limits retrieved")
   async getPlanLimits(@Param("id") id: string) {
     const plan = await this.prisma.subscriptionPlan.findFirst({
@@ -1344,6 +1483,15 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 404, description: "Plan not found", type: ApiErrorResponseDto })
   @Post("plans/:id/validate-change")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء validate Plan Change (plans/:id/validate-change)", description: "plans/:id/validate-change" })
+@ApiOperation({ summary: "إنشاء validate Plan Change (plans/:id/validate-change)", description: "plans/:id/validate-change" })
+
   @ResponseMessage("Plan change validated")
   async validatePlanChange(@Param("id") id: string, @Body() body: ValidatePlanChangeDto) {
     const plan = await this.prisma.subscriptionPlan.findFirst({
@@ -1420,6 +1568,15 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Plan code already exists" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("plans")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Plan (plans)", description: "plans" })
+@ApiOperation({ summary: "إنشاء create Plan (plans)", description: "plans" })
+
   async createPlan(@Request() req: any, @Body() body: CreatePlanDto) {
     const actor = actorOf(req);
 
@@ -1503,6 +1660,14 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Plan not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Put("plans/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Plan (plans/:id)", description: "plans/:id" })
+@ApiOperation({ summary: "تعديل update Plan (plans/:id)", description: "plans/:id" })
+
   async updatePlan(@Request() req: any, @Param("id") id: string, @Body() body: UpdatePlanDto) {
     const actor = actorOf(req);
     const plan = await this.prisma.subscriptionPlan.findUnique({ where: { id } });
@@ -1549,6 +1714,14 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Plan not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Delete("plans/:id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف delete Plan (plans/:id)", description: "plans/:id" })
+@ApiOperation({ summary: "حذف delete Plan (plans/:id)", description: "plans/:id" })
+
   async deletePlan(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
     const plan = await this.prisma.subscriptionPlan.findUnique({
@@ -1580,6 +1753,13 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Plan not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("plans/:planId/entitlements/:moduleKey")
+  @ApiResponse({ status: 201, description: "Resource created successfully" })
+  @ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  @ApiResponse({ status: 403, description: "Forbidden" })
+  @ApiResponse({ status: 404, description: "Resource not found" })
+  @ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+  @ApiOperation({ summary: "إنشاء add Plan Entitlement (plans/:planId/entitlements/:moduleKey)", description: "plans/:planId/entitlements/:moduleKey" })
   async addPlanEntitlement(
     @Request() req: any,
     @Param("planId") planId: string,
@@ -1659,6 +1839,14 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Plan entitlement not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Delete("plans/:planId/entitlements/:moduleKey")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove Plan Entitlement (plans/:planId/entitlements/:moduleKey)", description: "plans/:planId/entitlements/:moduleKey" })
+@ApiOperation({ summary: "حذف remove Plan Entitlement (plans/:planId/entitlements/:moduleKey)", description: "plans/:planId/entitlements/:moduleKey" })
+
   async removePlanEntitlement(@Request() req: any, @Param("planId") planId: string, @Param("moduleKey") moduleKey: string) {
     const actor = actorOf(req);
     const entitlement = await this.prisma.planEntitlement.findUnique({
@@ -1692,6 +1880,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("subscriptions")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Subscriptions (subscriptions)", description: "subscriptions" })
+@ApiOperation({ summary: "عرض list Subscriptions (subscriptions)", description: "subscriptions" })
+
   async listSubscriptions(@Query("page") page = "1", @Query("limit") limit = "20") {
     const p = Math.max(1, parseInt(page, 10) || 1);
     const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
@@ -1721,6 +1916,14 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Conflict with current state" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Put("subscriptions/:companyId")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل change Subscription (subscriptions/:companyId)", description: "subscriptions/:companyId" })
+@ApiOperation({ summary: "تعديل change Subscription (subscriptions/:companyId)", description: "subscriptions/:companyId" })
+
   async changeSubscription(@Request() req: any, @Param("companyId") companyId: string, @Body() body: ChangeSubscriptionDto) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
@@ -1816,6 +2019,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("modules")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Modules (modules)", description: "modules" })
+@ApiOperation({ summary: "عرض list Modules (modules)", description: "modules" })
+
   async listModules(@Query("isActive") isActive?: string) {
     const where = isActive !== undefined ? { isActive: isActive === "true" } : {};
     const rows = await this.prisma.moduleCatalog.findMany({
@@ -1839,6 +2049,15 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Module key already exists" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("modules")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Module (modules)", description: "modules" })
+@ApiOperation({ summary: "إنشاء create Module (modules)", description: "modules" })
+
   async createModule(@Request() req: any, @Body() body: UpsertModuleDto) {
     const actor = actorOf(req);
     const existing = await this.prisma.moduleCatalog.findUnique({ where: { key: body.key } });
@@ -1876,6 +2095,14 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Module not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Put("modules/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Module (modules/:id)", description: "modules/:id" })
+@ApiOperation({ summary: "تعديل update Module (modules/:id)", description: "modules/:id" })
+
   async updateModule(@Request() req: any, @Param("id") id: string, @Body() body: Partial<UpsertModuleDto>) {
     const actor = actorOf(req);
     const module = await this.prisma.moduleCatalog.findUnique({ where: { id } });
@@ -1913,6 +2140,14 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Module not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Delete("modules/:id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف delete Module (modules/:id)", description: "modules/:id" })
+@ApiOperation({ summary: "حذف delete Module (modules/:id)", description: "modules/:id" })
+
   async deleteModule(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
     const module = await this.prisma.moduleCatalog.findUnique({
@@ -1950,6 +2185,13 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("company-modules/:companyId")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Company Modules (company-modules/:companyId)", description: "company-modules/:companyId" })
+@ApiOperation({ summary: "عرض list Company Modules (company-modules/:companyId)", description: "company-modules/:companyId" })
+
   async listCompanyModules(@Param("companyId") companyId: string) {
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
     if (!company) {
@@ -1995,6 +2237,15 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Conflict with current state" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("company-modules/:companyId/:moduleKey/enable")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء enable Company Module (company-modules/:companyId/:moduleKey/enable)", description: "company-modules/:companyId/:moduleKey/enable" })
+@ApiOperation({ summary: "إنشاء enable Company Module (company-modules/:companyId/:moduleKey/enable)", description: "company-modules/:companyId/:moduleKey/enable" })
+
   async enableCompanyModule(@Request() req: any, @Param("companyId") companyId: string, @Param("moduleKey") moduleKey: string, @Body() body?: ToggleCompanyModuleDto) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
@@ -2090,6 +2341,15 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Conflict with current state" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("company-modules/:companyId/:moduleKey/disable")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء disable Company Module (company-modules/:companyId/:moduleKey/disable)", description: "company-modules/:companyId/:moduleKey/disable" })
+@ApiOperation({ summary: "إنشاء disable Company Module (company-modules/:companyId/:moduleKey/disable)", description: "company-modules/:companyId/:moduleKey/disable" })
+
   async disableCompanyModule(@Request() req: any, @Param("companyId") companyId: string, @Param("moduleKey") moduleKey: string, @Body() body?: ToggleCompanyModuleDto) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({ where: { id: companyId } });
@@ -2168,6 +2428,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("overrides")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Overrides (overrides)", description: "overrides" })
+@ApiOperation({ summary: "عرض list Overrides (overrides)", description: "overrides" })
+
   async listOverrides(@Query("page") page = "1", @Query("limit") limit = "20") {
     const p = Math.max(1, parseInt(page, 10) || 1);
     const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
@@ -2197,6 +2464,15 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Conflict with current state" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("overrides")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Override (overrides)", description: "overrides" })
+@ApiOperation({ summary: "إنشاء create Override (overrides)", description: "overrides" })
+
   async createOverride(@Request() req: any, @Body() body: PlatformOverrideDto) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({ where: { id: body.companyId } });
@@ -2415,6 +2691,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("audit")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Audit (audit)", description: "audit" })
+@ApiOperation({ summary: "عرض list Audit (audit)", description: "audit" })
+
   async listAudit(@Query("page") page = "1", @Query("limit") limit = "20") {
     return this.audit.list(parseInt(page, 10) || 1, parseInt(limit, 10) || 20);
   }
@@ -2438,6 +2721,14 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Conflict with current state" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Patch("users/:userId/status")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي change User Status (users/:userId/status)", description: "users/:userId/status" })
+@ApiOperation({ summary: "تعديل جزئي change User Status (users/:userId/status)", description: "users/:userId/status" })
+
   async changeUserStatus(
     @Request() req: any,
     @Param("userId") userId: string,
@@ -2491,6 +2782,14 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Conflict with current state" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Patch("users/:userId/role")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي change User Role (users/:userId/role)", description: "users/:userId/role" })
+@ApiOperation({ summary: "تعديل جزئي change User Role (users/:userId/role)", description: "users/:userId/role" })
+
   async changeUserRole(
     @Request() req: any,
     @Param("userId") userId: string,
@@ -2546,6 +2845,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("staff")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Staff (staff)", description: "staff" })
+@ApiOperation({ summary: "عرض list Staff (staff)", description: "staff" })
+
   async listStaff(
     @Query("page") page = "1",
     @Query("limit") limit = "20",
@@ -2573,6 +2879,72 @@ export class PlatformController {
     return { items: rows, total, page: p, limit: l };
   }
 
+  @PlatformOnly()
+  @RequirePlatformPermission("staff.manage")
+  /** @swagger-doc-generated */
+  @ApiTags("Platform", "Staff")
+  @ApiOperation({ summary: "Create a platform staff account", description: "Create a platform staff account. Authentication: Bearer JWT (platform staff only). Required permission: staff.manage." })
+  @ApiBody({ type: CreatePlatformStaffDto, required: true, schema: { example: { name: "Sara Ahmed", email: "sara@d-arrow.local", role: "PLATFORM_ADMIN", password: "D-Arrow@2026!Secure" } } })
+  @ApiCreatedResponse({ description: "Success (envelope { data, message })", type: ApiSuccessEnvelopeDto, schema: { example: { data: { id: "usr_staff_456", name: "Sara Ahmed", email: "sara@d-arrow.local", platformRole: "PLATFORM_ADMIN", isPlatformAdmin: true, createdAt: "2026-12-20T12:00:00.000Z" }, message: "Platform staff created" } } })
+  @ApiResponse({ status: 400, description: "Validation or business-rule failure", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 409, description: "Email already exists", type: ApiErrorResponseDto })
+  @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
+  @Post("staff")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Staff (staff)", description: "staff" })
+@ApiOperation({ summary: "إنشاء create Staff (staff)", description: "staff" })
+
+  async createStaff(@Request() req: any, @Body() body: CreatePlatformStaffDto) {
+    const actor = actorOf(req);
+    const name = body.name.trim();
+    const email = body.email.trim().toLowerCase();
+    if (!name) throw new BadRequestException("Name is required");
+
+    const existing = await this.prisma.user.findUnique({ where: { email }, select: { id: true } });
+    if (existing) throw new ConflictException(`A user with email ${email} already exists`);
+
+    const passwordHash = await bcrypt.hash(body.password, 12);
+    try {
+      const created = await this.prisma.user.create({
+        data: {
+          id: uuidv4(),
+          email,
+          name,
+          nameAr: body.nameAr?.trim() || "",
+          passwordHash,
+          isPlatformAdmin: true,
+          platformRole: body.role,
+          onboardingStatus: "active",
+        },
+        select: {
+          id: true,
+          name: true,
+          nameAr: true,
+          email: true,
+          avatar: true,
+          isPlatformAdmin: true,
+          platformRole: true,
+          createdAt: true,
+        },
+      });
+      await audit(this.prisma, this.audit, actor, "STAFF_CREATED", "SECURITY", "User", created.id, null, {
+        email,
+        platformRole: body.role,
+      });
+      return created;
+    } catch (error: any) {
+      if (error?.code === "P2002") throw new ConflictException(`A user with email ${email} already exists`);
+      throw error;
+    }
+  }
+
   // =========================================================================
   // Platform Sessions (RefreshToken rows for platform staff)
   // =========================================================================
@@ -2589,6 +2961,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("sessions")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Sessions (sessions)", description: "sessions" })
+@ApiOperation({ summary: "عرض list Sessions (sessions)", description: "sessions" })
+
   async listSessions(@Query("page") page = "1", @Query("limit") limit = "20") {
     const p = Math.max(1, parseInt(page, 10) || 1);
     const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
@@ -2628,6 +3007,14 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Delete("sessions/:id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف revoke Session (sessions/:id)", description: "sessions/:id" })
+@ApiOperation({ summary: "حذف revoke Session (sessions/:id)", description: "sessions/:id" })
+
   async revokeSession(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
     const session = await this.prisma.refreshToken.findUnique({ where: { id }, include: { user: { select: { email: true } } } });
@@ -2655,6 +3042,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("impersonation")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Impersonation (impersonation)", description: "impersonation" })
+@ApiOperation({ summary: "عرض list Impersonation (impersonation)", description: "impersonation" })
+
   async listImpersonation(@Query("page") page = "1", @Query("limit") limit = "20") {
     const p = Math.max(1, parseInt(page, 10) || 1);
     const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
@@ -2693,6 +3087,15 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto, schema: { example: { statusCode: 403, message: "Not platform staff or missing required permission" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("impersonation")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء start Impersonation (impersonation)", description: "impersonation" })
+@ApiOperation({ summary: "إنشاء start Impersonation (impersonation)", description: "impersonation" })
+
   async startImpersonation(@Request() req: any, @Body() body: StartImpersonationDto) {
     const actor = actorOf(req);
     if (!body.reason || body.reason.trim().length < 3) {
@@ -2733,6 +3136,15 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("impersonation/:id/stop")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء stop Impersonation (impersonation/:id/stop)", description: "impersonation/:id/stop" })
+@ApiOperation({ summary: "إنشاء stop Impersonation (impersonation/:id/stop)", description: "impersonation/:id/stop" })
+
   async stopImpersonation(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
     const session = await this.prisma.impersonationSession.findUnique({ where: { id } });
@@ -2761,6 +3173,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("onboarding")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Onboarding (onboarding)", description: "onboarding" })
+@ApiOperation({ summary: "عرض get Onboarding (onboarding)", description: "onboarding" })
+
   async getOnboarding(@Query("limit") limit = "100") {
     return this.ops.getOnboarding(Math.min(200, Math.max(1, parseInt(limit, 10) || 100)));
   }
@@ -2776,6 +3195,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("usage")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Usage (usage)", description: "usage" })
+@ApiOperation({ summary: "عرض get Usage (usage)", description: "usage" })
+
   async getUsage(@Query("limit") limit = "100") {
     return this.ops.getUsage(Math.min(200, Math.max(1, parseInt(limit, 10) || 100)));
   }
@@ -2790,6 +3216,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("health")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Health (health)", description: "health" })
+@ApiOperation({ summary: "عرض get Health (health)", description: "health" })
+
   async getHealth() {
     return this.ops.getHealth();
   }
@@ -2807,6 +3240,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("invoices")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Invoices (invoices)", description: "invoices" })
+@ApiOperation({ summary: "عرض list Invoices (invoices)", description: "invoices" })
+
   async listInvoices(@Query("page") page = "1", @Query("limit") limit = "20", @Query("status") status?: string) {
     const p = Math.max(1, parseInt(page, 10) || 1);
     const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
@@ -2861,6 +3301,14 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto, schema: { example: { statusCode: 409, message: "Conflict with current state" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Patch("staff/:id/role")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي change Staff Role (staff/:id/role)", description: "staff/:id/role" })
+@ApiOperation({ summary: "تعديل جزئي change Staff Role (staff/:id/role)", description: "staff/:id/role" })
+
   async changeStaffRole(@Request() req: any, @Param("id") id: string, @Body() body: ChangeStaffRoleDto) {
     const actor = actorOf(req);
     if (id === actor.actorId) {
@@ -2907,6 +3355,14 @@ export class PlatformController {
   @ApiResponse({ status: 409, description: "Conflict with current state", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Patch("staff/:id/status")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي change Staff Status (staff/:id/status)", description: "staff/:id/status" })
+@ApiOperation({ summary: "تعديل جزئي change Staff Status (staff/:id/status)", description: "staff/:id/status" })
+
   async changeStaffStatus(@Request() req: any, @Param("id") id: string, @Body() body: { isActive: boolean }) {
     const actor = actorOf(req);
     if (id === actor.actorId) {
@@ -2929,6 +3385,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("roles")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Roles (roles)", description: "roles" })
+@ApiOperation({ summary: "عرض list Roles (roles)", description: "roles" })
+
   async listRoles() {
     return {
       roles: PLATFORM_ROLES.map((role) => ({
@@ -2953,6 +3416,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("jobs")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Jobs (jobs)", description: "jobs" })
+@ApiOperation({ summary: "عرض list Jobs (jobs)", description: "jobs" })
+
   async listJobs() {
     return { jobs: await this.jobs.listStatuses() };
   }
@@ -2969,6 +3439,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("jobs/runs")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Job Runs (jobs/runs)", description: "jobs/runs" })
+@ApiOperation({ summary: "عرض list Job Runs (jobs/runs)", description: "jobs/runs" })
+
   async listJobRuns(@Query("jobKey") jobKey?: string, @Query("limit") limit = "50") {
     return { items: await this.jobs.listRuns(jobKey, parseInt(limit, 10) || 50) };
   }
@@ -2986,6 +3463,15 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Job not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("jobs/:key/run")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء run Job (jobs/:key/run)", description: "jobs/:key/run" })
+@ApiOperation({ summary: "إنشاء run Job (jobs/:key/run)", description: "jobs/:key/run" })
+
   async runJob(@Request() req: any, @Param("key") key: string) {
     const actor = actorOf(req);
     const result = await this.jobs.runNow(key, actor.actorId);
@@ -3008,6 +3494,15 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Job not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("jobs/:key/enable")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء enable Job (jobs/:key/enable)", description: "jobs/:key/enable" })
+@ApiOperation({ summary: "إنشاء enable Job (jobs/:key/enable)", description: "jobs/:key/enable" })
+
   async enableJob(@Request() req: any, @Param("key") key: string, @Body() body: { enabled: boolean }) {
     const actor = actorOf(req);
     const ok = this.jobs.setEnabled(key, body.enabled);
@@ -3029,6 +3524,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("trials")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Trials (trials)", description: "trials" })
+@ApiOperation({ summary: "عرض list Trials (trials)", description: "trials" })
+
   async listTrials(@Query("page") page = "1", @Query("limit") limit = "20", @Query("status") status?: string) {
     const p = Math.max(1, parseInt(page, 10) || 1);
     const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
@@ -3079,6 +3581,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Get("notifications")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Notifications (notifications)", description: "notifications" })
+@ApiOperation({ summary: "عرض list Notifications (notifications)", description: "notifications" })
+
   async listNotifications(@Query("page") page = "1", @Query("limit") limit = "20", @Query("unread") unread?: string) {
     const p = Math.max(1, parseInt(page, 10) || 1);
     const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
@@ -3103,6 +3612,15 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("notifications/:id/read")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء mark Notification Read (notifications/:id/read)", description: "notifications/:id/read" })
+@ApiOperation({ summary: "إنشاء mark Notification Read (notifications/:id/read)", description: "notifications/:id/read" })
+
   async markNotificationRead(@Param("id") id: string) {
     // update() on a missing row throws P2025, which surfaced as a 500. A
     // notification that is not there is a 404, and the app can say so.
@@ -3123,6 +3641,15 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto })
   @Post("notifications/read-all")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء mark All Notifications Read (notifications/read-all)", description: "notifications/read-all" })
+@ApiOperation({ summary: "إنشاء mark All Notifications Read (notifications/read-all)", description: "notifications/read-all" })
+
   async markAllNotificationsRead() {
     await this.prisma.platformNotification.updateMany({ where: { read: false }, data: { read: true } });
     return { ok: true };
@@ -3143,6 +3670,14 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @ApiResponse({ status: 409, description: "Plan change would drop enabled modules", type: ApiErrorResponseDto })
   @Patch("companies/:id/plan")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي change Company Plan (companies/:id/plan)", description: "companies/:id/plan" })
+@ApiOperation({ summary: "تعديل جزئي change Company Plan (companies/:id/plan)", description: "companies/:id/plan" })
+
   async changeCompanyPlan(@Request() req: any, @Param("id") id: string, @Body() body: ChangeCompanyPlanDto) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({ where: { id } });
@@ -3248,6 +3783,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff", type: ApiErrorResponseDto })
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @Get("companies/:id/usage")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Company Usage (companies/:id/usage)", description: "companies/:id/usage" })
+@ApiOperation({ summary: "عرض get Company Usage (companies/:id/usage)", description: "companies/:id/usage" })
+
   async getCompanyUsage(@Request() req: any, @Param("id") id: string) {
     const actor = actorOf(req);
     const company = await this.prisma.company.findUnique({
@@ -3302,6 +3844,15 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff or missing required permission", type: ApiErrorResponseDto })
   @ApiResponse({ status: 404, description: "Referenced resource not found", type: ApiErrorResponseDto })
   @Post("notifications")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Notification (notifications)", description: "notifications" })
+@ApiOperation({ summary: "إنشاء create Notification (notifications)", description: "notifications" })
+
   async createNotification(@Request() req: any, @Body() body: CreatePlatformNotificationDto) {
     const actor = actorOf(req);
     const audience = body.audience ?? "PLATFORM";
@@ -3365,6 +3916,13 @@ export class PlatformController {
   @ApiResponse({ status: 403, description: "Not platform staff", type: ApiErrorResponseDto })
   @ApiResponse({ status: 404, description: "Company not found", type: ApiErrorResponseDto })
   @Get("companies/:companyId/effective-access")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Company Effective Access (companies/:companyId/effective-access)", description: "companies/:companyId/effective-access" })
+@ApiOperation({ summary: "عرض get Company Effective Access (companies/:companyId/effective-access)", description: "companies/:companyId/effective-access" })
+
   async getCompanyEffectiveAccess(@Param("companyId") companyId: string) {
     const company = await this.prisma.company.findUnique({ where: { id: companyId }, select: { id: true } });
     if (!company) throw new NotFoundException("Company not found");
@@ -3380,6 +3938,13 @@ export class PlatformController {
   @ApiResponse({ status: 401, description: "Missing/invalid bearer token", type: ApiErrorResponseDto })
   @ApiResponse({ status: 403, description: "Not platform staff", type: ApiErrorResponseDto })
   @Get("companies/:companyId/subscription-history")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Company Subscription History (companies/:companyId/subscription-history)", description: "companies/:companyId/subscription-history" })
+@ApiOperation({ summary: "عرض get Company Subscription History (companies/:companyId/subscription-history)", description: "companies/:companyId/subscription-history" })
+
   async getCompanySubscriptionHistory(@Param("companyId") companyId: string) {
     return this.prisma.subscriptionHistory.findMany({
       where: { companyId },
@@ -3401,6 +3966,15 @@ export class PlatformController {
   @ApiResponse({ status: 404, description: "Plan not found", type: ApiErrorResponseDto, schema: { example: { statusCode: 404, message: "Plan not found" } } })
   @ApiResponse({ status: 500, description: "Unexpected server error", type: ApiErrorResponseDto, schema: { example: { statusCode: 500, message: "Unexpected server error" } } })
   @Post("plans/:planId/sync-core")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء sync Plan Core (plans/:planId/sync-core)", description: "plans/:planId/sync-core" })
+@ApiOperation({ summary: "إنشاء sync Plan Core (plans/:planId/sync-core)", description: "plans/:planId/sync-core" })
+
   async syncPlanCore(@Request() req: any, @Param("planId") planId: string) {
     const actor = actorOf(req);
     const plan = await this.prisma.subscriptionPlan.findUnique({ where: { id: planId }, select: { id: true, code: true } });
@@ -3417,5 +3991,61 @@ export class PlatformController {
       coreModules: [...CORE_MODULE_KEYS],
     });
     return { planId, planCode: plan.code, coreModules: [...CORE_MODULE_KEYS] };
+  }
+
+  @Post("companies/:companyId/modules")
+  @RequirePlatformPermission("modules.write")
+  @HttpCode(HttpStatus.OK)
+  @ApiTags("Platform", "Company Modules")
+  @ApiOperation({ summary: "Bulk enable/disable company modules" })
+  async bulkUpdateCompanyModules(
+    @Request() req: any,
+    @Param("companyId") companyId: string,
+    @Body() body: { modules: Record<string, boolean> },
+  ) {
+    const actor = actorOf(req);
+    const company = await this.prisma.company.findUnique({ where: { id: companyId } });
+    if (!company) throw new NotFoundException("Company not found");
+    const entries = Object.entries(body?.modules ?? {});
+    for (const [moduleKey, isEnabled] of entries) {
+      await this.prisma.companyModule.upsert({
+        where: { companyId_moduleKey: { companyId, moduleKey } },
+        create: { companyId, moduleKey, isEnabled: Boolean(isEnabled), updatedByUserId: actor.actorId },
+        update: { isEnabled: Boolean(isEnabled), updatedByUserId: actor.actorId },
+      });
+    }
+    return { companyId, updated: entries.length };
+  }
+
+  @Patch("companies/:companyId/overrides")
+  @RequirePlatformPermission("overrides.write")
+  @HttpCode(HttpStatus.OK)
+  @ApiTags("Platform", "Overrides")
+  @ApiOperation({ summary: "Bulk upsert platform module overrides for a company" })
+  async bulkUpdateCompanyOverrides(
+    @Request() req: any,
+    @Param("companyId") companyId: string,
+    @Body() body: { overrides: Record<string, unknown> },
+  ) {
+    const actor = actorOf(req);
+    const company = await this.prisma.company.findUnique({ where: { id: companyId } });
+    if (!company) throw new NotFoundException("Company not found");
+    const entries = Object.entries(body?.overrides ?? {});
+    for (const [moduleKey, val] of entries) {
+      const overrideType =
+        val === false || val === "DENY" ? "DENY" : "GRANT";
+      await this.prisma.platformModuleOverride.upsert({
+        where: { companyId_moduleKey: { companyId, moduleKey } },
+        create: {
+          companyId,
+          moduleKey,
+          overrideType,
+          reason: "Bulk override update",
+          actorUserId: actor.actorId,
+        },
+        update: { overrideType, reason: "Bulk override update" },
+      });
+    }
+    return { companyId, updated: entries.length };
   }
 }

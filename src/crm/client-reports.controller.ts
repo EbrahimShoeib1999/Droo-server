@@ -10,6 +10,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsString, IsOptional, IsNumber, IsArray } from "class-validator";
 import { ClientReportsService } from "./client-reports.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -133,6 +135,8 @@ export class UpdateClientReportBody {
   status?: string;
 }
 
+@ApiTags("CRM")
+@ApiBearerAuth("bearer")
 @Controller("crm/client-reports")
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("crm")
@@ -140,6 +144,13 @@ export class ClientReportsController {
   constructor(private readonly reportsService: ClientReportsService) {}
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Client reports fetched successfully")
   async findAll(
@@ -161,6 +172,13 @@ export class ClientReportsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find By Id (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find By Id (id)", description: ":id" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Client report fetched successfully")
   async findById(
@@ -172,6 +190,15 @@ export class ClientReportsController {
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Client report created successfully")
   async create(
@@ -187,6 +214,14 @@ export class ClientReportsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Client report updated successfully")
   async update(
@@ -199,6 +234,14 @@ export class ClientReportsController {
   }
 
   @Patch(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي patch (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل جزئي patch (id)", description: ":id" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Client report updated successfully")
   async patch(
@@ -211,6 +254,15 @@ export class ClientReportsController {
   }
 
   @Post(":id/approve")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء approve (id/approve)", description: ":id/approve" })
+@ApiOperation({ summary: "إنشاء approve (id/approve)", description: ":id/approve" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Client report approved successfully")
   async approve(
@@ -226,6 +278,15 @@ export class ClientReportsController {
   }
 
   @Post(":id/share")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء generate Share Link (id/share)", description: ":id/share" })
+@ApiOperation({ summary: "إنشاء generate Share Link (id/share)", description: ":id/share" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Public link created successfully")
   async generateShareLink(
@@ -238,6 +299,15 @@ export class ClientReportsController {
   }
 
   @Post(":id/revoke")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء revoke Share Link (id/revoke)", description: ":id/revoke" })
+@ApiOperation({ summary: "إنشاء revoke Share Link (id/revoke)", description: ":id/revoke" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Public link revoked successfully")
   async revokeShareLink(
@@ -249,6 +319,14 @@ export class ClientReportsController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("crm.delete")
   @ResponseMessage("Client report deleted successfully")
   async remove(
@@ -275,6 +353,13 @@ export class PublicClientReportsController {
   constructor(private readonly reportsService: ClientReportsService) {}
 
   @Get(":token")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get By Token (token)", description: ":token" })
+@ApiOperation({ summary: "عرض get By Token (token)", description: ":token" })
+
   @RateLimit({ max: 30, windowSeconds: 60 })
   @ResponseMessage("Public client report loaded")
   async getByToken(@Param("token") token: string) {

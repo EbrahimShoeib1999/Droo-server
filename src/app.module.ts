@@ -33,6 +33,7 @@ import { PayrollModule } from "./payroll/payroll.module.js";
 import { WhatsAppModule } from "./whatsapp/whatsapp.module.js";
 import { SalesModule } from "./real-estate/sales/sales.module.js";
 import { RealEstateReportsModule } from "./real-estate/reports/real-estate-reports.module.js";
+import { SupportModule } from "./support/support.module.js";
 import { PrismaModule } from "./common/prisma.module.js";
 
 @Module({
@@ -72,6 +73,7 @@ import { PrismaModule } from "./common/prisma.module.js";
     WhatsAppModule,
     SalesModule,
     RealEstateReportsModule,
+    SupportModule,
   ],
 })
 export class AppModule {}

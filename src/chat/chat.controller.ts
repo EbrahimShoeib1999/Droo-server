@@ -31,6 +31,10 @@ import { ChatService } from "./chat.service.js";
 class CreateDmDto {
   @IsString()
   targetUserId!: string;
+
+  @IsOptional()
+  @IsString()
+  participantId?: string;
 }
 
 class CreateChannelDto {
@@ -120,7 +124,8 @@ export class ChatController {
   @RequirePermission("portals.chat")
   @ApiOperation({ summary: "Create or retrieve a direct message conversation" })
   async createDm(@CurrentUser() user: any, @Body() dto: CreateDmDto) {
-    return this.chat.createDm(user.companyId, user.userId || user.id, dto.targetUserId);
+    const targetUserId = dto.targetUserId ?? dto.participantId;
+    return this.chat.createDm(user.companyId, user.userId || user.id, targetUserId);
   }
 
   @Post("channels")

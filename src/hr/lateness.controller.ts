@@ -8,6 +8,8 @@ import { ForbiddenException,
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import {
   IsArray,
   IsBoolean,
@@ -198,6 +200,8 @@ export class TransitionDeductionCaseBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/lateness")
 export class LatenessController {
   constructor(
@@ -208,6 +212,15 @@ export class LatenessController {
   // ==================== Policies ====================
 
   @Post("policies/seed")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء seed Defaults (policies/seed)", description: "policies/seed" })
+@ApiOperation({ summary: "إنشاء seed Defaults (policies/seed)", description: "policies/seed" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Default lateness policy seeded")
   async seedDefaults(@CurrentUser() user: any) {
@@ -215,18 +228,41 @@ export class LatenessController {
   }
 
   @Get("policies")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Policies (policies)", description: "policies" })
+@ApiOperation({ summary: "عرض list Policies (policies)", description: "policies" })
+
   @RequirePermission("people.view")
   async listPolicies(@CurrentUser() user: any) {
     return this.policies.list(user.companyId);
   }
 
   @Get("policies/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Policy (policies/:id)", description: "policies/:id" })
+@ApiOperation({ summary: "عرض get Policy (policies/:id)", description: "policies/:id" })
+
   @RequirePermission("people.view")
   async getPolicy(@Param("id") id: string, @CurrentUser() user: any) {
     return this.policies.get(user.companyId, id);
   }
 
   @Post("policies")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Policy (policies)", description: "policies" })
+@ApiOperation({ summary: "إنشاء create Policy (policies)", description: "policies" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Lateness policy created")
   async createPolicy(@Body() body: CreateLatenessPolicyBody, @CurrentUser() user: any) {
@@ -234,6 +270,14 @@ export class LatenessController {
   }
 
   @Put("policies/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Policy (policies/:id)", description: "policies/:id" })
+@ApiOperation({ summary: "تعديل update Policy (policies/:id)", description: "policies/:id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Lateness policy updated")
   async updatePolicy(
@@ -245,6 +289,14 @@ export class LatenessController {
   }
 
   @Put("policies/:id/active")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل set Policy Active (policies/:id/active)", description: "policies/:id/active" })
+@ApiOperation({ summary: "تعديل set Policy Active (policies/:id/active)", description: "policies/:id/active" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Lateness policy status updated")
   async setPolicyActive(
@@ -258,6 +310,13 @@ export class LatenessController {
   // ==================== Deduction Cases ====================
 
   @Get("cases")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Cases (cases)", description: "cases" })
+@ApiOperation({ summary: "عرض list Cases (cases)", description: "cases" })
+
   @RequirePermission("people.view")
   async listCases(
     @CurrentUser() user: any,
@@ -268,12 +327,28 @@ export class LatenessController {
   }
 
   @Get("cases/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Case (cases/:id)", description: "cases/:id" })
+@ApiOperation({ summary: "عرض get Case (cases/:id)", description: "cases/:id" })
+
   @RequirePermission("people.view")
   async getCase(@Param("id") id: string, @CurrentUser() user: any) {
     return this.cases.get(user.companyId, id);
   }
 
   @Post("cases/:id/transition")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء transition Case (cases/:id/transition)", description: "cases/:id/transition" })
+@ApiOperation({ summary: "إنشاء transition Case (cases/:id/transition)", description: "cases/:id/transition" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Deduction case transitioned")
   async transitionCase(
@@ -303,6 +378,15 @@ export class LatenessController {
   }
 
   @Post("evaluate/:periodKey")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء evaluate Monthly (evaluate/:periodKey)", description: "evaluate/:periodKey" })
+@ApiOperation({ summary: "إنشاء evaluate Monthly (evaluate/:periodKey)", description: "evaluate/:periodKey" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Monthly evaluation triggered")
   async evaluateMonthly(

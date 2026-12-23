@@ -43,8 +43,20 @@ class CreateMeetingDto {
   @IsString()
   agenda?: string;
 
+  @IsOptional()
+  @IsString()
+  description?: string;
+
   @IsDateString()
   startAt!: string;
+
+  @IsOptional()
+  @IsString()
+  startTime?: string;
+
+  @IsOptional()
+  @IsString()
+  endTime?: string;
 
   @IsOptional()
   @IsInt()
@@ -72,6 +84,10 @@ class CreateMeetingDto {
   @IsOptional()
   @IsString()
   customerId?: string;
+
+  @IsOptional()
+  @IsIn(["scheduled", "cancelled"])
+  status?: "scheduled" | "cancelled";
 }
 
 class UpdateMeetingDto {
@@ -160,7 +176,12 @@ export class MeetingsController {
   @RequirePermission("meetings.manage")
   @ApiOperation({ summary: "Schedule a new meeting" })
   async create(@CurrentUser() user: any, @Body() dto: CreateMeetingDto) {
-    return this.meetings.create(user.companyId, user.userId || user.id, dto);
+    const startAt = dto.startTime ?? dto.startAt;
+    return this.meetings.create(user.companyId, user.userId || user.id, {
+      ...dto,
+      startAt,
+      ...(dto.description !== undefined && { agenda: dto.description }),
+    });
   }
 
   @Patch(":id")

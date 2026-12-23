@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import {
   IsArray,
   IsBoolean,
@@ -293,6 +295,8 @@ export class DeactivateAssignmentBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/schedules")
 export class SchedulesController {
   constructor(
@@ -303,6 +307,15 @@ export class SchedulesController {
   // ==================== Templates ====================
 
   @Post("templates/seed")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء seed Defaults (templates/seed)", description: "templates/seed" })
+@ApiOperation({ summary: "إنشاء seed Defaults (templates/seed)", description: "templates/seed" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Default templates seeded")
   async seedDefaults(@CurrentUser() user: any) {
@@ -310,18 +323,41 @@ export class SchedulesController {
   }
 
   @Get("templates")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Templates (templates)", description: "templates" })
+@ApiOperation({ summary: "عرض list Templates (templates)", description: "templates" })
+
   @RequirePermission("people.view")
   async listTemplates(@CurrentUser() user: any) {
     return this.templates.list(user.companyId);
   }
 
   @Get("templates/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Template (templates/:id)", description: "templates/:id" })
+@ApiOperation({ summary: "عرض get Template (templates/:id)", description: "templates/:id" })
+
   @RequirePermission("people.view")
   async getTemplate(@Param("id") id: string, @CurrentUser() user: any) {
     return this.templates.get(user.companyId, id);
   }
 
   @Post("templates")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Template (templates)", description: "templates" })
+@ApiOperation({ summary: "إنشاء create Template (templates)", description: "templates" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule template created")
   async createTemplate(@Body() body: CreateScheduleTemplateBody, @CurrentUser() user: any) {
@@ -329,6 +365,14 @@ export class SchedulesController {
   }
 
   @Put("templates/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Template (templates/:id)", description: "templates/:id" })
+@ApiOperation({ summary: "تعديل update Template (templates/:id)", description: "templates/:id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule template updated")
   async updateTemplate(
@@ -341,6 +385,14 @@ export class SchedulesController {
   }
 
   @Put("templates/:id/active")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل set Template Active (templates/:id/active)", description: "templates/:id/active" })
+@ApiOperation({ summary: "تعديل set Template Active (templates/:id/active)", description: "templates/:id/active" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule template status updated")
   async setTemplateActive(
@@ -354,18 +406,41 @@ export class SchedulesController {
   // ==================== Assignments ====================
 
   @Get("assignments")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list Assignments (assignments)", description: "assignments" })
+@ApiOperation({ summary: "عرض list Assignments (assignments)", description: "assignments" })
+
   @RequirePermission("people.view")
   async listAssignments(@CurrentUser() user: any) {
     return this.assignments.list(user.companyId);
   }
 
   @Get("assignments/:id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Assignment (assignments/:id)", description: "assignments/:id" })
+@ApiOperation({ summary: "عرض get Assignment (assignments/:id)", description: "assignments/:id" })
+
   @RequirePermission("people.view")
   async getAssignment(@Param("id") id: string, @CurrentUser() user: any) {
     return this.assignments.get(user.companyId, id);
   }
 
   @Post("assignments")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Assignment (assignments)", description: "assignments" })
+@ApiOperation({ summary: "إنشاء create Assignment (assignments)", description: "assignments" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule assignment created")
   async createAssignment(@Body() body: CreateScheduleAssignmentBody, @CurrentUser() user: any) {
@@ -373,6 +448,14 @@ export class SchedulesController {
   }
 
   @Put("assignments/:id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Assignment (assignments/:id)", description: "assignments/:id" })
+@ApiOperation({ summary: "تعديل update Assignment (assignments/:id)", description: "assignments/:id" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule assignment updated")
   async updateAssignment(
@@ -384,6 +467,15 @@ export class SchedulesController {
   }
 
   @Post("assignments/:id/deactivate")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء deactivate Assignment (assignments/:id/deactivate)", description: "assignments/:id/deactivate" })
+@ApiOperation({ summary: "إنشاء deactivate Assignment (assignments/:id/deactivate)", description: "assignments/:id/deactivate" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule assignment deactivated")
   async deactivateAssignment(
@@ -395,6 +487,13 @@ export class SchedulesController {
   }
 
   @Get("assignments/resolve/:employeeId")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض resolve Assignment (assignments/resolve/:employeeId)", description: "assignments/resolve/:employeeId" })
+@ApiOperation({ summary: "عرض resolve Assignment (assignments/resolve/:employeeId)", description: "assignments/resolve/:employeeId" })
+
   @RequirePermission("people.view")
   async resolveAssignment(
     @Param("employeeId") employeeId: string,

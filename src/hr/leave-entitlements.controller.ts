@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Put, Query, UseGuards } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsNumber, IsOptional, IsString } from "class-validator";
 import { LeaveEntitlementsService } from "./leave-entitlements.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -36,29 +38,61 @@ export class UpsertEntitlementBody {
  */
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/leave-entitlements")
 export class LeaveEntitlementsController {
   constructor(private readonly entitlements: LeaveEntitlementsService) {}
 
   @Get("policies")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض policies (policies)", description: "policies" })
+@ApiOperation({ summary: "عرض policies (policies)", description: "policies" })
+
   @RequirePermission("people.view")
   async policies(@CurrentUser() user: any) {
     return this.entitlements.listPolicies(user.companyId);
   }
 
   @Put("policies")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل set Policy (policies)", description: "policies" })
+@ApiOperation({ summary: "تعديل set Policy (policies)", description: "policies" })
+
   @RequirePermission("people.manage_employees")
   async setPolicy(@Body() body: UpsertLeavePolicyBody, @CurrentUser() user: any) {
     return this.entitlements.upsertPolicy(user.companyId, user.userId || user.id, body);
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("people.view")
   async list(@CurrentUser() user: any, @Query("employeeId") employeeId?: string) {
     return this.entitlements.listEntitlements(user.companyId, employeeId);
   }
 
   @Put()
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل set Entitlement (العامة)" })
+@ApiOperation({ summary: "تعديل set Entitlement (العامة)" })
+
   @RequirePermission("people.manage_employees")
   async setEntitlement(@Body() body: UpsertEntitlementBody, @CurrentUser() user: any) {
     return this.entitlements.upsertEntitlement(user.companyId, user.userId || user.id, body);

@@ -14,6 +14,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { IsString, IsOptional, IsNumber } from "class-validator";
@@ -94,6 +96,13 @@ export class AttachmentsController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Attachments fetched successfully")
   async findAll(
@@ -110,6 +119,15 @@ export class AttachmentsController {
   }
 
   @Post("upload")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء upload (upload)", description: "upload" })
+@ApiOperation({ summary: "إنشاء upload (upload)", description: "upload" })
+
   @RequirePermission("crm.manage_contacts")
   @UseInterceptors(
     FileInterceptor("file", {
@@ -133,6 +151,13 @@ export class AttachmentsController {
   }
 
   @Get(":id/content")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Content (id/content)", description: ":id/content" })
+@ApiOperation({ summary: "عرض get Content (id/content)", description: ":id/content" })
+
   @RequirePermission("crm.view")
   async getContent(
     @CurrentUser() user: { companyId: string; id?: string; sub?: string },
@@ -162,6 +187,13 @@ export class AttachmentsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find By Id (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find By Id (id)", description: ":id" })
+
   @RequirePermission("crm.view")
   @ResponseMessage("Attachment fetched successfully")
   async findById(
@@ -172,6 +204,15 @@ export class AttachmentsController {
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Attachment created successfully")
   async create(
@@ -183,6 +224,14 @@ export class AttachmentsController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Attachment updated successfully")
   async update(
@@ -194,6 +243,14 @@ export class AttachmentsController {
   }
 
   @Patch(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل جزئي patch (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل جزئي patch (id)", description: ":id" })
+
   @RequirePermission("crm.manage_contacts")
   @ResponseMessage("Attachment updated successfully")
   async patch(
@@ -205,6 +262,14 @@ export class AttachmentsController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("crm.delete")
   @ResponseMessage("Attachment deleted successfully")
   async remove(

@@ -10,6 +10,15 @@ import {
   Query,
 } from "@nestjs/common";
 import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiTags,
+  ApiBody,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+} from "@nestjs/swagger";
+import {
   IsString,
   IsOptional,
   IsInt,
@@ -164,9 +173,6 @@ export class UpdateInvoiceBody {
   @IsString()
   termsAndConditions?: string;
 
-  // sharing metadata: the public token behind the buyer's QR link and the
-  // rendered PDF url. Kept on the invoice so the link survives a reload, and
-  // accepted on posted invoices because sharing edits no number.
   @IsOptional()
   @IsString()
   @Length(8, 200)
@@ -178,17 +184,87 @@ export class UpdateInvoiceBody {
   pdfUrl?: string;
 }
 
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
 @Controller("finance/invoices")
 export class InvoicesController {
   constructor(
     private readonly invoicesService: InvoicesService,
-    private readonly documentAccounting: DocumentAccountingService,
+    private readonly documentAccountingService: DocumentAccountingService,
   ) {}
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+
   @RequirePermission("finance.invoices.manage")
+  @ApiOperation({
+    summary: "Create a new invoice",
+    description: "Creates a draft invoice with optional line items. Requires finance.invoices.manage permission.",
+  })
+  @ApiBody({
+    type: CreateInvoiceBody,
+    examples: {
+      standard: {
+        summary: "Standard invoice",
+        value: {
+          customerId: "cust_12345678",
+          customerName: "مؤسسة المثال للتجارة",
+          issueDate: "2026-12-21",
+          dueDate: "2026-12-28",
+          currency: "SAR",
+          subTotal: 1000,
+          totalTax: 150,
+          totalDiscount: 50,
+          grandTotal: 1100,
+          invoiceType: "STANDARD",
+          notes: "فاتورة مبيعات شهرية",
+          items: [
+            {
+              description: "خدمة استشارية",
+              quantity: 2,
+              unitPrice: 500,
+              taxRate: 15,
+              discount: 0,
+            },
+          ],
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    description: "Invoice created successfully",
+    schema: {
+      example: {
+        id: "inv_12345678",
+        companyId: "comp_12345678",
+        customerId: "cust_12345678",
+        status: "DRAFT",
+        grandTotal: 1100,
+        currency: "SAR",
+        createdAt: "2026-12-21T10:00:00Z",
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Validation error - invalid fields",
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Unauthorized - missing or invalid bearer token",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Forbidden - insufficient permissions",
+  })
   async create(
     @Body() body: CreateInvoiceBody,
     @CurrentUser() user: any,
@@ -202,24 +278,101 @@ export class InvoicesController {
     return invoice;
   }
 
-  // posting lives in the document accounting service, and the screen posts to
-  // the invoice it just created: /finance/invoices/:id/post has to exist here,
-  // not only under /finance/documents
   @Post(":id/post")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+
   @RequirePermission("finance.invoices.manage")
+  @ApiOperation({
+    summary: "Post an invoice to the ledger",
+    description: "Posts a DRAFT invoice to the accounting ledger. Creates journal entries.",
+  })
+  @ApiParam({
+    name: "id",
+    type: String,
+    description: "Invoice ID",
+    example: "inv_12345678",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Invoice posted successfully",
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Unauthorized",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Forbidden",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Invoice not found",
+  })
   async post(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.documentAccounting.postInvoice(
+    return this.documentAccountingService.postInvoice(
       user.companyId,
       user.id ?? user.userId,
       id,
     );
   }
 
-  // cancelling writes the reversing entry on the server: the screen used to
-  // build the reversal itself, which let the paper and the ledger disagree
   @Post(":id/cancel")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+
   @RequirePermission("finance.invoices.manage")
   @ResponseMessage("Invoice cancelled")
+  @ApiOperation({
+    summary: "Cancel an invoice",
+    description: "Cancels an invoice and creates a reversing journal entry.",
+  })
+  @ApiParam({
+    name: "id",
+    type: String,
+    description: "Invoice ID",
+    example: "inv_12345678",
+  })
+  @ApiBody({
+    type: CancelInvoiceBody,
+    examples: {
+      standard: {
+        summary: "Cancel with reason",
+        value: {
+          reason: "خطأ في بيانات العميل",
+          reversalDate: "2026-12-21",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Invoice cancelled successfully",
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Validation error",
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Unauthorized",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Forbidden",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Invoice not found",
+  })
   async cancel(
     @Param("id") id: string,
     @Body() body: CancelInvoiceBody,
@@ -235,36 +388,216 @@ export class InvoicesController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+
   @RequirePermission("portals.billing")
+  @ApiOperation({
+    summary: "List invoices",
+    description: "Retrieves all invoices for the current user's company.",
+  })
+  @ApiQuery({
+    name: "status",
+    type: String,
+    required: false,
+    description: "Filter by invoice status (DRAFT, PENDING, CANCELLED, POSTED)",
+    example: "DRAFT",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "List of invoices",
+    schema: {
+      type: "array",
+      items: {
+        example: {
+          id: "inv_12345678",
+          customerName: "مؤسسة المثال للتجارة",
+          status: "DRAFT",
+          grandTotal: 1100,
+          currency: "SAR",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Unauthorized",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Forbidden",
+  })
   async findAll(@CurrentUser() user: any) {
     const invoices = await this.invoicesService.findAll(user.companyId);
     return invoices;
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+
   @RequirePermission("portals.billing")
+  @ApiOperation({
+    summary: "Get invoice details",
+    description: "Retrieves a single invoice by ID with line items.",
+  })
+  @ApiParam({
+    name: "id",
+    type: String,
+    description: "Invoice ID",
+    example: "inv_12345678",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Invoice details",
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Unauthorized",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Forbidden",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Invoice not found",
+  })
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.findOne(id, user.companyId);
     return invoice;
   }
 
-  // the QR the buyer scans: generated on the server when the invoice was
-  // issued, decoded here so the values can be checked against the invoice
   @Get(":id/qr")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+
   @RequirePermission("portals.billing")
+  @ApiOperation({
+    summary: "Get invoice QR code data",
+    description: "Decodes the QR code embedded in the invoice for buyer verification.",
+  })
+  @ApiParam({
+    name: "id",
+    type: String,
+    description: "Invoice ID",
+    example: "inv_12345678",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "QR code verification data",
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Unauthorized",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Forbidden",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Invoice not found",
+  })
   async qr(@Param("id") id: string, @CurrentUser() user: any) {
     return this.invoicesService.qr(id, user.companyId);
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+
   @RequirePermission("finance.invoices.manage")
+  @ApiOperation({
+    summary: "Update an invoice",
+    description: "Updates a DRAFT invoice. Cannot update POSTED invoices.",
+  })
+  @ApiParam({
+    name: "id",
+    type: String,
+    description: "Invoice ID",
+    example: "inv_12345678",
+  })
+  @ApiBody({
+    type: UpdateInvoiceBody,
+    examples: {
+      standard: {
+        summary: "Update invoice status and notes",
+        value: {
+          status: "PENDING",
+          notes: "تعديل ملاحظات الفاتورة",
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Invoice updated successfully",
+  })
+  @ApiResponse({
+    status: 400,
+    description: "Validation error",
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Unauthorized",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Forbidden",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Invoice not found",
+  })
   async update(@Param("id") id: string, @Body() body: UpdateInvoiceBody, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.update(id, body, user.companyId, user.id ?? user.userId);
     return invoice;
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+
   @RequirePermission("finance.invoices.manage")
+  @ApiOperation({
+    summary: "Delete an invoice",
+    description: "Deletes a DRAFT invoice. POSTED invoices cannot be deleted.",
+  })
+  @ApiParam({
+    name: "id",
+    type: String,
+    description: "Invoice ID",
+    example: "inv_12345678",
+  })
+  @ApiResponse({
+    status: 200,
+    description: "Invoice deleted successfully",
+  })
+  @ApiResponse({
+    status: 401,
+    description: "Unauthorized",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Forbidden",
+  })
+  @ApiResponse({
+    status: 404,
+    description: "Invoice not found",
+  })
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     const invoice = await this.invoicesService.remove(id, user.companyId, user.id ?? user.userId);
     return invoice;

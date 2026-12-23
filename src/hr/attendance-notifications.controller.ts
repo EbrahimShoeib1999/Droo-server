@@ -8,6 +8,8 @@ import {
   Put,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsBoolean, IsOptional } from "class-validator";
 import { AttendanceNotificationsService } from "./attendance-notifications.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -76,17 +78,34 @@ export class UpdateNotificationPreferencesBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/notifications")
 export class AttendanceNotificationsController {
   constructor(private readonly service: AttendanceNotificationsService) {}
 
   @Get("preferences")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض get Preferences (preferences)", description: "preferences" })
+@ApiOperation({ summary: "عرض get Preferences (preferences)", description: "preferences" })
+
   @RequirePermission("people.view")
   async getPreferences(@CurrentUser() user: any) {
     return this.service.getPreferences(user.companyId, user.id);
   }
 
   @Put("preferences")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update Preferences (preferences)", description: "preferences" })
+@ApiOperation({ summary: "تعديل update Preferences (preferences)", description: "preferences" })
+
   @RequirePermission("people.view")
   @ResponseMessage("Notification preferences updated")
   async updatePreferences(
@@ -98,6 +117,15 @@ export class AttendanceNotificationsController {
 
   // Admin endpoints for sending batch notifications
   @Post("send-late-alerts/:date")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء send Late Alerts (send-late-alerts/:date)", description: "send-late-alerts/:date" })
+@ApiOperation({ summary: "إنشاء send Late Alerts (send-late-alerts/:date)", description: "send-late-alerts/:date" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Late alerts sent")
   async sendLateAlerts(
@@ -108,6 +136,15 @@ export class AttendanceNotificationsController {
   }
 
   @Post("send-checkin-reminders/:date")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء send Check In Reminders (send-checkin-reminders/:date)", description: "send-checkin-reminders/:date" })
+@ApiOperation({ summary: "إنشاء send Check In Reminders (send-checkin-reminders/:date)", description: "send-checkin-reminders/:date" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Check-in reminders sent")
   async sendCheckInReminders(
@@ -118,6 +155,15 @@ export class AttendanceNotificationsController {
   }
 
   @Post("send-checkout-reminders/:date")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء send Check Out Reminders (send-checkout-reminders/:date)", description: "send-checkout-reminders/:date" })
+@ApiOperation({ summary: "إنشاء send Check Out Reminders (send-checkout-reminders/:date)", description: "send-checkout-reminders/:date" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Check-out reminders sent")
   async sendCheckOutReminders(
@@ -128,6 +174,15 @@ export class AttendanceNotificationsController {
   }
 
   @Post("send-daily-report-reminders/:date")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء send Daily Report Reminders (send-daily-report-reminders/:date)", description: "send-daily-report-reminders/:date" })
+@ApiOperation({ summary: "إنشاء send Daily Report Reminders (send-daily-report-reminders/:date)", description: "send-daily-report-reminders/:date" })
+
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Daily report reminders sent")
   async sendDailyReportReminders(

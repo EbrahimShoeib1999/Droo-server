@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsInt, IsNumber, IsOptional, IsString, Min, Max } from "class-validator";
 import { LeaveBalancesService } from "./leave-balances.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -39,11 +41,22 @@ export class UpsertLeaveBalanceBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
+@ApiTags("HR")
+@ApiBearerAuth("bearer")
 @Controller("hr/leave-balances")
 export class LeaveBalancesController {
   constructor(private readonly leaveBalancesService: LeaveBalancesService) {}
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء upsert (العامة)" })
+@ApiOperation({ summary: "إنشاء upsert (العامة)" })
+
   @RequirePermission("people.manage_employees")
   async upsert(@Body() body: UpsertLeaveBalanceBody, @CurrentUser() user: any) {
     return this.leaveBalancesService.upsert(
@@ -53,6 +66,13 @@ export class LeaveBalancesController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("people.view")
   async list(
     @CurrentUser() user: any,
@@ -64,12 +84,27 @@ export class LeaveBalancesController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.leaveBalancesService.findOne(id, user.companyId);
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل replace (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل replace (id)", description: ":id" })
+
   @RequirePermission("people.manage_employees")
   async replace(@Param("id") id: string, @Body() body: UpsertLeaveBalanceBody, @CurrentUser() user: any) {
     // Replace is modelled as upsert keyed by (employee, type, year); the id is
@@ -81,6 +116,14 @@ export class LeaveBalancesController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("people.manage_employees")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     return this.leaveBalancesService.remove(id, user.companyId);

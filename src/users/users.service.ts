@@ -63,8 +63,8 @@ function mapMember(m: any) {
     country: m.user.country ?? null,
     onboardingStatus: m.user.onboardingStatus ?? null,
     isPlatformAdmin: m.user.isPlatformAdmin ?? false,
-    role: m.role,
-    status: m.status,
+    role: String(m.role ?? "").toLowerCase(),
+    status: String(m.status ?? "").toLowerCase(),
     branchId: m.branchId ?? null,
     workLocationId: m.workLocationId ?? null,
     portalAccess: m.portalAccess ?? null,
@@ -84,8 +84,8 @@ function mapMembership(m: any) {
     userId: m.userId,
     companyId: m.companyId,
     companyName: m.company?.name ?? null,
-    role: m.role,
-    status: m.status,
+    role: String(m.role ?? "").toLowerCase(),
+    status: String(m.status ?? "").toLowerCase(),
     branchId: m.branchId ?? null,
     workLocationId: m.workLocationId ?? null,
     portalAccess: m.portalAccess ?? null,
@@ -192,11 +192,11 @@ export class UsersService {
       country: user!.country ?? null,
       onboardingStatus: user!.onboardingStatus ?? null,
       isPlatformAdmin: user!.isPlatformAdmin ?? false,
-      platformRole: user!.platformRole ?? null,
+      platformRole: user!.platformRole ? String(user!.platformRole).toLowerCase() : null,
       createdAt: user!.createdAt ? user!.createdAt.toISOString() : null,
       updatedAt: user!.updatedAt ? user!.updatedAt.toISOString() : null,
       companyId: membership?.companyId ?? null,
-      role: membership?.role ?? null,
+      role: membership?.role ? String(membership.role).toLowerCase() : null,
       membership: membership ? mapMembership(membership) : null,
     };
   }
@@ -308,7 +308,7 @@ export class UsersService {
       before: { role: member.role },
       after: { role: updated.role },
     });
-    return { id: userId, role: updated.role };
+    return { id: userId, role: String(updated.role).toLowerCase() };
   }
 
   async updateStatus(companyId: string, actorId: string, userId: string, status: string) {
@@ -346,7 +346,7 @@ export class UsersService {
       before: { status: member.status },
       after: { status: updated.status },
     });
-    return { id: userId, status: updated.status };
+    return { id: userId, status: String(updated.status).toLowerCase() };
   }
 
   /** Explicit activation shortcut (status -> ACTIVE). */

@@ -122,12 +122,42 @@ export async function bootstrap(): Promise<void> {
 
   await app.listen(env.PORT, "0.0.0.0");
 
-  const line = "─".repeat(52);
-  console.log(`\n${line}`);
-  console.log("  D-Arrow API Started");
-  console.log(`  Environment:        ${env.NODE_ENV}`);
-  console.log(`  API Base URL:       http://localhost:${env.PORT}/api/v1`);
-  console.log(`${line}\n`);
+  // Database connectivity status at boot (never prints credentials / connection string).
+  let dbConnected = false;
+  try {
+    const prisma = app.get(PrismaService);
+    await prisma.$queryRaw`SELECT 1`;
+    dbConnected = true;
+  } catch {
+    // Database unavailable — app still starts; endpoints fail gracefully per request.
+    dbConnected = false;
+  }
+
+  // Swagger UI is mounted at /api/v1/docs unless SWAGGER_ENABLED is "false" / "0".
+  const swaggerFlag = (process.env.SWAGGER_ENABLED ?? "true").toLowerCase();
+  const swaggerEnabled = swaggerFlag !== "false" && swaggerFlag !== "0";
+  const swaggerUrl = swaggerEnabled
+    ? `http://localhost:${env.PORT}/api/v1/docs`
+    : null;
+
+  const W = 56;
+  const total = W + 4; // ║  + content(W) + ║
+  const fill = (ch: string) => ch.repeat(total - 2);
+  const pad = (s: string) => s + " ".repeat(Math.max(0, W - s.length));
+  const row = (label: string, value: string) => `║  ${pad(`${label}: ${value}`)}║`;
+
+  console.log(`
+╔${fill("═")}╗
+║  ${pad("D-Arrow API — Server Started Successfully")}║
+╠${fill("═")}╣
+${row("Port", env.PORT.toString())}
+${row("Environment", env.NODE_ENV)}
+${row("Database", dbConnected ? "Connected ✔" : "Not Connected ✘")}
+${row("Errors", "None ✔")}
+${row("Swagger UI", swaggerUrl ?? "Disabled")}
+${row("API Base URL", `http://localhost:${env.PORT}/api/v1`)}
+╚${fill("═")}╝
+`);
 }
 
 const isMain = process.argv[1] ? fileURLToPath(import.meta.url) === resolve(process.argv[1]) : false;

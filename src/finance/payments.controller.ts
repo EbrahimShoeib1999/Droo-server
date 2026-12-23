@@ -9,6 +9,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsEnum, IsNumber, IsOptional, IsString, IsDateString, Min, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { PaymentMethod, PaymentType } from "@prisma/client";
@@ -162,11 +164,22 @@ export class CreateGeneralPaymentBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/payments")
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
   @Post("customer")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Customer Payment (customer)", description: "customer" })
+@ApiOperation({ summary: "إنشاء create Customer Payment (customer)", description: "customer" })
+
   @RequirePermission("finance.payments.manage")
   @ResponseMessage("Customer payment created")
   async createCustomerPayment(@Body() body: CreateCustomerPaymentBody, @CurrentUser() user: any) {
@@ -183,6 +196,15 @@ export class PaymentsController {
   }
 
   @Post("vendor")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create Vendor Payment (vendor)", description: "vendor" })
+@ApiOperation({ summary: "إنشاء create Vendor Payment (vendor)", description: "vendor" })
+
   @RequirePermission("finance.payments.manage")
   @ResponseMessage("Vendor payment created")
   async createVendorPayment(@Body() body: CreateVendorPaymentBody, @CurrentUser() user: any) {
@@ -199,6 +221,15 @@ export class PaymentsController {
   }
 
   @Post("general")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create General Payment (general)", description: "general" })
+@ApiOperation({ summary: "إنشاء create General Payment (general)", description: "general" })
+
   @RequirePermission("finance.payments.manage")
   @ResponseMessage("Payment created")
   async createGeneralPayment(@Body() body: CreateGeneralPaymentBody, @CurrentUser() user: any) {
@@ -215,6 +246,13 @@ export class PaymentsController {
   }
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+@ApiOperation({ summary: "عرض find All (العامة)" })
+
   @RequirePermission("finance.payments.view")
   async findAll(
     @CurrentUser() user: any,
@@ -238,12 +276,28 @@ export class PaymentsController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("finance.payments.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.paymentsService.findOne(id, user.companyId);
   }
 
   @Post(":id/post")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء post (id/post)", description: ":id/post" })
+@ApiOperation({ summary: "إنشاء post (id/post)", description: ":id/post" })
+
   @RequirePermission("finance.payments.manage")
   @ResponseMessage("Payment posted to journal")
   async post(@Param("id") id: string, @CurrentUser() user: any) {
@@ -251,6 +305,15 @@ export class PaymentsController {
   }
 
   @Post(":id/cancel")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء cancel (id/cancel)", description: ":id/cancel" })
+@ApiOperation({ summary: "إنشاء cancel (id/cancel)", description: ":id/cancel" })
+
   @RequirePermission("finance.payments.manage")
   @ResponseMessage("Payment cancelled")
   async cancel(@Param("id") id: string, @CurrentUser() user: any) {

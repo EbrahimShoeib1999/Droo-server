@@ -38,6 +38,7 @@ export class StorageController {
     @UploadedFile() file: Express.Multer.File,
     @Body("entityType") entityType?: string,
     @Body("entityId") entityId?: string,
+    @Body("path") path?: string,
   ) {
     if (!file) throw new BadRequestException("File is required");
     if (file.size <= 0) throw new BadRequestException("File is empty");
@@ -48,10 +49,14 @@ export class StorageController {
     // stored for this company, not against what a screen last showed.
     await this.storage.assertStorageAvailable(user.companyId, file.size);
 
+    // The frontend may send a storage `path` instead of entityType/entityId.
+    const entityTypeResolved = path || entityType || "general";
+    const entityIdResolved = path ? "unscoped" : (entityId || "unscoped");
+
     const key = this.storage.generateKey(
       user.companyId,
-      entityType || "general",
-      entityId || "unscoped",
+      entityTypeResolved,
+      entityIdResolved,
       file.originalname,
     );
     await this.storage.saveFile(key, file.buffer, file.mimetype);
@@ -60,6 +65,7 @@ export class StorageController {
     return {
       key,
       url: `/api/v1/storage/download?path=${encodeURIComponent(key)}`,
+      size: file.size,
       sizeBytes: file.size,
       mimeType: file.mimetype,
       name: file.originalname,
@@ -70,11 +76,13 @@ export class StorageController {
   @RequirePermission("tasks.view")
   async download(
     @CurrentUser() user: any,
-    @Query("path") key: string,
+    @Query("path") path?: string,
+    @Query("key") key?: string,
   ) {
-    if (!key) throw new BadRequestException("Storage path is required");
-    const authorizedKey = await this.storage.requireTenantFile(user.companyId, key);
-    const buffer = await this.storage.getFileBuffer(authorizedKey);
+    const authorizedKey = path ?? key;
+    if (!authorizedKey) throw new BadRequestException("Storage path is required");
+    const authorizedKeyResolved = await this.storage.requireTenantFile(user.companyId, authorizedKey);
+    const buffer = await this.storage.getFileBuffer(authorizedKeyResolved);
     return new StreamableFile(Readable.from(buffer));
   }
 
@@ -82,12 +90,14 @@ export class StorageController {
   @RequirePermission("tasks.edit")
   async remove(
     @CurrentUser() user: any,
-    @Query("path") key: string,
+    @Query("path") path?: string,
+    @Query("key") key?: string,
   ) {
-    if (!key) throw new BadRequestException("Storage path is required");
-    const authorizedKey = await this.storage.requireTenantFile(user.companyId, key);
-    await this.storage.deleteFile(authorizedKey);
-    await this.storage.releaseStoredFile(user.companyId, authorizedKey);
+    const authorizedKey = path ?? key;
+    if (!authorizedKey) throw new BadRequestException("Storage path is required");
+    const authorizedKeyResolved = await this.storage.requireTenantFile(user.companyId, authorizedKey);
+    await this.storage.deleteFile(authorizedKeyResolved);
+    await this.storage.releaseStoredFile(user.companyId, authorizedKeyResolved);
     return { deleted: true };
   }
 }

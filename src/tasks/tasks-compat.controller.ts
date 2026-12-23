@@ -1,10 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   NotFoundException,
   Param,
   Post,
+  Put,
   UseGuards,
 } from "@nestjs/common";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -41,6 +43,75 @@ export class TasksCompatController {
     });
     if (!sprint) throw new NotFoundException("Sprint not found");
     return sprint;
+  }
+
+  @Delete("sprints/:id")
+  @RequirePermission("tasks.delete")
+  @ResponseMessage("Sprint deleted")
+  async deleteSprint(@Param("id") id: string, @CurrentUser() user: any) {
+    const sprint = await this.prisma.sprint.findFirst({
+      where: { id, companyId: user.companyId, deletedAt: null },
+    });
+    if (!sprint) throw new NotFoundException("Sprint not found");
+    await this.prisma.sprint.update({
+      where: { id: sprint.id },
+      data: { deletedAt: new Date() },
+    });
+    return { deleted: true, id: sprint.id };
+  }
+
+  @Put("tasks/time-logs/:timeLogId")
+  @RequirePermission("tasks.edit")
+  @ResponseMessage("Time log updated")
+  async updateTimeLog(
+    @Param("timeLogId") timeLogId: string,
+    @Body() body: { hours?: number; minutes?: number; description?: string; date?: string },
+    @CurrentUser() user: any,
+  ) {
+    const existing = await this.prisma.taskTimeLog.findFirst({
+      where: { id: timeLogId, companyId: user.companyId },
+    });
+    if (!existing) throw new NotFoundException("Time log not found");
+    const minutes =
+      body.minutes !== undefined
+        ? body.minutes
+        : body.hours !== undefined
+          ? Math.round(body.hours * 60)
+          : undefined;
+    return this.prisma.taskTimeLog.update({
+      where: { id: existing.id },
+      data: {
+        ...(minutes !== undefined ? { minutes } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.date !== undefined ? { date: new Date(body.date) } : {}),
+      },
+    });
+  }
+
+  @Delete("tasks/time-logs/:timeLogId")
+  @RequirePermission("tasks.edit")
+  @ResponseMessage("Time log deleted")
+  async deleteTimeLog(@Param("timeLogId") timeLogId: string, @CurrentUser() user: any) {
+    const existing = await this.prisma.taskTimeLog.findFirst({
+      where: { id: timeLogId, companyId: user.companyId },
+    });
+    if (!existing) throw new NotFoundException("Time log not found");
+    await this.prisma.taskTimeLog.delete({ where: { id: existing.id } });
+    return { deleted: true, id: existing.id };
+  }
+
+  @Post("crm/contracts/:contractId/convert-to-task")
+  @RequirePermission("tasks.create")
+  @ResponseMessage("Contract converted to tasks")
+  async convertContractAlias(
+    @Param("contractId") contractId: string,
+    @Body() body: { projectId?: string },
+    @CurrentUser() user: any,
+  ) {
+    return this.tasks.convertContractToTasks(user.companyId, user.id ?? user.userId, {
+      contractId,
+      ...(body ?? {}),
+    } as any);
   }
 
   @Get("tasks/:id/time-logs")

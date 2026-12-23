@@ -27,6 +27,12 @@ export class FacilitiesService {
     return this.prisma.fmFacility.findMany({ where: { companyId }, orderBy: { createdAt: "desc" } });
   }
 
+  async getFacility(companyId: string, id: string) {
+    const existing = await this.prisma.fmFacility.findFirst({ where: { id, companyId } });
+    if (!existing) throw new NotFoundException("Facility not found");
+    return existing;
+  }
+
   async createFacility(companyId: string, actorId: string, dto: Record<string, any>) {
     const created = await this.prisma.fmFacility.create({
       data: {

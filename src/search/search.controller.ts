@@ -22,7 +22,13 @@ export class SearchController {
   @ApiQuery({ name: "page", required: false, type: Number })
   @ApiQuery({ name: "limit", required: false, type: Number })
   @ApiOkResponse({ description: "Success (envelope { data, message })" })
-  async search(@CurrentUser() user: any, @Query() dto: GlobalSearchQueryDto) {
-    return this.searchService.search(user.companyId, dto.q, dto.types, dto.page ?? 1, dto.limit ?? 20, user.permissions);
+  async search(
+    @CurrentUser() user: any,
+    @Query("q") q?: string,
+    @Query("query") query?: string,
+    @Query() dto?: GlobalSearchQueryDto,
+  ) {
+    const searchTerm = q ?? query ?? dto?.q ?? "";
+    return this.searchService.search(user.companyId, searchTerm, dto?.types, dto?.page ?? 1, dto?.limit ?? 20, user.permissions);
   }
 }

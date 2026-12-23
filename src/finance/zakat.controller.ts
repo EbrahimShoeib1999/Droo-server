@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,6 +10,8 @@ import {
   Query,
   UseGuards,
 } from "@nestjs/common";
+import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
+
 import { IsEnum, IsNumber, IsOptional, IsString, IsDateString, Min } from "class-validator";
 import { ZakatStatus } from "@prisma/client";
 import { ZakatService } from "./zakat.service.js";
@@ -117,11 +120,20 @@ export class UpdateZakatRecordBody {
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("finance")
+@ApiTags("Finance")
+@ApiBearerAuth("bearer")
 @Controller("finance/zakat")
 export class ZakatController {
   constructor(private readonly zakatService: ZakatService) {}
 
   @Get()
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+@ApiOperation({ summary: "عرض list (العامة)" })
+
   @RequirePermission("finance.zakat.view")
   async list(
     @CurrentUser() user: any,
@@ -139,12 +151,28 @@ export class ZakatController {
   }
 
   @Get(":id")
+@ApiResponse({ status: 200, description: "Successful response" })
+@ApiResponse({ status: 401, description: "Unauthorized - missing or invalid bearer token" })
+@ApiResponse({ status: 403, description: "Forbidden - insufficient permissions" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+@ApiOperation({ summary: "عرض find One (id)", description: ":id" })
+
   @RequirePermission("finance.zakat.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
     return this.zakatService.findOne(id, user.companyId);
   }
 
   @Post()
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+@ApiOperation({ summary: "إنشاء create (العامة)" })
+
   @RequirePermission("finance.zakat.manage")
   @ResponseMessage("Zakat record created")
   async create(@Body() body: CreateZakatRecordBody, @CurrentUser() user: any) {
@@ -163,6 +191,14 @@ export class ZakatController {
   }
 
   @Put(":id")
+@ApiResponse({ status: 200, description: "Resource updated successfully" })
+@ApiResponse({ status: 400, description: "Validation error" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+@ApiOperation({ summary: "تعديل update (id)", description: ":id" })
+
   @RequirePermission("finance.zakat.manage")
   @ResponseMessage("Zakat record updated")
   async update(@Param("id") id: string, @Body() body: UpdateZakatRecordBody, @CurrentUser() user: any) {
@@ -176,13 +212,56 @@ export class ZakatController {
   }
 
   @Delete(":id")
+@ApiResponse({ status: 200, description: "Resource deleted successfully" })
+@ApiResponse({ status: 204, description: "Resource deleted successfully (no content)" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+@ApiOperation({ summary: "حذف remove (id)", description: ":id" })
+
   @RequirePermission("finance.zakat.manage")
   @ResponseMessage("Zakat record deleted")
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     return this.zakatService.remove(id, user.companyId, user.id ?? user.userId);
   }
 
+  @Post("calculate")
+  @RequirePermission("finance.zakat.manage")
+  @ResponseMessage("Zakat calculated")
+  async calculateByYear(
+    @Body("fiscalYear") fiscalYear: string,
+    @CurrentUser() user: any,
+  ) {
+    if (!fiscalYear) {
+      throw new BadRequestException("fiscalYear is required");
+    }
+    return this.zakatService.calculateZakat(user.companyId, fiscalYear, user.id ?? user.userId);
+  }
+
+  @Post(":id/pay")
+  @RequirePermission("finance.zakat.manage")
+  @ResponseMessage("Zakat marked as paid")
+  async pay(
+    @Param("id") id: string,
+    @Body("paidAmount") paidAmount: number | undefined,
+    @CurrentUser() user: any,
+  ) {
+    const existing = await this.zakatService.findOne(id, user.companyId);
+    const amount = paidAmount ?? Number(existing.zakatAmount ?? 0);
+    return this.zakatService.markPaid(id, user.companyId, amount, user.id ?? user.userId);
+  }
+
   @Post(":id/calculate")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء calculate (id/calculate)", description: ":id/calculate" })
+@ApiOperation({ summary: "إنشاء calculate (id/calculate)", description: ":id/calculate" })
+
   @RequirePermission("finance.zakat.manage")
   @ResponseMessage("Zakat calculated")
   async calculate(
@@ -196,6 +275,15 @@ export class ZakatController {
   }
 
   @Post(":id/mark-paid")
+@ApiResponse({ status: 201, description: "Resource created successfully" })
+@ApiResponse({ status: 400, description: "Validation error - invalid fields" })
+@ApiResponse({ status: 401, description: "Unauthorized" })
+@ApiResponse({ status: 403, description: "Forbidden" })
+@ApiResponse({ status: 404, description: "Resource not found" })
+@ApiResponse({ status: 409, description: "Conflict - duplicate resource" })
+@ApiOperation({ summary: "إنشاء mark Paid (id/mark-paid)", description: ":id/mark-paid" })
+@ApiOperation({ summary: "إنشاء mark Paid (id/mark-paid)", description: ":id/mark-paid" })
+
   @RequirePermission("finance.zakat.manage")
   @ResponseMessage("Zakat marked as paid")
   async markPaid(

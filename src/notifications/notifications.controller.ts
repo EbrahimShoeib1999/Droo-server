@@ -25,11 +25,23 @@ class UpdatePreferencesDto {
 
   @IsOptional()
   @IsBoolean()
+  email?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   pushEnabled?: boolean;
 
   @IsOptional()
   @IsBoolean()
+  push?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
   inAppEnabled?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  inApp?: boolean;
 
   @IsOptional()
   @IsBoolean()
@@ -130,6 +142,13 @@ export class NotificationsController {
   @Patch("preferences")
   @ApiOperation({ summary: "Update notification preferences for the authenticated user" })
   async updatePreferences(@CurrentUser() user: any, @Body() dto: UpdatePreferencesDto) {
-    return this.notifications.updatePreferences(user.companyId, user.userId || user.id, dto);
+    const normalized = {
+      emailEnabled: dto.emailEnabled ?? dto.email,
+      pushEnabled: dto.pushEnabled ?? dto.push,
+      inAppEnabled: dto.inAppEnabled ?? dto.inApp,
+      chatMentionsOnly: dto.chatMentionsOnly,
+      mutedTypes: dto.mutedTypes,
+    };
+    return this.notifications.updatePreferences(user.companyId, user.userId || user.id, normalized);
   }
 }
