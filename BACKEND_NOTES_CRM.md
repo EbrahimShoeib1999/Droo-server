@@ -20,6 +20,7 @@
 ## ما تم تنفيذه فعلاً في الباك إند
 - **العقود:** جعل `form` اختياريًا في `CreateContractBody`/`CreateContractDto`، وأصبح السرفيس يسمح بإنشاء عقد بدون `form` (يستخدم `{}` افتراضيًا، وعنوان `"عقد جديد"`). الفرونت دون تعديل يتعامل.
 - **التصفح:** `GET /crm/leads?page=&limit=` يعيد `PaginatedResponse` (`items/total/page/limit`)، و`GET /crm/leads` بدون معاملات يعيد المصفوفة (سلوك قديم).
+- **حقول الإبراء (approval):** حقل `approvalStatus`/`approvedAt`/`approvedBy` أُضيفا إلى `UpdateContractBody`/`UpdateContractDto` (مقبولان بدون 400 بسبب `forbidNonWhitelisted`) لكن **لا يُكتبان** عبر التحديث العام — الإبراء يمر عبر `/crm/contracts/:id/approve` فقط. هذا لأن الفرونت (`UpdateContractDTO`) يمررها في جسم التحديث.
 
 ## ملاحظات التوافق مع الفرونت (بدون تعديل على الفرونت)
 - `CRM_TASK_STATUSES` في الفرونت (`pending/in_progress/completed/cancelled`) متطابقة مع الباك إند.

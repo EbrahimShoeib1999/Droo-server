@@ -84,6 +84,20 @@ export class UpdateContractBody {
   @IsOptional()
   @IsArray()
   createdTaskIds?: string[];
+
+  // The client echoes the full contract object back on update, so these are
+  // accepted (and never trip forbidNonWhitelisted). They are NOT applied here —
+  // approval goes through the dedicated /:id/approve route (permission-checked).
+  @IsOptional()
+  @IsString()
+  approvalStatus?: string;
+
+  @IsOptional()
+  approvedAt?: string | null;
+
+  @IsOptional()
+  @IsString()
+  approvedBy?: string;
 }
 
 @Controller("crm/contracts")

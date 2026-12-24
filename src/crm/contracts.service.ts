@@ -27,6 +27,10 @@ export interface UpdateContractDto {
   dealId?: string;
   convertedToTasks?: boolean;
   createdTaskIds?: string[];
+  // echoed back by the client; intentionally not written by this endpoint
+  approvalStatus?: string;
+  approvedAt?: string | null;
+  approvedBy?: string;
 }
 
 function mapContractToResponse(c: any) {
