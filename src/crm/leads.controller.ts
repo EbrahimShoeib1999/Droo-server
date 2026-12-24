@@ -210,8 +210,15 @@ export class LeadsController {
 
   @RequirePermission("crm.view")
   @ResponseMessage("Leads listed")
-  async findAll(@CurrentUser() user: any) {
-    return this.leadsService.findAll(user.companyId);
+  async findAll(
+    @CurrentUser() user: any,
+    @Query("page") page?: string,
+    @Query("limit") limit?: string,
+  ) {
+    return this.leadsService.findAll(user.companyId, {
+      ...(page ? { page: Number(page) } : {}),
+      ...(limit ? { limit: Number(limit) } : {}),
+    });
   }
 
   @Get(":id")

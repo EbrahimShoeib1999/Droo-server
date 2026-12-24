@@ -153,15 +153,31 @@ export class LeadsService {
     return mapLead(created);
   }
 
-  async findAll(companyId: string) {
+  async findAll(companyId: string, query?: { page?: number; limit?: number }) {
+    const where = { companyId, deletedAt: null };
+    const take = query?.limit ? Math.min(query.limit, 100) : undefined;
+    const skip = query?.page && query?.limit ? (query.page - 1) * query.limit : undefined;
+
     const rows = await this.prisma.lead.findMany({
-      where: { companyId, deletedAt: null },
+      where,
       include: {
         assignedTo: { select: { id: true, name: true, email: true } },
         contact: { select: { id: true, firstName: true, lastName: true, accountName: true } },
       },
       orderBy: { createdAt: "desc" },
+      ...(take ? { take } : {}),
+      ...(skip ? { skip } : {}),
     });
+
+    if (take !== undefined && query) {
+      const total = await this.prisma.lead.count({ where });
+      return {
+        items: rows.map(mapLead),
+        total,
+        page: query.page ?? 1,
+        limit: take,
+      };
+    }
     return rows.map(mapLead);
   }
 

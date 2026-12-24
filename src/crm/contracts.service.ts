@@ -10,7 +10,7 @@ import { assertStateValues } from "../common/state-values.js";
 export interface CreateContractDto {
   title?: string;
   status?: string;
-  form: any;
+  form?: any;
   currency?: string;
   contactId?: string;
   dealId?: string;
@@ -101,9 +101,11 @@ export class ContractsService {
   async create(data: CreateContractDto, companyId: string, userId: string) {
     assertStateValues("CrmContract", data);
     const title = data.title?.trim() || data.form?.title?.trim() || "عقد جديد";
-    if (!data.form || typeof data.form !== "object") {
-      throw new BadRequestException("Contract form payload is required");
+    const hasForm = data.form !== undefined && data.form !== null;
+    if (hasForm && typeof data.form !== "object") {
+      throw new BadRequestException("Contract form payload must be an object");
     }
+    const form = hasForm ? data.form : undefined;
 
     const contactId = data.contactId || data.form?.contactId || undefined;
     const dealId = data.dealId || data.form?.dealId || undefined;
@@ -115,7 +117,7 @@ export class ContractsService {
         companyId,
         title,
         status: data.status || "draft",
-        form: data.form,
+        form: form ?? {},
         currency: data.currency ?? (await resolveCompanyCurrency(this.prisma, companyId)),
         contactId: contactId || null,
         dealId: dealId || null,

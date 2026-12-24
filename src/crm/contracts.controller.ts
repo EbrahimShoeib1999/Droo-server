@@ -31,9 +31,9 @@ export class CreateContractBody {
   @IsString()
   status?: string;
 
-  @IsDefined()
+  @IsOptional()
   @Allow()
-  form!: any;
+  form?: any;
 
   @IsOptional()
   @IsString()
