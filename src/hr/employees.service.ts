@@ -107,17 +107,54 @@ export class EmployeesService {
       throw new BadRequestException("jobTitle is required to invite an employee");
     }
 
-    const existingUser = await this.prisma.user.findUnique({ where: { email } });
-    if (existingUser) {
-      throw new ConflictException(
-        `An account already exists for ${email}; add them from the existing-account flow instead of inviting`,
-      );
-    }
-    const existingEmployee = await this.prisma.employee.findFirst({
-      where: { companyId, deletedAt: null, user: { email } },
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email },
+      include: { memberships: true },
     });
-    if (existingEmployee) {
-      throw new ConflictException(`${email} is already an employee in this company`);
+    if (existingUser) {
+      // Existing account: assigning an employee is a different operation from
+      // inviting a brand-new person. Handle each case explicitly instead of a
+      // blanket 409 so an existing member can be assigned right away.
+      const existingEmployee = await this.prisma.employee.findFirst({
+        where: { companyId, userId: existingUser.id, deletedAt: null },
+      });
+      if (existingEmployee) {
+        throw new ConflictException(`${email} is already an employee in this company`);
+      }
+      const membershipHere = existingUser.memberships;
+      if (membershipHere) {
+        if (membershipHere.companyId !== companyId) {
+          throw new ConflictException(
+            `An account with this email already belongs to another company`,
+          );
+        }
+        if (membershipHere.status !== "ACTIVE") {
+          // A pending/inactive seat from an earlier attempt: reactivate it, then
+          // let the tested create path link the employee (it 409s if one exists).
+          await this.prisma.companyMembership.update({
+            where: { id: membershipHere.id },
+            data: { status: "ACTIVE" },
+          });
+        }
+        // Already a member of this company: reuse the tested create path (it
+        // generates the employee number, validates references and audits).
+        let departmentId = data.departmentId;
+        if (!departmentId && data.department) {
+          const dept = await this.prisma.department.findFirst({
+            where: { companyId, name: String(data.department), deletedAt: null },
+            select: { id: true },
+          });
+          departmentId = dept?.id ?? undefined;
+        }
+        return this.create(
+          { ...data, userId: existingUser.id, companyId, departmentId },
+          companyId,
+          actorId,
+        );
+      }
+      // No membership at all: attach the existing account to this company
+      // (membership + employee) in one seat-checked transaction.
+      return this.attachExistingUser(existingUser.id, companyId, actorId, data);
     }
 
     const company = await this.prisma.company.findUnique({
@@ -377,6 +414,180 @@ export class EmployeesService {
     }
   }
 
+  /**
+   * Link a platform account that has no membership yet to this company.
+   *
+   * The hire dialog sends an email with no userId; when that email already has
+   * an account (signed up before, or created by another flow) the account must
+   * be attached instead of rejected. One transaction: seat check, membership
+   * (reactivated when a stale one exists) and the employee row.
+   */
+  private async attachExistingUser(
+    userId: string,
+    companyId: string,
+    actorId: string,
+    data: any,
+  ) {
+    const company = await this.prisma.company.findUnique({
+      where: { id: companyId, deletedAt: null },
+      select: { id: true, code: true },
+    });
+    if (!company) throw new NotFoundException("Company not found");
+
+    const existingMembership = await this.prisma.companyMembership.findUnique({
+      where: { userId },
+    });
+    if (existingMembership && existingMembership.companyId !== companyId) {
+      throw new ConflictException(
+        `An account with this email already belongs to another company`,
+      );
+    }
+
+    const jobTitle = String(data.jobTitle ?? "").trim();
+    if (!jobTitle) {
+      throw new BadRequestException(
+        "jobTitle is required to attach an employee",
+      );
+    }
+
+    const employmentStatus = String(
+      data.employmentStatus ?? data.status ?? "ONBOARDING",
+    ).toUpperCase();
+    const workMode = data.workMode
+      ? String(data.workMode).toUpperCase()
+      : undefined;
+    const joiningDate = data.joiningDate
+      ? new Date(data.joiningDate)
+      : new Date();
+    if (Number.isNaN(joiningDate.getTime())) {
+      throw new BadRequestException("joiningDate is not a valid date");
+    }
+
+    let departmentId = data.departmentId;
+    if (!departmentId && data.department) {
+      const dept = await this.prisma.department.findFirst({
+        where: { companyId, name: String(data.department), deletedAt: null },
+        select: { id: true },
+      });
+      departmentId = dept?.id ?? undefined;
+    }
+
+    const requestedPermissions: string[] = Array.isArray(data.permissions)
+      ? [
+          ...new Set<string>(
+            (data.permissions as unknown[])
+              .map((p) => String(p).trim())
+              .filter((p) => p.length > 0),
+          ),
+        ]
+      : [];
+    if (requestedPermissions.length > 0) {
+      const unknown = requestedPermissions.filter(
+        (p) => !(PERMISSION_ATOMS as readonly string[]).includes(p),
+      );
+      if (unknown.length > 0) {
+        throw new BadRequestException(
+          `Unknown permission(s): ${unknown.join(", ")}. Available: ${PERMISSION_ATOMS.join(", ")}`,
+        );
+      }
+    }
+
+    const employeeNumber = await this.nextEmployeeNumber(
+      companyId,
+      company.code,
+    );
+    const role = String(data.role ?? "EMPLOYEE").toUpperCase();
+
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        // Hiring takes a seat: checked here, under the company row lock.
+        await this.entitlements.assertSeatAvailable(tx, companyId);
+        if (existingMembership) {
+          await tx.companyMembership.update({
+            where: { id: existingMembership.id },
+            data: {
+              companyId,
+              role: role as any,
+              status: "ACTIVE",
+              invitedByUserId: actorId,
+              customPermissions: requestedPermissions,
+            },
+          });
+        } else {
+          await tx.companyMembership.create({
+            data: {
+              userId,
+              companyId,
+              role: role as any,
+              status: "ACTIVE",
+              invitedByUserId: actorId,
+              customPermissions: requestedPermissions,
+            },
+          });
+        }
+
+        return tx.employee.create({
+          data: {
+            userId,
+            companyId,
+            employeeNumber,
+            jobTitle,
+            jobTitleAr: data.jobTitleAr ?? "",
+            firstName: data.firstName ?? null,
+            lastName: data.lastName ?? null,
+            avatarUrl: data.avatarUrl ?? null,
+            departmentId: departmentId ?? null,
+            branchId: data.branchId ?? null,
+            managerId: data.managerId ?? null,
+            country: data.country ?? null,
+            workMode: (workMode as any) ?? null,
+            joiningDate,
+            salary: data.salary ?? null,
+            currency: data.currency ?? "SAR",
+            phone: data.phone ?? null,
+            address: data.address ?? null,
+            workLocationId: data.workLocationId ?? null,
+            requireGps: data.requireGps ?? false,
+            mandatoryGps: data.mandatoryGps ?? false,
+            workType: data.workType ?? null,
+            attendanceCheckMode: String(
+              data.attendanceCheckMode ?? "FLEXIBLE",
+            ).toUpperCase() as any,
+            allowRemoteTimer: data.allowRemoteTimer ?? false,
+          },
+          include: {
+            user: {
+              select: { id: true, email: true, name: true, nameAr: true },
+            },
+            department: true,
+          },
+        });
+      });
+      await this.auditService.record(companyId, actorId, {
+        action: "EMPLOYEE_CREATED",
+        resourceType: "Employee",
+        resourceId: created.id,
+        after: {
+          email: data.email ?? null,
+          employeeNumber: created.employeeNumber,
+          userId,
+          role,
+        },
+      });
+      return created;
+    } catch (error: any) {
+      if (
+        error?.code === "P2002" ||
+        error?.message?.includes("Unique constraint")
+      ) {
+        throw new ConflictException(
+          `${data.email ?? userId} is already an employee in this company`,
+        );
+      }
+      throw error;
+    }
+  }
+
   async findAll(companyId: string) {
     return this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
@@ -500,11 +711,18 @@ export class EmployeesService {
     }
     const employees = await this.prisma.employee.findMany({
       where: { companyId, deletedAt: null },
-      include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } },
+      select: { user: { select: { email: true } } },
     });
     const needle = email.trim().toLowerCase();
     const exists = employees.some((e) => (e.user?.email ?? "").toLowerCase() === needle);
-    return { email, exists };
+    // Distinguish "already an employee here" (isTaken) from "has a platform
+    // account somewhere" (hasAccount) so the caller can route an existing user
+    // to the assign-existing flow instead of re-inviting them.
+    const user = await this.prisma.user.findFirst({
+      where: { email: needle, deletedAt: null },
+      select: { id: true },
+    });
+    return { email, exists, isTaken: exists, hasAccount: !!user };
   }
 }
 
