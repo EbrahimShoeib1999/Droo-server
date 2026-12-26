@@ -30,7 +30,7 @@ export interface UpdateContractDto {
   // echoed back by the client; intentionally not written by this endpoint
   approvalStatus?: string;
   approvedAt?: string | null;
-  approvedBy?: string;
+  approvedBy?: string | null;
 }
 
 function mapContractToResponse(c: any) {

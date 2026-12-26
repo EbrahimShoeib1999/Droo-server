@@ -54,6 +54,23 @@ export class CreateContractBody {
   @IsOptional()
   @IsArray()
   createdTaskIds?: string[];
+
+  // Echoed back by the client; accepted so forbidNonWhitelisted doesn't 400.
+  // createdBy/approval are set server-side (JWT user / :id/approve route).
+  @IsOptional()
+  @IsString()
+  createdBy?: string;
+
+  @IsOptional()
+  @IsString()
+  approvalStatus?: string;
+
+  @IsOptional()
+  approvedAt?: string | null;
+
+  @IsOptional()
+  @IsString()
+  approvedBy?: string | null;
 }
 
 export class UpdateContractBody {
@@ -97,7 +114,11 @@ export class UpdateContractBody {
 
   @IsOptional()
   @IsString()
-  approvedBy?: string;
+  approvedBy?: string | null;
+
+  @IsOptional()
+  @IsString()
+  createdBy?: string;
 }
 
 @Controller("crm/contracts")

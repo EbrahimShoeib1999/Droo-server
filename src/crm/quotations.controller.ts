@@ -54,6 +54,19 @@ export class CreateQuotationBody {
   @IsOptional()
   @IsString()
   createdBy?: string;
+
+  // Echoed back by the client; accepted so forbidNonWhitelisted doesn't 400.
+  // Approval is applied server-side via the /:id/approve route only.
+  @IsOptional()
+  @IsString()
+  approvalStatus?: string;
+
+  @IsOptional()
+  approvedAt?: string | null;
+
+  @IsOptional()
+  @IsString()
+  approvedBy?: string | null;
 }
 
 export class UpdateQuotationBody {
@@ -88,6 +101,19 @@ export class UpdateQuotationBody {
   @IsOptional()
   @IsString()
   createdBy?: string;
+
+  // Echoed back by the client; accepted so forbidNonWhitelisted doesn't 400.
+  // Approval is applied server-side via the /:id/approve route only.
+  @IsOptional()
+  @IsString()
+  approvalStatus?: string;
+
+  @IsOptional()
+  approvedAt?: string | null;
+
+  @IsOptional()
+  @IsString()
+  approvedBy?: string | null;
 }
 
 @Controller("crm/quotations")
