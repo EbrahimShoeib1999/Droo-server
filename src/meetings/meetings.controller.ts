@@ -88,6 +88,17 @@ class CreateMeetingDto {
   @IsOptional()
   @IsIn(["scheduled", "cancelled"])
   status?: "scheduled" | "cancelled";
+
+  // Echoed back by the client; organizerId is ignored (set from JWT actor),
+  // remindedUserIds is managed via /:id/reminded and reset on reschedule.
+  @IsOptional()
+  @IsString()
+  organizerId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  remindedUserIds?: string[];
 }
 
 class UpdateMeetingDto {
@@ -130,6 +141,16 @@ class UpdateMeetingDto {
   @IsOptional()
   @IsIn(["scheduled", "cancelled"])
   status?: "scheduled" | "cancelled";
+
+  // Echoed back by the client; ignored here — reminders reset via update flow.
+  @IsOptional()
+  @IsString()
+  organizerId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  remindedUserIds?: string[];
 }
 
 

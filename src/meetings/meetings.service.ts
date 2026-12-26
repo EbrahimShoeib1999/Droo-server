@@ -182,6 +182,7 @@ export class MeetingsService {
       attendeeIds?: string[];
       reminderMinutesBefore?: number;
       status?: "scheduled" | "cancelled";
+      remindedUserIds?: string[];
     },
   ) {
     const existing = await this.getById(companyId, id);
@@ -210,6 +211,8 @@ export class MeetingsService {
         ...(dto.location !== undefined && { location: dto.location }),
         ...(dto.attendeeIds !== undefined && { attendees: dto.attendeeIds }),
         ...(dto.status !== undefined && { status: dto.status }),
+        // Clients reset this on reschedule so reminders fire again.
+        ...(dto.remindedUserIds !== undefined && { remindedUserIds: dto.remindedUserIds }),
       },
     });
 
