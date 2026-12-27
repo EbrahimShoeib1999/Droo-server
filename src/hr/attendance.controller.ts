@@ -13,6 +13,7 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
 
 import { IsString, IsOptional, IsNumber } from "class-validator";
+import { readableEmployee } from "./own-records.js";
 import { AttendanceService } from "./attendance.service.js";
 import { ShiftsService } from "./shifts.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -235,7 +236,21 @@ export class AttendanceController {
       : to
         ? new Date(`${to}T23:59:59.999Z`)
         : new Date();
-    return this.shiftsService.summary(user.companyId, fromDate, toDate, employeeId);
+    const scope = await readableEmployee(
+      user,
+      ["people.view_all_attendance"],
+      this.attendanceService,
+      employeeId,
+    );
+    if (!scope) {
+      return {
+        from: fromDate.toISOString().slice(0, 10),
+        to: toDate.toISOString().slice(0, 10),
+        employees: [],
+        totals: {},
+      };
+    }
+    return this.shiftsService.summary(user.companyId, fromDate, toDate, scope.employeeId);
   }
 
   @Get(":id")

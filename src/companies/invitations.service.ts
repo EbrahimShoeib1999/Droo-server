@@ -4,11 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import { InvitableRole, InviteStatus, Prisma, RoleSlug } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementService } from "../entitlements/entitlement.service.js";
+import { portalAccessForWrite } from "../authorization/portal-access.js";
+import { RoleAssignmentPolicy } from "../authorization/role-assignment.policy.js";
 
 const INVITABLE_ROLES = new Set<RoleSlug>([
   RoleSlug.MANAGER,
@@ -66,14 +69,6 @@ export class UnconfiguredInvitationEmailProvider implements InvitationEmailProvi
   }
 }
 
-function normalizePortalAccess(value: unknown): string[] {
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value) || value.some((v) => typeof v !== "string")) {
-    throw new BadRequestException("portalAccess must be an array of strings");
-  }
-  return [...value] as string[];
-}
-
 function normalizePortalSubRoles(value: unknown): Record<string, unknown> {
   if (value === undefined || value === null) return {};
   if (typeof value !== "object" || Array.isArray(value)) {
@@ -91,6 +86,7 @@ export class CompanyInvitationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly entitlements: EntitlementService,
+    @Optional() private readonly policy: RoleAssignmentPolicy = new RoleAssignmentPolicy(),
   ) {}
 
   /**
@@ -226,11 +222,15 @@ export class CompanyInvitationsService {
 
     const email = String(dto.email || "").trim().toLowerCase();
     if (!email || !email.includes("@")) throw new BadRequestException("Invalid email");
-    if (!INVITABLE_ROLES.has(dto.role)) throw new BadRequestException("Invalid role");
-    const portalAccess = normalizePortalAccess(dto.portalAccess);
+    this.policy.parseCompanyRole(dto.role);
+    const portalAccess = portalAccessForWrite(dto.portalAccess);
     const portalSubRoles = normalizePortalSubRoles(dto.portalSubRoles);
 
     const invite = await this.prisma.$transaction(async (tx) => {
+      const inviter = await this.policy.loadActor(tx, companyId, actor.id);
+      this.policy.assertCanAssignRole(inviter, null, dto.role);
+      if (!INVITABLE_ROLES.has(dto.role)) throw new BadRequestException("Invalid role");
+
       // The seat is taken here, under the company row lock, so two invitations
       // created at once cannot both see the last free seat.
       await this.entitlements.assertSeatAvailable(tx, companyId);
@@ -272,7 +272,7 @@ export class CompanyInvitationsService {
           companyName: company.name,
           invitedByUserId: actor.id,
           invitedByName: actor.name || actor.id,
-          portalAccess: portalAccess as any,
+          portalAccess,
           portalSubRoles: portalSubRoles as any,
           expiresAt,
         },
@@ -311,7 +311,8 @@ export class CompanyInvitationsService {
 
   /** Resend a pending invitation: same token, fresh 7-day expiry. Expired
    * invitations can be resent this way (they are revived to PENDING);
-   * accepted/revoked ones cannot. */
+   * accepted/revoked ones cannot. Whoever resends it vouches for it from then on,
+   * so it needs the same right as creating it. */
   async resend(
     companyId: string,
     actor: { id: string; companyId: string; name?: string },
@@ -324,9 +325,17 @@ export class CompanyInvitationsService {
     }
 
     const expiresAt = new Date(Date.now() + INVITATION_TTL_MS);
-    const updated = await this.prisma.invitation.update({
-      where: { id: token },
-      data: { status: InviteStatus.PENDING, expiresAt },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await this.policy.assertInvitationStillValid(tx, { ...invite, invitedByUserId: actor.id });
+      return tx.invitation.update({
+        where: { id: token },
+        data: {
+          status: InviteStatus.PENDING,
+          expiresAt,
+          invitedByUserId: actor.id,
+          invitedByName: actor.name || actor.id,
+        },
+      });
     });
     await this.recordAudit(companyId, actor.id, "INVITATION_RESENT", token, {
       companyId,
@@ -439,6 +448,7 @@ export class CompanyInvitationsService {
         if (existingMembership) {
           throw new ForbiddenException("Account already belongs to a company");
         }
+        await this.policy.assertInvitationStillValid(tx, invitation);
 
         const created = await tx.companyMembership.create({
           data: {
@@ -446,7 +456,7 @@ export class CompanyInvitationsService {
             companyId: invitation.companyId,
             role: invitation.role,
             invitedByUserId: invitation.invitedByUserId,
-            portalAccess: (invitation.portalAccess ?? undefined) as any,
+            portalAccess: portalAccessForWrite(invitation.portalAccess),
             portalSubRoles: (invitation.portalSubRoles ?? undefined) as any,
             joinedAt: new Date(),
             status: "ACTIVE",

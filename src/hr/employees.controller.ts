@@ -13,6 +13,8 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
 
 import { IsArray, IsString, IsOptional, IsIn } from "class-validator";
+import { Transform } from "class-transformer";
+import { COMPANY_ROLES } from "../authorization/role-assignment.policy.js";
 import { EmployeesService } from "./employees.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
@@ -70,8 +72,10 @@ export class CreateEmployeeBody {
   @IsString()
   status?: string;
 
+  // The hire dialog sends lowercase slugs ("employee").
   @IsOptional()
-  @IsString()
+  @Transform(({ value }) => (typeof value === "string" ? value.trim().toUpperCase() || undefined : value))
+  @IsIn(COMPANY_ROLES)
   role?: string;
 
   @IsOptional()

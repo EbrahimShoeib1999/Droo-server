@@ -21,9 +21,19 @@ function makePrisma(overrides: Record<string, any> = {}) {
       update: jest.fn().mockResolvedValue({ id: "m-1", role: RoleSlug.EMPLOYEE }),
     },
     company: { findUnique: jest.fn().mockResolvedValue(null) },
+    $queryRaw: jest.fn().mockResolvedValue([]),
     ...overrides,
   };
+  prisma.$transaction = jest.fn((work: any) => work(prisma));
   return prisma;
+}
+
+/** The acting member and the target, as the database holds them. */
+function withMembers(prisma: any, actorRole: RoleSlug, target: any) {
+  const actor = { id: "m-actor", userId: "actor-a", companyId: "company-a", role: actorRole, status: "ACTIVE" };
+  prisma.companyMembership.findUnique.mockImplementation(async ({ where }: any) =>
+    where.userId === "actor-a" ? actor : target,
+  );
 }
 
 function makeAudit() {
@@ -74,7 +84,7 @@ describe("PermissionsService", () => {
   });
 
   it("C7 rejects changing a member of another company (C9 tenant scope)", async () => {
-    prisma.companyMembership.findUnique.mockResolvedValue({
+    withMembers(prisma, RoleSlug.ADMIN, {
       id: "m-2",
       userId: "user-b",
       companyId: "company-b",
@@ -84,7 +94,6 @@ describe("PermissionsService", () => {
     await expect(
       service.changeMemberRole(
         "company-a", "actor-a",
-        { role: RoleSlug.ADMIN, isPlatformAdmin: false },
         "user-b", RoleSlug.MANAGER,
       ),
     ).rejects.toThrow(ForbiddenException);
@@ -93,7 +102,7 @@ describe("PermissionsService", () => {
   });
 
   it("C7 rejects privilege escalation (VIEWER cannot grant MANAGER)", async () => {
-    prisma.companyMembership.findUnique.mockResolvedValue({
+    withMembers(prisma, RoleSlug.VIEWER, {
       id: "m-1",
       userId: "user-b",
       companyId: "company-a",
@@ -103,7 +112,6 @@ describe("PermissionsService", () => {
     await expect(
       service.changeMemberRole(
         "company-a", "actor-a",
-        { role: RoleSlug.VIEWER, isPlatformAdmin: false },
         "user-b", RoleSlug.MANAGER,
       ),
     ).rejects.toThrow(ForbiddenException);
@@ -111,7 +119,7 @@ describe("PermissionsService", () => {
   });
 
   it("C7 rejects assigning SUPER_ADMIN without platform admin flag", async () => {
-    prisma.companyMembership.findUnique.mockResolvedValue({
+    withMembers(prisma, RoleSlug.ADMIN, {
       id: "m-1",
       userId: "user-b",
       companyId: "company-a",
@@ -121,7 +129,6 @@ describe("PermissionsService", () => {
     await expect(
       service.changeMemberRole(
         "company-a", "actor-a",
-        { role: RoleSlug.ADMIN, isPlatformAdmin: false },
         "user-b", RoleSlug.SUPER_ADMIN,
       ),
     ).rejects.toThrow(ForbiddenException);
@@ -135,11 +142,10 @@ describe("PermissionsService", () => {
       role: RoleSlug.EMPLOYEE,
       status: "ACTIVE",
     };
-    prisma.companyMembership.findUnique.mockResolvedValue(target);
+    withMembers(prisma, RoleSlug.ADMIN, target);
     prisma.companyMembership.update.mockResolvedValue({ ...target, role: RoleSlug.MANAGER });
     const res = await service.changeMemberRole(
       "company-a", "actor-a",
-      { role: RoleSlug.ADMIN, isPlatformAdmin: false },
       "user-b", RoleSlug.MANAGER,
     );
     expect(res.role).toBe(RoleSlug.MANAGER);
@@ -156,7 +162,7 @@ describe("PermissionsService", () => {
   });
 
   it("C7 rejects invalid role", async () => {
-    prisma.companyMembership.findUnique.mockResolvedValue({
+    withMembers(prisma, RoleSlug.ADMIN, {
       id: "m-1",
       userId: "user-b",
       companyId: "company-a",
@@ -164,7 +170,7 @@ describe("PermissionsService", () => {
       status: "ACTIVE",
     });
     await expect(
-      service.changeMemberRole("company-a", "actor-a", { role: RoleSlug.ADMIN, isPlatformAdmin: false }, "user-b", "BOGUS" as any),
+      service.changeMemberRole("company-a", "actor-a", "user-b", "BOGUS" as any),
     ).rejects.toThrow(BadRequestException);
   });
 

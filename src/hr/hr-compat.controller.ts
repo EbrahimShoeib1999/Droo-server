@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -26,7 +27,13 @@ import {
   UpdateScheduleAssignmentBody,
 } from "./schedule.controller.js";
 import { ScheduleTemplatesService, ScheduleAssignmentsService } from "./schedule.service.js";
-import { CreateLatenessPolicyBody, UpdateLatenessPolicyBody } from "./lateness.controller.js";
+import {
+  CreateLatenessPolicyBody,
+  UpdateLatenessPolicyBody,
+  assertMayTransitionDeduction,
+} from "./lateness.controller.js";
+import { AttendanceService } from "./attendance.service.js";
+import { callerUserId, holdsAny, readableEmployee } from "./own-records.js";
 import { LatenessPoliciesService, DeductionCasesService } from "./lateness.service.js";
 import { DailyReportsService } from "./daily-reports.service.js";
 import { PrismaService } from "../common/prisma.service.js";
@@ -54,6 +61,7 @@ export class HrCompatController {
     private readonly cases: DeductionCasesService,
     private readonly dailyReports: DailyReportsService,
     private readonly prisma: PrismaService,
+    private readonly attendance: AttendanceService,
   ) {}
 
   // ---------------- schedule templates ----------------
@@ -258,7 +266,8 @@ export class HrCompatController {
 
   @RequirePermission("people.view")
   listCases(@CurrentUser() user: any, @Query("status") status?: string) {
-    return this.cases.list(user.companyId, status);
+    const ownOnly = !holdsAny(user, "people.view_lateness");
+    return this.cases.list(user.companyId, status, ownOnly ? callerUserId(user) : undefined);
   }
 
   @Get("hr/deduction-cases/:id")
@@ -271,7 +280,7 @@ export class HrCompatController {
 
   @RequirePermission("people.view")
   getCase(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.cases.get(user.companyId, id);
+    return this.cases.getReadable(user, id);
   }
 
   @Patch("hr/deduction-cases/:id/status")
@@ -282,22 +291,18 @@ export class HrCompatController {
     @Body() body: { status: string; note?: string },
     @CurrentUser() user: any,
   ) {
-    const actionMap: Record<string, { action: "approve" | "reject" | "post" | "reverse"; atom: string }> = {
-      approved: { action: "approve", atom: "people.decide_deductions" },
-      APPROVED: { action: "approve", atom: "people.decide_deductions" },
-      rejected: { action: "reject", atom: "people.decide_deductions" },
-      REJECTED: { action: "reject", atom: "people.decide_deductions" },
-      posted: { action: "post", atom: "people.post_deductions" },
-      POSTED: { action: "post", atom: "people.post_deductions" },
-      reversed: { action: "reverse", atom: "people.reverse_deductions" },
-      REVERSED: { action: "reverse", atom: "people.reverse_deductions" },
+    const actionFor: Record<string, "approve" | "reject" | "post" | "reverse"> = {
+      APPROVED: "approve",
+      REJECTED: "reject",
+      POSTED: "post",
+      REVERSED: "reverse",
     };
-    const mapped = actionMap[body?.status];
-    if (!mapped) {
-      return this.cases.get(user.companyId, id);
-    }
+    const status = typeof body?.status === "string" ? body.status.toUpperCase() : "";
+    const action = Object.hasOwn(actionFor, status) ? actionFor[status] : undefined;
+    if (!action) throw new BadRequestException("Unknown deduction case status");
+    assertMayTransitionDeduction(user, action);
     return this.cases.transition(user.companyId, user.id, id, {
-      action: mapped.action,
+      action,
       note: body.note,
     });
   }
@@ -313,7 +318,7 @@ export class HrCompatController {
 @ApiOperation({ summary: "عرض list (daily-reports)", description: "daily-reports" })
 
   @RequirePermission("people.view")
-  listDailyReports(
+  async listDailyReports(
     @CurrentUser() user: any,
     @Query("employeeId") employeeId?: string,
     @Query("startDate") startDate?: string,
@@ -322,13 +327,17 @@ export class HrCompatController {
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
   ) {
+    const limitValue = limit ? Number(limit) : undefined;
+    const offsetValue = offset ? Number(offset) : undefined;
+    const scope = await readableEmployee(user, ["people.view_all_reports"], this.attendance, employeeId);
+    if (!scope) return { records: [], total: 0, limit: limitValue ?? 50, offset: offsetValue ?? 0 };
     return this.dailyReports.list(user.companyId, {
-      employeeId,
+      employeeId: scope.employeeId,
       startDate,
       endDate,
       status: status as any,
-      limit: limit ? Number(limit) : undefined,
-      offset: offset ? Number(offset) : undefined,
+      limit: limitValue,
+      offset: offsetValue,
     });
   }
 
@@ -345,11 +354,7 @@ export class HrCompatController {
     @Param("attendanceId") attendanceId: string,
     @CurrentUser() user: any,
   ) {
-    const report = await this.prisma.dailyReport.findFirst({
-      where: { attendanceId, companyId: user.companyId },
-    });
-    if (!report) throw new NotFoundException("Daily report not found");
-    return report;
+    return this.dailyReports.getReadable(user, { attendanceId });
   }
 
   @Post("daily-reports/today/completed-task")
@@ -406,7 +411,7 @@ export class HrCompatController {
 
   @RequirePermission("people.view")
   getDailyReport(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.dailyReports.get(user.companyId, id);
+    return this.dailyReports.getReadable(user, { id });
   }
 
   @Post("daily-reports")

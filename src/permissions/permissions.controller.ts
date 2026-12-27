@@ -126,7 +126,6 @@ export class PermissionsController {
     return this.permissionsService.changeMemberRole(
       user.companyId,
       user.id,
-      { role: user.role, isPlatformAdmin: user.isPlatformAdmin },
       userId,
       body.role,
     );

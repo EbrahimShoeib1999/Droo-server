@@ -342,6 +342,25 @@ describe("PermissionsGuard — Hardened Tenant Resolution & RBAC", () => {
     expect(user.permissions).not.toContain("portals.billing");
   });
 
+  it.each([
+    [["crm"], ["portals.crm"]],
+    [["portals.crm"], ["portals.crm"]],
+    [[], ["portals.crm", "portals.billing"]],
+    [null, ["portals.crm", "portals.billing"]],
+    [true, ["portals.crm", "portals.billing"]],
+    [[42], []],
+  ])("reads portalAccess %j as opening %j", async (portalAccess, open) => {
+    const prisma = makePrisma(makeMembership("manager", { portalAccess }), [
+      "portals.crm",
+      "portals.billing",
+      "crm.view",
+    ]);
+    const user: any = { userId: "user-1" };
+    const { ctx } = makeContext(user);
+    await expect(new PermissionsGuard(new Reflector(), prisma).canActivate(ctx)).resolves.toBe(true);
+    expect(user.permissions).toEqual([...open, "crm.view"]);
+  });
+
   it("treats null portalAccess as legacy unrestricted (no portal restriction)", async () => {
     const prisma = makePrisma(
       makeMembership("manager", { portalAccess: null }),

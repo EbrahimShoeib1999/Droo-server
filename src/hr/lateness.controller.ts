@@ -23,6 +23,7 @@ import {
 import { Type } from "class-transformer";
 import { ScheduleMode, ThresholdMode, ThresholdActionKind, DayWageBasis } from "@prisma/client";
 import { LatenessPoliciesService, DeductionCasesService } from "./lateness.service.js";
+import { callerUserId, holdsAny } from "./own-records.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -198,6 +199,28 @@ export class TransitionDeductionCaseBody {
   note?: string;
 }
 
+/**
+ * Money moves differently per action, so each action has its own atom: a
+ * manager may decide a case, but posting it to the ledger or reversing it
+ * takes the payroll-level grant. One guard on the route cannot say that.
+ */
+export function assertMayTransitionDeduction(user: any, action: string): void {
+  const atomFor: Record<string, string> = {
+    approve: "people.decide_deductions",
+    reject: "people.decide_deductions",
+    post: "people.post_deductions",
+    reverse: "people.reverse_deductions",
+  };
+  const atom = atomFor[action];
+  if (!atom || !holdsAny(user, atom)) {
+    throw new ForbiddenException({
+      message: "مش عندك صلاحية تنفيذ الحركة دي على حالة الخصم",
+      code: "MISSING_PERMISSION",
+      required: atom ?? null,
+    });
+  }
+}
+
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("hr_core")
 @ApiTags("HR")
@@ -323,7 +346,8 @@ export class LatenessController {
     @Query("status") status?: string,
     @Query("mine") mine?: string,
   ) {
-    return this.cases.list(user.companyId, status, mine === "true" ? (user.id ?? user.userId ?? "") : undefined);
+    const ownOnly = mine === "true" || !holdsAny(user, "people.view_lateness");
+    return this.cases.list(user.companyId, status, ownOnly ? callerUserId(user) : undefined);
   }
 
   @Get("cases/:id")
@@ -336,7 +360,7 @@ export class LatenessController {
 
   @RequirePermission("people.view")
   async getCase(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.cases.get(user.companyId, id);
+    return this.cases.getReadable(user, id);
   }
 
   @Post("cases/:id/transition")
@@ -356,24 +380,7 @@ export class LatenessController {
     @Body() body: TransitionDeductionCaseBody,
     @CurrentUser() user: any,
   ) {
-    // Money moves differently per action, so each action has its own atom: a
-    // manager may decide a case, but posting it to the ledger or reversing it
-    // takes the payroll-level grant. One guard on the route cannot say that.
-    const atomFor: Record<string, string> = {
-      approve: "people.decide_deductions",
-      reject: "people.decide_deductions",
-      post: "people.post_deductions",
-      reverse: "people.reverse_deductions",
-    };
-    const atom = atomFor[body.action];
-    const permissions: string[] = Array.isArray(user?.permissions) ? user.permissions : [];
-    if (!atom || !permissions.includes(atom)) {
-      throw new ForbiddenException({
-        message: "مش عندك صلاحية تنفيذ الحركة دي على حالة الخصم",
-        code: "MISSING_PERMISSION",
-        required: atom ?? null,
-      });
-    }
+    assertMayTransitionDeduction(user, body.action);
     return this.cases.transition(user.companyId, user.id, id, body);
   }
 

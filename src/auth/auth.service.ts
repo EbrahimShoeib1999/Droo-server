@@ -6,6 +6,7 @@ import {
   Injectable,
   Inject,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
@@ -16,6 +17,8 @@ import { v4 as uuidv4 } from "uuid";
 import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementService } from "../entitlements/entitlement.service.js";
 import { ProvisioningService } from "../entitlements/provisioning.service.js";
+import { portalAccessForWrite } from "../authorization/portal-access.js";
+import { RoleAssignmentPolicy } from "../authorization/role-assignment.policy.js";
 import { loadEnv } from "../config/env.js";
 const env = loadEnv();
 
@@ -60,6 +63,9 @@ export class AuthService {
     @Inject(JwtService) private readonly jwtService: JwtService,
     @Inject(ProvisioningService) private readonly provisioning: ProvisioningService,
     @Inject(EntitlementService) private readonly entitlements: EntitlementService,
+    @Optional()
+    @Inject(RoleAssignmentPolicy)
+    private readonly policy: RoleAssignmentPolicy = new RoleAssignmentPolicy(),
   ) {}
 
   /**
@@ -530,6 +536,7 @@ export class AuthService {
         if (invitation.email.toLowerCase() !== normalizedEmail) {
           throw new BadRequestException("Invitation email does not match");
         }
+        await this.policy.assertInvitationStillValid(tx, invitation);
 
         // Check if user already exists
         let user = await tx.user.findUnique({ where: { email: normalizedEmail } });
@@ -583,7 +590,7 @@ export class AuthService {
             companyId: invitation.companyId,
             role: invitation.role,
             invitedByUserId: invitation.invitedByUserId,
-            portalAccess: (invitation.portalAccess ?? undefined) as any,
+            portalAccess: portalAccessForWrite(invitation.portalAccess),
             portalSubRoles: (invitation.portalSubRoles ?? undefined) as any,
             joinedAt: new Date(),
             status: "ACTIVE",

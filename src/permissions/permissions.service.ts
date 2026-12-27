@@ -3,9 +3,11 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { MembershipChangesService } from "../authorization/membership-changes.service.js";
 import { RoleSlug, MembershipStatus } from "@prisma/client";
 import { DEPRECATED_ATOMS, PERMISSION_ATOMS } from "./manifest.js";
 import { PermissionAtom } from "./manifest.js";
@@ -20,29 +22,10 @@ export const ALL_ROLE_SLUGS: RoleSlug[] = [
   RoleSlug.VIEWER,
 ];
 
-export const ROLE_HIERARCHY: Record<RoleSlug, number> = {
-  [RoleSlug.PLATFORM_ADMIN]: 0,
-  [RoleSlug.SUPER_ADMIN]: 1,
-  [RoleSlug.ADMIN]: 2,
-  [RoleSlug.MANAGER]: 3,
-  [RoleSlug.GLOBAL_HR_MANAGER]: 4,
-  [RoleSlug.EMPLOYEE]: 5,
-  [RoleSlug.VIEWER]: 6,
-};
-
-export const PLATFORM_LEVEL_ROLES: RoleSlug[] = [
-  RoleSlug.PLATFORM_ADMIN,
-  RoleSlug.SUPER_ADMIN,
-];
-
 /** Roles present in the schema enum are all system-managed; their permission
  * sets are derived from the code-defined manifest and must not be mutated
  * through the tenant API. Custom-role storage is DEFERRED (no schema model). */
 export const SYSTEM_ROLES: RoleSlug[] = ALL_ROLE_SLUGS;
-
-function isValidRole(value: string): value is RoleSlug {
-  return ALL_ROLE_SLUGS.includes(value as RoleSlug);
-}
 
 function isSystemRole(value: string): value is RoleSlug {
   return SYSTEM_ROLES.includes(value as RoleSlug);
@@ -53,6 +36,8 @@ export class PermissionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional()
+    private readonly memberships: MembershipChangesService = new MembershipChangesService(prisma),
   ) {}
 
   // C1 — list all permission atoms
@@ -148,19 +133,9 @@ export class PermissionsService {
   async changeMemberRole(
     companyId: string,
     actorId: string,
-    actor: { role: string; isPlatformAdmin: boolean },
     targetUserId: string,
     newRole: string,
   ) {
-    if (!isValidRole(newRole)) {
-      throw new BadRequestException(`Invalid role: ${newRole}`);
-    }
-    const role = newRole as RoleSlug;
-
-    if (PLATFORM_LEVEL_ROLES.includes(role) && !actor.isPlatformAdmin) {
-      throw new ForbiddenException(`Only platform administrators can assign "${role}"`);
-    }
-
     // Tenant scope: the target must belong to the caller's company.
     const target = await this.prisma.companyMembership.findUnique({ where: { userId: targetUserId } });
     if (!target) {
@@ -173,28 +148,24 @@ export class PermissionsService {
       throw new ForbiddenException("Target membership is not active");
     }
 
-    // Privilege escalation: a caller cannot grant a role more privileged than their own.
-    const callerLevel = ROLE_HIERARCHY[(actor.role as RoleSlug) ?? RoleSlug.VIEWER];
-    const targetLevel = ROLE_HIERARCHY[role];
-    if (targetLevel < callerLevel) {
-      throw new ForbiddenException(`Cannot assign role "${role}": privilege escalation is not allowed`);
+    const { role, previousRole, changed } = await this.memberships.changeRole(
+      companyId,
+      actorId,
+      targetUserId,
+      newRole,
+    );
+
+    if (changed) {
+      await this.auditService.record(companyId, actorId, {
+        action: "MEMBER_ROLE_UPDATED",
+        resourceType: "CompanyMembership",
+        resourceId: targetUserId,
+        before: { role: previousRole, companyId },
+        after: { role, companyId },
+      });
     }
 
-    const before = target.role;
-    const updated = await this.prisma.companyMembership.update({
-      where: { id: target.id },
-      data: { role },
-    });
-
-    await this.auditService.record(companyId, actorId, {
-      action: "MEMBER_ROLE_UPDATED",
-      resourceType: "CompanyMembership",
-      resourceId: targetUserId,
-      before: { role: before, companyId: target.companyId },
-      after: { role: updated.role, companyId: updated.companyId },
-    });
-
-    return { userId: targetUserId, role: updated.role, previousRole: before };
+    return { userId: targetUserId, role, previousRole };
   }
 
   // C8 — effective permissions for a user (role grants + custom grants + plan entitlements)

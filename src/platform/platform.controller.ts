@@ -15,6 +15,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Optional,
   Request,
 } from "@nestjs/common";
 import * as bcrypt from "bcryptjs";
@@ -65,6 +66,8 @@ import { PLATFORM_ROLES, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS, PLATFORM_PERMISSIO
 import { randomBytes } from "crypto";
 import { dayBound } from "../common/date-bounds.js";
 import { ProvisioningService } from "../entitlements/provisioning.service.js";
+import { MembershipChangesService } from "../authorization/membership-changes.service.js";
+import { COMPANY_ROLES } from "../authorization/role-assignment.policy.js";
 import { enableModuleRow } from "../entitlements/module-activation.js";
 
 // ---------------------------------------------------------------------------
@@ -665,10 +668,10 @@ export class ChangeUserStatusDto {
 export class ChangeUserRoleDto {
   @ApiProperty({
     description: "Tenant role slug.",
-    enum: ["PLATFORM_ADMIN", "SUPER_ADMIN", "ADMIN", "MANAGER", "GLOBAL_HR_MANAGER", "EMPLOYEE", "VIEWER"],
+    enum: COMPANY_ROLES,
     example: "MANAGER",
   })
-  @IsEnum(RoleSlug)
+  @IsIn(COMPANY_ROLES)
   role!: RoleSlug;
 }
 
@@ -798,6 +801,8 @@ export class PlatformController {
     private readonly ops: PlatformOpsService,
     private readonly jobs: PlatformJobsService,
     private readonly provisioning: ProvisioningService,
+    @Optional()
+    private readonly memberships: MembershipChangesService = new MembershipChangesService(prisma),
   ) {}
 
   // =========================================================================
@@ -2747,10 +2752,7 @@ export class PlatformController {
     }
 
     const previousStatus = membership.status;
-    const updated = await this.prisma.companyMembership.update({
-      where: { userId },
-      data: { status: body.status },
-    });
+    const updated = await this.memberships.changeByPlatform(membership, { status: body.status });
 
     await audit(
       this.prisma,
@@ -2808,10 +2810,7 @@ export class PlatformController {
     }
 
     const previousRole = membership.role;
-    const updated = await this.prisma.companyMembership.update({
-      where: { userId },
-      data: { role: body.role as any },
-    });
+    const updated = await this.memberships.changeByPlatform(membership, { role: body.role });
 
     await audit(
       this.prisma,

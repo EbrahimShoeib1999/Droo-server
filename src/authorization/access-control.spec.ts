@@ -1,0 +1,650 @@
+import "reflect-metadata";
+import { ExecutionContext, INestApplication, UnauthorizedException } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
+import { MemoryPrisma } from "../../test/helpers/memory-prisma.js";
+import { configureApp } from "../app-setup.js";
+import { AuditService } from "../audit/audit.service.js";
+import { AuthService } from "../auth/auth.service.js";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
+import { PrismaService } from "../common/prisma.service.js";
+import { CompaniesController } from "../companies/companies.controller.js";
+import { CompaniesService } from "../companies/companies.service.js";
+import { CompanyInvitationsController } from "../companies/invitations.controller.js";
+import { CompanyInvitationsService } from "../companies/invitations.service.js";
+import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
+import { EntitlementService } from "../entitlements/entitlement.service.js";
+import { ProvisioningService } from "../entitlements/provisioning.service.js";
+import { AttendanceController } from "../hr/attendance.controller.js";
+import { AttendanceService } from "../hr/attendance.service.js";
+import { DailyReportsController } from "../hr/daily-reports.controller.js";
+import { DailyReportsService } from "../hr/daily-reports.service.js";
+import { EmployeesController } from "../hr/employees.controller.js";
+import { EmployeesService } from "../hr/employees.service.js";
+import { HrCompatController } from "../hr/hr-compat.controller.js";
+import { LatenessController } from "../hr/lateness.controller.js";
+import { DeductionCasesService, LatenessPoliciesService } from "../hr/lateness.service.js";
+import { LeaveBalancesController } from "../hr/leave-balances.controller.js";
+import { LeaveBalancesService } from "../hr/leave-balances.service.js";
+import { LeaveEntitlementsController } from "../hr/leave-entitlements.controller.js";
+import { LeaveEntitlementsService } from "../hr/leave-entitlements.service.js";
+import { PerformanceCyclesController } from "../hr/performance-cycles.controller.js";
+import { ScheduleAssignmentsService, ScheduleTemplatesService } from "../hr/schedule.service.js";
+import { ShiftsService } from "../hr/shifts.service.js";
+import { PermissionsController } from "../permissions/permissions.controller.js";
+import { PermissionsService } from "../permissions/permissions.service.js";
+import { PlatformController } from "../platform/platform.controller.js";
+import { TimeTrackingController } from "../tasks/time-tracking.controller.js";
+import { UsersController } from "../users/users.controller.js";
+import { UsersService } from "../users/users.service.js";
+import { MembershipChangesService } from "./membership-changes.service.js";
+import { RoleAssignmentPolicy } from "./role-assignment.policy.js";
+
+/**
+ * Prompt 0 (F-01 to F-06, F-09, F-18): the real controllers, validation pipe and
+ * PermissionsGuard over HTTP, on an in-memory database. ESC/SCP/ACT ids are those
+ * of the security test plan. Real row locks are covered by
+ * test/access-control.e2e-spec.ts.
+ */
+const CO = "co-a";
+const MODELS = [
+  "company", "companyMembership", "user", "employee", "department", "subscription", "invitation",
+  "auditLog", "refreshToken", "passwordResetToken", "deductionCase", "dailyReport",
+  "employeeLeaveBalance", "employeeLeaveEntitlement", "leaveTypePolicy", "performanceCycle",
+  "performanceAppraisal", "attendance", "employeeShiftAssignment",
+];
+
+let db: MemoryPrisma;
+let app: INestApplication;
+const audit = { record: jest.fn(async () => ({})), log: jest.fn(async () => ({})) };
+const entitlements = { assertSeatAvailable: jest.fn(async () => undefined) };
+
+function addMember(id: string, role: string, extra: Record<string, unknown> = {}) {
+  db.tables.user.push({ id, email: `${id}@a.test`, name: id, deletedAt: null, passwordHash: "x" });
+  db.tables.companyMembership.push({
+    id: `m-${id}`, userId: id, companyId: CO, role, status: "ACTIVE",
+    customPermissions: [], portalAccess: null, portalSubRoles: null, ...extra,
+  });
+  db.tables.employee.push({ id: `e-${id}`, userId: id, companyId: CO, employeeNumber: `N-${id}`, deletedAt: null });
+}
+
+const member = (userId: string) => db.tables.companyMembership.find((m) => m.userId === userId);
+const byEmail = (email: string) => db.tables.user.find((u) => u.email === email);
+
+type Method = "get" | "post" | "patch" | "delete";
+function as(userId: string, method: Method, path: string, body?: object) {
+  const call = (request(app.getHttpServer()) as any)[method](`/api/v1${path}`).set("x-user", userId);
+  return body ? call.send(body) : call;
+}
+const codeOf = (res: any) => res.body.code ?? res.body.error?.code;
+
+/** The three routes that change a member's role. */
+const roleRoutes = (userId: string) => [
+  `/users/${userId}/role`,
+  `/permissions/members/${userId}/role`,
+  `/companies/${CO}/memberships/${userId}/role`,
+];
+
+beforeEach(() => {
+  for (const model of Object.keys(db.tables)) if (model !== "rolePermission") db.tables[model].length = 0;
+  db.tables.company.push(
+    { id: CO, name: "A", code: "EMP", ownerId: "owner", deletedAt: null, status: "ACTIVE" },
+    { id: "co-b", name: "B", ownerId: "outsider", deletedAt: null, status: "ACTIVE" },
+  );
+  db.tables.subscription.push({
+    companyId: CO, status: "ACTIVE", currentPeriodEnd: new Date(Date.now() + 1e9), plan: { maxUsers: 100 },
+  });
+  addMember("owner", "ADMIN");
+  addMember("super", "SUPER_ADMIN");
+  addMember("admin", "ADMIN");
+  addMember("manager", "MANAGER");
+  addMember("hr", "GLOBAL_HR_MANAGER");
+  addMember("emp", "EMPLOYEE");
+  addMember("emp2", "EMPLOYEE");
+  addMember("viewer", "VIEWER");
+  addMember("outsider", "ADMIN", { companyId: "co-b" });
+});
+
+beforeAll(async () => {
+  db = new MemoryPrisma(MODELS);
+  const moduleRef = await Test.createTestingModule({
+    controllers: [
+      UsersController, PermissionsController, CompaniesController, CompanyInvitationsController,
+      EmployeesController, HrCompatController, LatenessController, DailyReportsController,
+      LeaveBalancesController, LeaveEntitlementsController, PerformanceCyclesController, AttendanceController,
+    ],
+    providers: [
+      UsersService, PermissionsService, CompaniesService, CompanyInvitationsService, EmployeesService,
+      DeductionCasesService, DailyReportsService, LeaveBalancesService, LeaveEntitlementsService,
+      RoleAssignmentPolicy, MembershipChangesService,
+      { provide: PrismaService, useValue: db },
+      { provide: AuditService, useValue: audit },
+      { provide: EntitlementService, useValue: entitlements },
+      { provide: ProvisioningService, useValue: {} },
+      { provide: LatenessPoliciesService, useValue: {} },
+      { provide: ScheduleTemplatesService, useValue: {} },
+      { provide: ScheduleAssignmentsService, useValue: {} },
+      {
+        provide: ShiftsService,
+        useValue: { summary: async (_c: string, _f: Date, _t: Date, employeeId?: string) => ({ asked: employeeId ?? "ALL" }) },
+      },
+      {
+        provide: AttendanceService,
+        useValue: {
+          findEmployeeByUserId: (userId: string, companyId: string) =>
+            db.employee.findFirst({ where: { userId, companyId, deletedAt: null } }),
+        },
+      },
+    ],
+  })
+    .overrideGuard(JwtAuthGuard)
+    .useValue({
+      canActivate(context: ExecutionContext) {
+        const req = context.switchToHttp().getRequest();
+        const id = req.headers["x-user"];
+        if (!id) throw new UnauthorizedException();
+        req.user = { id, userId: id, email: `${id}@a.test`, name: id };
+        return true;
+      },
+    })
+    .overrideGuard(EntitlementGuard)
+    .useValue({ canActivate: () => true })
+    .compile();
+  app = moduleRef.createNestApplication({ logger: false });
+  configureApp(app);
+  await app.init();
+});
+
+afterAll(() => app?.close());
+
+describe("hiring", () => {
+  const hire = (extra: object = {}) => ({ companyId: CO, email: "new@a.test", jobTitle: "Clerk", ...extra });
+
+  it.each(["SUPER_ADMIN", "ADMIN", "MANAGER"])("ESC-01 a manager cannot hire a %s", async (role) => {
+    const res = await as("manager", "post", "/hr/employees", hire({ role }));
+    expect(res.status).toBe(403);
+    expect(codeOf(res)).toBe("ASSIGNMENT_NOT_ALLOWED");
+    expect(byEmail("new@a.test")).toBeUndefined();
+    expect(db.tables.passwordResetToken).toHaveLength(0);
+    expect(JSON.stringify(res.body)).not.toContain("setupToken");
+  });
+
+  it("ESC-02 nor through an existing userId, a member's email, or an email with an account", async () => {
+    db.tables.user.push({ id: "loose", email: "loose@a.test", deletedAt: null });
+    db.tables.employee.length = 0;
+    for (const body of [
+      hire({ userId: "emp", role: "SUPER_ADMIN" }),
+      hire({ email: "emp@a.test", role: "SUPER_ADMIN" }),
+      hire({ email: "loose@a.test", role: "SUPER_ADMIN" }),
+    ]) {
+      expect((await as("manager", "post", "/hr/employees", body)).status).toBe(403);
+    }
+    expect(member("loose")).toBeUndefined();
+    expect(member("emp").role).toBe("EMPLOYEE");
+    expect(db.tables.employee).toHaveLength(0);
+  });
+
+  it("answers a refused hire identically whether or not the email has an account", async () => {
+    const strip = (res: any) => JSON.stringify({ status: res.status, message: res.body.message ?? res.body.error?.message });
+    const known = await as("manager", "post", "/hr/employees", hire({ email: "outsider@a.test", role: "ADMIN" }));
+    const unknown = await as("manager", "post", "/hr/employees", hire({ email: "nobody@a.test", role: "ADMIN" }));
+    expect(strip(known)).toBe(strip(unknown));
+  });
+
+  it("ESC-03 an HR manager cannot attach permissions, even ones they hold", async () => {
+    for (const permission of ["company.manage", "people.view"]) {
+      const res = await as("hr", "post", "/hr/employees", hire({ role: "employee", permissions: [permission] }));
+      expect(res.status).toBe(403);
+    }
+    expect(byEmail("new@a.test")).toBeUndefined();
+  });
+
+  it("ESC-04 a manager hires with no role field: EMPLOYEE, with the setup token", async () => {
+    const res = await as("manager", "post", "/hr/employees", hire());
+    expect(res.status).toBe(201);
+    expect(res.body.data.setupToken).toMatch(/^[0-9a-f]{64}$/);
+    expect(member(byEmail("new@a.test")!.id)).toMatchObject({ role: "EMPLOYEE", status: "ACTIVE", customPermissions: [] });
+  });
+
+  it("accepts the lowercase role and empty permissions the hire dialog sends", async () => {
+    const res = await as("manager", "post", "/hr/employees", hire({ role: "viewer", permissions: [] }));
+    expect(res.status).toBe(201);
+    expect(member(byEmail("new@a.test")!.id).role).toBe("VIEWER");
+  });
+
+  it("an admin, whose rights come from the role, hires a manager with permissions they hold", async () => {
+    const res = await as("admin", "post", "/hr/employees", hire({ role: "manager", permissions: ["finance.tax.manage"] }));
+    expect(res.status).toBe(201);
+    expect(member(byEmail("new@a.test")!.id)).toMatchObject({ role: "MANAGER", customPermissions: ["finance.tax.manage"] });
+  });
+
+  it("an HR manager hires an employee but not a manager", async () => {
+    expect((await as("hr", "post", "/hr/employees", hire({ role: "manager" }))).status).toBe(403);
+    expect((await as("hr", "post", "/hr/employees", hire({ role: "employee" }))).status).toBe(201);
+  });
+
+  it("does not switch a suspended admin back on, but does for an employee", async () => {
+    db.tables.employee.length = 0;
+    member("admin").status = "SUSPENDED";
+    member("emp").status = "SUSPENDED";
+    expect((await as("manager", "post", "/hr/employees", hire({ email: "admin@a.test" }))).status).toBe(403);
+    expect(member("admin").status).toBe("SUSPENDED");
+    expect((await as("manager", "post", "/hr/employees", hire({ email: "emp@a.test" }))).status).toBe(201);
+    expect(member("emp").status).toBe("ACTIVE");
+  });
+
+  it("does not revive individual permissions the hirer lacks", async () => {
+    db.tables.employee.length = 0;
+    Object.assign(member("emp"), { status: "SUSPENDED", customPermissions: ["company.manage"] });
+    expect((await as("manager", "post", "/hr/employees", hire({ email: "emp@a.test" }))).status).toBe(403);
+    expect(member("emp").status).toBe("SUSPENDED");
+  });
+
+  it("does not say that an email belongs to another company", async () => {
+    const res = await as("manager", "post", "/hr/employees", hire({ email: "outsider@a.test" }));
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).not.toMatch(/another company/i);
+  });
+});
+
+describe("role changes, on all three routes", () => {
+  it("ESC-05 nobody raises their own role", async () => {
+    for (const path of roleRoutes("admin")) {
+      const res = await as("admin", "patch", path, { role: "SUPER_ADMIN" });
+      expect([path, res.status]).toEqual([path, 403]);
+    }
+    expect(member("admin").role).toBe("ADMIN");
+  });
+
+  it("an admin cannot make or change a super admin", async () => {
+    for (const path of roleRoutes("emp")) {
+      expect((await as("admin", "patch", path, { role: "SUPER_ADMIN" })).status).toBe(403);
+    }
+    for (const path of roleRoutes("super")) {
+      expect((await as("admin", "patch", path, { role: "VIEWER" })).status).toBe(403);
+    }
+    expect(member("emp").role).toBe("EMPLOYEE");
+    expect(member("super").role).toBe("SUPER_ADMIN");
+  });
+
+  it("ESC-06 an HR manager cannot demote an admin or a manager, but manages employees", async () => {
+    for (const target of ["admin", "manager"]) {
+      const res = await as("hr", "patch", `/permissions/members/${target}/role`, { role: "VIEWER" });
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(res.body)).not.toMatch(/ADMIN|MANAGER/);
+    }
+    expect((await as("hr", "patch", "/permissions/members/emp/role", { role: "VIEWER" })).status).toBe(200);
+    expect(member("emp").role).toBe("VIEWER");
+  });
+
+  it("ESC-13 PLATFORM_ADMIN is never assignable", async () => {
+    for (const path of roleRoutes("emp")) {
+      expect((await as("super", "patch", path, { role: "PLATFORM_ADMIN" })).status).toBe(400);
+    }
+    const others: Array<[string, object]> = [
+      ["/hr/employees", { companyId: CO, email: "n@a.test", jobTitle: "x", role: "PLATFORM_ADMIN" }],
+      [`/companies/${CO}/memberships`, { userId: "emp", role: "PLATFORM_ADMIN" }],
+      [`/companies/${CO}/invitations`, { email: "n@a.test", role: "PLATFORM_ADMIN" }],
+    ];
+    for (const [path, body] of others) expect((await as("super", "post", path, body)).status).toBe(400);
+  });
+
+  it("an admin still manages managers, HR managers, employees and viewers", async () => {
+    for (const target of ["manager", "hr", "emp", "viewer"]) {
+      for (const path of roleRoutes(target)) {
+        expect((await as("admin", "patch", path, { role: "EMPLOYEE" })).status).toBe(200);
+      }
+      expect(member(target).role).toBe("EMPLOYEE");
+    }
+  });
+
+  it("the owner may grant super admin even with the ADMIN role", async () => {
+    expect((await as("owner", "patch", "/users/emp/role", { role: "SUPER_ADMIN" })).status).toBe(200);
+  });
+
+  it("protects the owner from demotion", async () => {
+    for (const path of roleRoutes("owner")) {
+      const res = await as("super", "patch", path, { role: "EMPLOYEE" });
+      expect([res.status, codeOf(res)]).toEqual([409, "OWNER_PROTECTED"]);
+    }
+  });
+
+  it("answers 404 for a member of another company", async () => {
+    expect((await as("admin", "patch", "/users/outsider/role", { role: "VIEWER" })).status).toBe(404);
+    expect(member("outsider").role).toBe("ADMIN");
+  });
+});
+
+describe("status and removal", () => {
+  const attempts = (id: string): Array<[Method, string, object?]> => [
+    ["patch", `/users/${id}/status`, { status: "SUSPENDED" }],
+    ["patch", `/users/${id}/deactivate`],
+    ["delete", `/users/${id}`],
+    ["delete", `/users/by-email/${id}@a.test`],
+    ["patch", `/companies/${CO}/memberships/${id}/status`, { status: "SUSPENDED" }],
+    ["post", `/companies/${CO}/memberships/${id}/suspend`],
+    ["delete", `/companies/${CO}/memberships/${id}`],
+  ];
+
+  it("ESC-07 an admin cannot suspend or remove the owner or a super admin", async () => {
+    for (const [method, path, body] of attempts("owner")) {
+      const res = await as("admin", method, path, body);
+      expect([path, res.status, codeOf(res)]).toEqual([path, 409, "OWNER_PROTECTED"]);
+    }
+    for (const [method, path, body] of attempts("super")) {
+      const res = await as("admin", method, path, body);
+      expect([path, res.status, codeOf(res)]).toEqual([path, 403, "ASSIGNMENT_NOT_ALLOWED"]);
+    }
+    expect(member("owner").status).toBe("ACTIVE");
+    expect(member("super").status).toBe("ACTIVE");
+  });
+
+  it("suspends, reactivates and removes an ordinary member", async () => {
+    db.tables.refreshToken.push({ id: "t", userId: "emp" });
+    expect((await as("admin", "patch", "/users/emp/deactivate")).status).toBe(200);
+    expect(member("emp").status).toBe("SUSPENDED");
+    expect(db.tables.refreshToken).toHaveLength(0);
+    expect((await as("admin", "patch", "/users/emp/activate")).status).toBe(200);
+    expect(member("emp").status).toBe("ACTIVE");
+    expect((await as("admin", "delete", "/users/emp")).status).toBe(200);
+    expect(member("emp")).toBeUndefined();
+  });
+
+  it("does not tell whether an email has an account elsewhere", async () => {
+    const elsewhere = await as("admin", "delete", "/users/by-email/outsider@a.test");
+    const nowhere = await as("admin", "delete", "/users/by-email/nobody@a.test");
+    expect([elsewhere.status, nowhere.status]).toEqual([404, 404]);
+    expect(elsewhere.body.message).toEqual(nowhere.body.message);
+  });
+
+  // The owner here is an ordinary employee, so two admins are all there is.
+  const onlyTwoAdmins = () => {
+    member("owner").role = "EMPLOYEE";
+    member("super").role = "EMPLOYEE";
+    addMember("admin2", "ADMIN");
+  };
+  const activeAdmins = () =>
+    db.tables.companyMembership.filter(
+      (m) => m.companyId === CO && m.status === "ACTIVE" && ["ADMIN", "SUPER_ADMIN"].includes(m.role),
+    );
+
+  it("ESC-08 the last admin cannot be demoted, suspended or removed", async () => {
+    onlyTwoAdmins();
+    member("admin2").role = "EMPLOYEE";
+    member("owner").customPermissions = ["company.manage", "users.manage_roles"];
+    const tries: Array<[Method, string, object?]> = [
+      ...attempts("admin"),
+      ...roleRoutes("admin").map((p): [Method, string, object] => ["patch", p, { role: "VIEWER" }]),
+    ];
+    for (const [method, path, body] of tries) {
+      const res = await as("owner", method, path, body);
+      expect([path, res.status, codeOf(res)]).toEqual([path, 409, "LAST_ADMIN"]);
+    }
+    expect(member("admin")).toMatchObject({ role: "ADMIN", status: "ACTIVE" });
+  });
+
+  it("ESC-08 two demotions at once leave one admin", async () => {
+    onlyTwoAdmins();
+    member("owner").customPermissions = ["company.manage"];
+    const results = await Promise.all([
+      as("owner", "patch", "/users/admin/role", { role: "EMPLOYEE" }),
+      as("owner", "patch", "/users/admin2/role", { role: "EMPLOYEE" }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(activeAdmins()).toHaveLength(1);
+  });
+
+  it("ESC-08 two admins demoting each other at once leave one admin", async () => {
+    onlyTwoAdmins();
+    const results = await Promise.all([
+      as("admin", "patch", "/users/admin2/role", { role: "EMPLOYEE" }),
+      as("admin2", "patch", "/users/admin/role", { role: "EMPLOYEE" }),
+    ]);
+    expect(results.filter((r) => r.status === 200)).toHaveLength(1);
+    expect(activeAdmins()).toHaveLength(1);
+  });
+
+  it("DELETE /users/me works, except for the owner and the last admin", async () => {
+    expect((await as("emp", "delete", "/users/me")).status).toBe(200);
+    expect(member("emp").status).toBe("REMOVED");
+    expect(codeOf(await as("owner", "delete", "/users/me"))).toBe("OWNER_PROTECTED");
+    onlyTwoAdmins();
+    expect((await as("admin2", "delete", "/users/me")).status).toBe(200);
+    const last = await as("admin", "delete", "/users/me");
+    expect([last.status, codeOf(last)]).toEqual([409, "LAST_ADMIN"]);
+    expect(db.tables.user.find((u) => u.id === "admin")!.deletedAt).toBeNull();
+  });
+});
+
+describe("adding members and invitations", () => {
+  it("holds membership add to the ceiling, also when it revives an old membership", async () => {
+    db.tables.user.push({ id: "loose", email: "loose@a.test", deletedAt: null });
+    const path = `/companies/${CO}/memberships`;
+    expect((await as("admin", "post", path, { userId: "loose", role: "SUPER_ADMIN" })).status).toBe(403);
+    expect((await as("admin", "post", path, { userId: "loose", role: "MANAGER", portalAccess: ["portals.crm"] })).status).toBe(201);
+    expect(member("loose").portalAccess).toEqual(["crm"]);
+    member("super").status = "REMOVED";
+    expect((await as("admin", "post", path, { userId: "super", role: "VIEWER" })).status).toBe(403);
+    expect(member("super")).toMatchObject({ role: "SUPER_ADMIN", status: "REMOVED" });
+  });
+
+  it("ESC-14 an invitation cannot carry a higher role than the sender may assign", async () => {
+    const path = `/companies/${CO}/invitations`;
+    member("hr").customPermissions = ["company.manage"];
+    expect((await as("hr", "post", path, { email: "n@a.test", role: "MANAGER" })).status).toBe(403);
+    expect((await as("admin", "post", path, { email: "n@a.test", role: "SUPER_ADMIN" })).status).toBe(403);
+    expect(db.tables.invitation).toHaveLength(0);
+    expect((await as("admin", "post", path, { email: "n@a.test", role: "MANAGER" })).status).toBe(201);
+    // No list means no restriction: NULL, not [].
+    expect(db.tables.invitation[0].portalAccess).toBeNull();
+  });
+
+  const invite = (extra: object = {}) =>
+    db.tables.invitation.push({
+      id: "tok", companyId: CO, email: "guest@a.test", role: "MANAGER", status: "PENDING",
+      invitedByUserId: "admin", expiresAt: new Date(Date.now() + 1e8), portalAccess: [], ...extra,
+    });
+
+  it("an accepted invitation stores the portal list normalised, on both accept paths", async () => {
+    db.tables.user.push({ id: "guest", email: "guest@a.test", deletedAt: null });
+    invite();
+    expect((await as("guest", "post", `/companies/${CO}/invitations/tok/accept`)).status).toBe(201);
+    expect(member("guest")).toMatchObject({ role: "MANAGER", portalAccess: null });
+
+    db.tables.invitation.length = 0;
+    invite({ email: "fresh@a.test", portalAccess: ["portals.chat"] });
+    const auth = new AuthService(db as any, { sign: () => "t" } as any, {} as any, entitlements as any);
+    await auth.acceptInvitation({ token: "tok", email: "fresh@a.test", password: "Password1!", name: "F" });
+    expect(member(byEmail("fresh@a.test")!.id).portalAccess).toEqual(["chat"]);
+  });
+
+  it("refuses an invitation whose sender may no longer send it, until someone resends it", async () => {
+    invite();
+    member("admin").role = "EMPLOYEE";
+    const auth = new AuthService(db as any, { sign: () => "t" } as any, {} as any, entitlements as any);
+    const accept = () => auth.acceptInvitation({ token: "tok", email: "guest@a.test", password: "Password1!", name: "G" });
+    await expect(accept()).rejects.toMatchObject({ response: { code: "ASSIGNMENT_NOT_ALLOWED" } });
+    expect(byEmail("guest@a.test")).toBeUndefined();
+    expect((await as("super", "post", `/companies/${CO}/invitations/tok/resend`)).status).toBe(201);
+    await accept();
+    expect(member(byEmail("guest@a.test")!.id).role).toBe("MANAGER");
+  });
+});
+
+describe("individual permissions and portals", () => {
+  const set = (actor: string, target: string, customPermissions: string[]) =>
+    as(actor, "patch", `/users/${target}/custom-permissions`, { customPermissions });
+
+  it("ESC-09 nobody edits their own permissions or portals", async () => {
+    expect((await set("admin", "admin", ["finance.tax.manage"])).status).toBe(403);
+    expect((await as("admin", "patch", "/users/admin/portal-access", { portalAccess: ["crm"] })).status).toBe(403);
+    expect(member("admin")).toMatchObject({ customPermissions: [], portalAccess: null });
+  });
+
+  it("ESC-10 grants only known permissions the actor holds", async () => {
+    member("hr").customPermissions = ["company.manage"];
+    expect((await set("hr", "emp", ["finance.tax.manage"])).status).toBe(403);
+    const unknown = await set("admin", "emp", ["not.a.permission"]);
+    expect([unknown.status, codeOf(unknown)]).toEqual([400, "PERMISSION_NOT_ASSIGNABLE"]);
+    expect(member("emp").customPermissions).toEqual([]);
+    expect((await set("admin", "emp", ["people.view_all_reports", "people.view_all_reports"])).status).toBe(200);
+    expect(member("emp").customPermissions).toEqual(["people.view_all_reports"]);
+  });
+
+  it("existing grants can be kept or removed by someone who does not hold them", async () => {
+    member("hr").customPermissions = ["company.manage"];
+    member("emp").customPermissions = ["finance.tax.manage", "old.unknown"];
+    expect((await set("hr", "emp", ["finance.tax.manage"])).status).toBe(200);
+    expect((await set("hr", "emp", [])).status).toBe(200);
+    expect(member("emp").customPermissions).toEqual([]);
+  });
+
+  it("an admin cannot touch a super admin's permissions", async () => {
+    expect((await set("admin", "super", [])).status).toBe(403);
+  });
+
+  it.each([
+    [["crm"], ["crm"]],
+    [["portals.crm", "crm"], ["crm"]],
+    [[], null],
+    [null, null],
+    [true, null],
+  ])("saves portalAccess %j as %j", async (sent, stored) => {
+    expect((await as("admin", "patch", "/users/emp/portal-access", { portalAccess: sent })).status).toBe(200);
+    expect(member("emp").portalAccess).toEqual(stored);
+  });
+});
+
+describe("platform staff routes", () => {
+  const changes = () => new MembershipChangesService(db as any);
+  const m = (id: string) => ({ id: `m-${id}`, userId: id, companyId: CO });
+
+  it("keep the owner, one admin and company roles only", async () => {
+    await expect(changes().changeByPlatform(m("emp"), { role: "PLATFORM_ADMIN" as any })).rejects.toMatchObject({ status: 400 });
+    await expect(changes().changeByPlatform(m("owner"), { status: "SUSPENDED" })).rejects.toMatchObject({
+      response: { code: "OWNER_PROTECTED" },
+    });
+    member("owner").role = "EMPLOYEE";
+    member("super").role = "EMPLOYEE";
+    await expect(changes().changeByPlatform(m("admin"), { role: "VIEWER" })).rejects.toMatchObject({
+      response: { code: "LAST_ADMIN" },
+    });
+  });
+
+  it("are wired to those checks and still change ordinary members", async () => {
+    const controller = new PlatformController(
+      db as any, audit as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any, {} as any,
+    );
+    const req = { user: { id: "staff", email: "s@droo.test" }, headers: {} } as any;
+    await controller.changeUserRole(req, "emp", { role: "MANAGER" });
+    await controller.changeUserStatus(req, "emp2", { status: "SUSPENDED" });
+    expect([member("emp").role, member("emp2").status]).toEqual(["MANAGER", "SUSPENDED"]);
+    await expect(controller.changeUserStatus(req, "owner", { status: "REMOVED" })).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe("HR reads", () => {
+  const PEOPLE = ["emp", "emp2"];
+  beforeEach(() => {
+    db.tables.performanceCycle.push({ id: "cy", companyId: CO });
+    db.tables.leaveTypePolicy.push({ companyId: CO, leaveType: "ANNUAL", annualAllocated: 2100 });
+    for (const id of PEOPLE) {
+      const own = { companyId: CO, employeeId: `e-${id}` };
+      db.tables.deductionCase.push({ id: `c-${id}`, ...own, subjectUserId: id, status: "PENDING_REVIEW" });
+      db.tables.dailyReport.push({ id: `r-${id}`, ...own, attendanceId: `at-${id}` });
+      db.tables.employeeLeaveBalance.push({ id: `b-${id}`, ...own, allocated: 100, used: 0, pending: 0 });
+      db.tables.performanceAppraisal.push({ id: `p-${id}`, ...own, cycleId: "cy" });
+    }
+  });
+
+  const lists = [
+    "/hr/deduction-cases", "/hr/lateness/cases", "/hr/daily-reports", "/daily-reports",
+    "/hr/leave-balances", "/hr/leave-entitlements", "/performance-cycles/cy/appraisals",
+  ];
+  const employeesIn = (res: any) => {
+    const data = res.body.data.records ?? res.body.data;
+    return [...new Set(data.map((row: any) => row.employeeId))].sort();
+  };
+
+  it.each(lists)("SCP-04 GET %s: an employee sees own rows, HR sees all", async (path) => {
+    const own = await as("emp", "get", path);
+    expect(own.status).toBe(200);
+    expect(employeesIn(own)).toEqual(["e-emp"]);
+    const all = await as("hr", "get", path);
+    expect(employeesIn(all)).toEqual(expect.arrayContaining(["e-emp", "e-emp2"]));
+  });
+
+  it.each(lists)("GET %s is empty for a member without an employee file or cases", async (path) => {
+    db.tables.employee = db.tables.employee.filter((e) => e.userId !== "emp");
+    db.tables.deductionCase.length = 0;
+    const res = await as("emp", "get", path);
+    expect(res.status).toBe(200);
+    expect(employeesIn(res)).toEqual([]);
+  });
+
+  it.each([
+    "/hr/deduction-cases/c-", "/hr/lateness/cases/c-", "/hr/daily-reports/r-", "/daily-reports/r-",
+    "/daily-reports/attendance/at-", "/hr/leave-balances/b-",
+  ])("SCP-04 GET %s:id answers 404 for a colleague's record", async (path) => {
+    expect((await as("emp", "get", `${path}emp2`)).status).toBe(404);
+    expect((await as("emp", "get", `${path}emp`)).status).toBe(200);
+    expect((await as("hr", "get", `${path}emp2`)).status).toBe(200);
+  });
+
+  it.each([
+    "/hr/daily-reports?employeeId=", "/daily-reports?employeeId=", "/hr/leave-balances?employeeId=",
+    "/hr/leave-entitlements?employeeId=", "/hr/attendance/summary?employeeId=",
+  ])("SCP-05 GET %s answers 403 for a colleague", async (path) => {
+    expect((await as("emp", "get", `${path}e-emp2`)).status).toBe(403);
+    expect((await as("emp", "get", `${path}e-emp`)).status).toBe(200);
+    expect((await as("hr", "get", `${path}e-emp2`)).status).toBe(200);
+  });
+
+  it("SCP-05 a colleague's report by date is refused too", async () => {
+    expect((await as("emp", "get", "/hr/daily-reports/employee/e-emp2/date/2026-12-01")).status).toBe(403);
+    expect((await as("emp", "get", "/hr/daily-reports/employee/e-emp/date/2026-12-01")).status).toBe(200);
+  });
+
+  it("SCP-04 attendance summary covers only the caller", async () => {
+    expect((await as("emp", "get", "/hr/attendance/summary")).body.data).toEqual({ asked: "e-emp" });
+    expect((await as("hr", "get", "/hr/attendance/summary")).body.data).toEqual({ asked: "ALL" });
+  });
+});
+
+describe("deduction case status", () => {
+  const patch = (actor: string, status?: string) =>
+    as(actor, "patch", "/hr/deduction-cases/c1/status", status === undefined ? {} : { status });
+  beforeEach(() => {
+    db.tables.deductionCase.push({ id: "c1", companyId: CO, employeeId: "e-emp", subjectUserId: "emp", status: "APPROVED" });
+  });
+
+  it.each(["posted", "POSTED"])("ACT-02 %s needs the posting permission, not the deciding one", async (status) => {
+    const res = await patch("hr", status);
+    expect([res.status, codeOf(res)]).toEqual([403, "MISSING_PERMISSION"]);
+    expect(db.tables.deductionCase[0].status).toBe("APPROVED");
+  });
+
+  it("lets the deciding permission reject, and the posting one post", async () => {
+    expect((await patch("admin", "posted")).status).toBe(200);
+    db.tables.deductionCase[0].status = "PENDING_REVIEW";
+    expect((await patch("hr", "rejected")).status).toBe(200);
+  });
+
+  it.each(["bogus", "constructor", undefined])("answers 400 for status %s", async (status) => {
+    const res = await patch("admin", status);
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).not.toContain("subjectUserId");
+  });
+});
+
+describe("time logs", () => {
+  it.each([
+    [["tasks.approve"], true],
+    [["projects.manage"], true],
+    [["tasks.edit"], false],
+  ])("F-18 %j deletes a colleague's log: %s", async (permissions, isManager) => {
+    const service = { remove: jest.fn(async () => ({})) };
+    await new TimeTrackingController(service as any).remove({ companyId: CO, id: "u", permissions }, "log");
+    expect(service.remove).toHaveBeenCalledWith(CO, "u", "log", isManager);
+  });
+});

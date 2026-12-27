@@ -24,6 +24,8 @@ import {
 } from "class-validator";
 import { Type } from "class-transformer";
 import { DailyReportStatus } from "@prisma/client";
+import { AttendanceService } from "./attendance.service.js";
+import { readableEmployee } from "./own-records.js";
 import { DailyReportsService } from "./daily-reports.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
@@ -207,7 +209,10 @@ export class ReviewDailyReportBody {
 @ApiBearerAuth("bearer")
 @Controller("hr/daily-reports")
 export class DailyReportsController {
-  constructor(private readonly service: DailyReportsService) {}
+  constructor(
+    private readonly service: DailyReportsService,
+    private readonly attendance: AttendanceService,
+  ) {}
 
   @Get()
 @ApiResponse({ status: 200, description: "Successful response" })
@@ -229,15 +234,19 @@ export class DailyReportsController {
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
   ) {
+    const limitValue = limit ? Number(limit) : undefined;
+    const offsetValue = offset ? Number(offset) : undefined;
+    const scope = await readableEmployee(user, ["people.view_all_reports"], this.attendance, employeeId);
+    if (!scope) return { records: [], total: 0, limit: limitValue ?? 50, offset: offsetValue ?? 0 };
     return this.service.list(user.companyId, {
-      employeeId,
+      employeeId: scope.employeeId,
       ownerUserId: mine === "true" ? (user.id ?? user.userId ?? "") : undefined,
       startDate,
       endDate,
       status,
       hasBlockers: hasBlockers === "true",
-      limit: limit ? Number(limit) : undefined,
-      offset: offset ? Number(offset) : undefined,
+      limit: limitValue,
+      offset: offsetValue,
     });
   }
 
@@ -251,7 +260,7 @@ export class DailyReportsController {
 
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.service.get(user.companyId, id);
+    return this.service.getReadable(user, { id });
   }
 
   @Get("employee/:employeeId/date/:date")
@@ -268,6 +277,7 @@ export class DailyReportsController {
     @Param("date") date: string,
     @CurrentUser() user: any,
   ) {
+    await readableEmployee(user, ["people.view_all_reports"], this.attendance, employeeId);
     return this.service.getByEmployeeAndDate(user.companyId, employeeId, date);
   }
 

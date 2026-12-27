@@ -12,6 +12,7 @@ import { IS_PUBLIC_KEY } from "../decorators/public.decorator.js";
 import { PLATFORM_ONLY_KEY } from "../decorators/platform-only.decorator.js";
 import { ALLOW_NO_MEMBERSHIP_KEY } from "../decorators/allow-no-membership.decorator.js";
 import { PrismaService } from "../../common/prisma.service.js";
+import { effectivePermissions } from "../../authorization/portal-access.js";
 import { subscriptionBlockReason } from "../../entitlements/entitlement-keys.js";
 import { blockedAccessMessage, isAllowedWhenBlocked } from "../../entitlements/subscription-access.js";
 
@@ -162,22 +163,13 @@ export class PermissionsGuard implements CanActivate {
       include: { permission: true },
     });
 
-    let userPermissions = rolePermissions.map((rp) => rp.permission.atom);
-
-    // grants attached to the membership itself (set when a hire asks for
-    // permissions beyond the role) count as the user's permissions too
-    const custom = Array.isArray((membership as any).customPermissions)
-      ? ((membership as any).customPermissions as string[])
-      : [];
-    if (custom.length > 0) {
-      userPermissions = [...new Set([...userPermissions, ...custom])];
-    }
-
-    const portalAccess: unknown = membership.portalAccess;
-    if (Array.isArray(portalAccess)) {
-      const allowedPortals = new Set(portalAccess.filter((p): p is string => typeof p === "string"));
-      userPermissions = userPermissions.filter((p) => !p.startsWith("portals.") || allowedPortals.has(p));
-    }
+    // Individual grants on the membership count too, and a portal list closes
+    // the portals it does not name.
+    const userPermissions = effectivePermissions(
+      rolePermissions.map((rp) => rp.permission.atom),
+      membership.customPermissions,
+      membership.portalAccess,
+    );
 
     user.permissions = userPermissions;
 

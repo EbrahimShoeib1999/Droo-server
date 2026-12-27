@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   Param,
   Post,
   Put,
@@ -12,6 +13,8 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
 
 import { IsInt, IsNumber, IsOptional, IsString, Min, Max } from "class-validator";
+import { AttendanceService } from "./attendance.service.js";
+import { callerUserId, holdsAny, LEAVE_READERS, readableEmployee } from "./own-records.js";
 import { LeaveBalancesService } from "./leave-balances.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
@@ -45,7 +48,10 @@ export class UpsertLeaveBalanceBody {
 @ApiBearerAuth("bearer")
 @Controller("hr/leave-balances")
 export class LeaveBalancesController {
-  constructor(private readonly leaveBalancesService: LeaveBalancesService) {}
+  constructor(
+    private readonly leaveBalancesService: LeaveBalancesService,
+    private readonly attendance: AttendanceService,
+  ) {}
 
   @Post()
 @ApiResponse({ status: 201, description: "Resource created successfully" })
@@ -80,7 +86,9 @@ export class LeaveBalancesController {
     @Query("year") year?: string,
   ) {
     const parsedYear = year ? parseInt(year, 10) : undefined;
-    return this.leaveBalancesService.list(user.companyId, employeeId, parsedYear);
+    const scope = await readableEmployee(user, LEAVE_READERS, this.attendance, employeeId);
+    if (!scope) return [];
+    return this.leaveBalancesService.list(user.companyId, scope.employeeId, parsedYear);
   }
 
   @Get(":id")
@@ -93,7 +101,11 @@ export class LeaveBalancesController {
 
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.leaveBalancesService.findOne(id, user.companyId);
+    const balance = await this.leaveBalancesService.findOne(id, user.companyId);
+    if (!holdsAny(user, ...LEAVE_READERS) && balance.employee?.userId !== callerUserId(user)) {
+      throw new NotFoundException("Leave balance not found");
+    }
+    return balance;
   }
 
   @Put(":id")

@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { callerUserId, holdsAny } from "./own-records.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, DailyReportStatus } from "@prisma/client";
@@ -109,6 +110,18 @@ export class DailyReportsService {
 
   async get(companyId: string, id: string) {
     return this.loadOwned(companyId, id);
+  }
+
+  /** One report for a reader: a colleague's report looks like one that does not exist. */
+  async getReadable(user: any, where: { id: string } | { attendanceId: string }) {
+    const report = await this.prisma.dailyReport.findFirst({
+      where: { ...where, companyId: user.companyId },
+      select: { id: true, employee: { select: { userId: true } } },
+    });
+    const visible =
+      report && (holdsAny(user, "people.view_all_reports") || report.employee.userId === callerUserId(user));
+    if (!visible) throw new NotFoundException("Daily report not found");
+    return this.loadOwned(user.companyId, report.id);
   }
 
   async create(companyId: string, actorId: string, dto: CreateDailyReportDto) {

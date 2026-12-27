@@ -4,12 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementService } from "../entitlements/entitlement.service.js";
 import { AuditService } from "../audit/audit.service.js";
-import { PERMISSION_ATOMS } from "../permissions/manifest.js";
+import { Prisma, RoleSlug } from "@prisma/client";
+import { RoleAssignmentPolicy } from "../authorization/role-assignment.policy.js";
 import { assertTenantRefs } from "../common/tenant-refs.js";
 
 export class CreateEmployeeDto {
@@ -60,7 +62,17 @@ export class EmployeesService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly entitlements: EntitlementService,
+    @Optional() private readonly policy: RoleAssignmentPolicy = new RoleAssignmentPolicy(),
   ) {}
+
+  /** The membership a hire asks for: employee with nothing extra by default. */
+  private requestedAccess(data: any): { role: RoleSlug; permissions: string[] } {
+    const role = this.policy.parseCompanyRole(String(data.role || "EMPLOYEE").trim().toUpperCase());
+    const permissions: string[] = Array.isArray(data.permissions)
+      ? [...new Set<string>((data.permissions as unknown[]).map((p) => String(p).trim()).filter((p) => p.length > 0))]
+      : [];
+    return { role, permissions };
+  }
 
   /**
    * Hiring a person creates a membership, so it consumes a plan seat. The
@@ -107,6 +119,11 @@ export class EmployeesService {
       throw new BadRequestException("jobTitle is required to invite an employee");
     }
 
+    // Before the email is looked up: a refusal must not depend on, or reveal,
+    // whether the address has an account. Repeated inside each transaction.
+    const { role, permissions: requestedPermissions } = this.requestedAccess(data);
+    await this.policy.assertCanHire(this.prisma, companyId, actorId, role, requestedPermissions);
+
     const existingUser = await this.prisma.user.findUnique({
       where: { email },
       include: { memberships: true },
@@ -124,20 +141,12 @@ export class EmployeesService {
       const membershipHere = existingUser.memberships;
       if (membershipHere) {
         if (membershipHere.companyId !== companyId) {
-          throw new ConflictException(
-            `An account with this email already belongs to another company`,
-          );
-        }
-        if (membershipHere.status !== "ACTIVE") {
-          // A pending/inactive seat from an earlier attempt: reactivate it, then
-          // let the tested create path link the employee (it 409s if one exists).
-          await this.prisma.companyMembership.update({
-            where: { id: membershipHere.id },
-            data: { status: "ACTIVE" },
-          });
+          throw new ConflictException("This email cannot be added to this company");
         }
         // Already a member of this company: reuse the tested create path (it
-        // generates the employee number, validates references and audits).
+        // generates the employee number, validates references and audits). A
+        // pending/inactive seat from an earlier attempt is switched back on there,
+        // together with the employee row.
         let departmentId = data.departmentId;
         if (!departmentId && data.department) {
           const dept = await this.prisma.department.findFirst({
@@ -150,6 +159,7 @@ export class EmployeesService {
           { ...data, userId: existingUser.id, companyId, departmentId },
           companyId,
           actorId,
+          { reactivateMembership: membershipHere.status !== "ACTIVE" },
         );
       }
       // No membership at all: attach the existing account to this company
@@ -164,7 +174,6 @@ export class EmployeesService {
     if (!company) throw new NotFoundException("Company not found");
 
     const employeeNumber = await this.nextEmployeeNumber(companyId, company.code);
-    const role = String(data.role ?? "EMPLOYEE").toUpperCase();
     const employmentStatus = String(data.employmentStatus ?? data.status ?? "ONBOARDING").toUpperCase();
     const workMode = data.workMode ? String(data.workMode).toUpperCase() : undefined;
     const joiningDate = data.joiningDate ? new Date(data.joiningDate) : new Date();
@@ -179,21 +188,6 @@ export class EmployeesService {
         })
       : null;
 
-    // A permission the screen collects has to become a real grant, or the field
-    // is a lie: it is validated against the manifest, deduped, and stored as the
-    // membership's customPermissions on top of the role's own grants.
-    const requestedPermissions: string[] = Array.isArray(data.permissions)
-      ? [...new Set<string>((data.permissions as unknown[]).map((p) => String(p).trim()).filter((p) => p.length > 0))]
-      : [];
-    if (requestedPermissions.length > 0) {
-      const unknown = requestedPermissions.filter((p) => !(PERMISSION_ATOMS as readonly string[]).includes(p));
-      if (unknown.length > 0) {
-        throw new BadRequestException(
-          `Unknown permission(s): ${unknown.join(", ")}. Available: ${PERMISSION_ATOMS.join(", ")}`,
-        );
-      }
-    }
-
     // The account is created without a password, so the hire needs a one-time
     // setup link. Reuse PasswordResetToken: /auth/reset-password accepts it and
     // is already the public credential-setting endpoint. The raw token is
@@ -204,6 +198,7 @@ export class EmployeesService {
     const setupTokenExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     const created = await this.prisma.$transaction(async (tx) => {
+      await this.policy.assertCanHire(tx, companyId, actorId, role, requestedPermissions);
       // Hiring takes a seat: checked here, under the company row lock.
       await this.entitlements.assertSeatAvailable(tx, companyId);
       const user = await tx.user.create({
@@ -221,7 +216,7 @@ export class EmployeesService {
         data: {
           userId: user.id,
           companyId,
-          role: role as any,
+          role,
           status: "ACTIVE",
           invitedByUserId: actorId,
           customPermissions: requestedPermissions,
@@ -296,10 +291,20 @@ export class EmployeesService {
     throw new BadRequestException("Could not allocate an employee number");
   }
 
-  async create(data: CreateEmployeeDto, requestingUserCompanyId: string, actorId?: string) {
+  async create(
+    data: CreateEmployeeDto,
+    requestingUserCompanyId: string,
+    actorId?: string,
+    options: { reactivateMembership?: boolean } = {},
+  ) {
     // The user can only create employees in their own company
     if (data.companyId !== requestingUserCompanyId) {
       throw new ForbiddenException("Cannot create an employee in a company you are not a member of");
+    }
+    // The member keeps the role they have; asking for a higher one is still refused.
+    if (actorId) {
+      const { role, permissions } = this.requestedAccess(data);
+      await this.policy.assertCanHire(this.prisma, data.companyId, actorId, role, permissions);
     }
 
     const company = await this.prisma.company.findUnique({
@@ -384,7 +389,7 @@ export class EmployeesService {
     }
 
     try {
-      const created = await this.prisma.employee.create({
+      const createEmployee = (db: Pick<PrismaService, "employee">) => db.employee.create({
         data: {
           userId: data.userId,
           companyId: data.companyId,
@@ -416,6 +421,12 @@ export class EmployeesService {
           manager: true 
         },
       });
+      const created = options.reactivateMembership && actorId
+        ? await this.prisma.$transaction(async (tx) => {
+            await this.reactivateMembership(tx, data.companyId, actorId, data.userId);
+            return createEmployee(tx);
+          })
+        : await createEmployee(this.prisma);
       await this.auditService.log({
         companyId: created.companyId ?? data.companyId,
         actorUserId: actorId ?? "system",
@@ -431,6 +442,24 @@ export class EmployeesService {
       }
       throw error;
     }
+  }
+
+  /** Switches a suspended or removed membership back on, if the actor may. */
+  private async reactivateMembership(
+    tx: Prisma.TransactionClient,
+    companyId: string,
+    actorId: string,
+    userId: string,
+  ): Promise<void> {
+    await this.policy.lockMembers(tx, companyId, [actorId, userId]);
+    const target = await this.policy.loadMember(tx, companyId, userId);
+    if (!target) throw new NotFoundException("User not found");
+    if (target.status === "ACTIVE") return;
+    await this.policy.assertCanReactivateByHire(tx, companyId, actorId, target);
+    await tx.companyMembership.update({
+      where: { id: target.membershipId },
+      data: { status: "ACTIVE" },
+    });
   }
 
   /**
@@ -453,14 +482,7 @@ export class EmployeesService {
     });
     if (!company) throw new NotFoundException("Company not found");
 
-    const existingMembership = await this.prisma.companyMembership.findUnique({
-      where: { userId },
-    });
-    if (existingMembership && existingMembership.companyId !== companyId) {
-      throw new ConflictException(
-        `An account with this email already belongs to another company`,
-      );
-    }
+    const { role, permissions: requestedPermissions } = this.requestedAccess(data);
 
     const jobTitle = String(data.jobTitle ?? "").trim();
     if (!jobTitle) {
@@ -491,59 +513,28 @@ export class EmployeesService {
       departmentId = dept?.id ?? undefined;
     }
 
-    const requestedPermissions: string[] = Array.isArray(data.permissions)
-      ? [
-          ...new Set<string>(
-            (data.permissions as unknown[])
-              .map((p) => String(p).trim())
-              .filter((p) => p.length > 0),
-          ),
-        ]
-      : [];
-    if (requestedPermissions.length > 0) {
-      const unknown = requestedPermissions.filter(
-        (p) => !(PERMISSION_ATOMS as readonly string[]).includes(p),
-      );
-      if (unknown.length > 0) {
-        throw new BadRequestException(
-          `Unknown permission(s): ${unknown.join(", ")}. Available: ${PERMISSION_ATOMS.join(", ")}`,
-        );
-      }
-    }
-
     const employeeNumber = await this.nextEmployeeNumber(
       companyId,
       company.code,
     );
-    const role = String(data.role ?? "EMPLOYEE").toUpperCase();
 
     try {
       const created = await this.prisma.$transaction(async (tx) => {
+        await this.policy.assertCanHire(tx, companyId, actorId, role, requestedPermissions);
         // Hiring takes a seat: checked here, under the company row lock.
         await this.entitlements.assertSeatAvailable(tx, companyId);
-        if (existingMembership) {
-          await tx.companyMembership.update({
-            where: { id: existingMembership.id },
-            data: {
-              companyId,
-              role: role as any,
-              status: "ACTIVE",
-              invitedByUserId: actorId,
-              customPermissions: requestedPermissions,
-            },
-          });
-        } else {
-          await tx.companyMembership.create({
-            data: {
-              userId,
-              companyId,
-              role: role as any,
-              status: "ACTIVE",
-              invitedByUserId: actorId,
-              customPermissions: requestedPermissions,
-            },
-          });
-        }
+        // Always a new membership. If one appeared since the lookup, the unique
+        // userId refuses the insert instead of overwriting that member's role.
+        await tx.companyMembership.create({
+          data: {
+            userId,
+            companyId,
+            role,
+            status: "ACTIVE",
+            invitedByUserId: actorId,
+            customPermissions: requestedPermissions,
+          },
+        });
 
         return tx.employee.create({
           data: {

@@ -2,6 +2,8 @@ import { Body, Controller, Get, Put, Query, UseGuards } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
 
 import { IsNumber, IsOptional, IsString } from "class-validator";
+import { AttendanceService } from "./attendance.service.js";
+import { LEAVE_READERS, readableEmployee } from "./own-records.js";
 import { LeaveEntitlementsService } from "./leave-entitlements.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
@@ -42,7 +44,10 @@ export class UpsertEntitlementBody {
 @ApiBearerAuth("bearer")
 @Controller("hr/leave-entitlements")
 export class LeaveEntitlementsController {
-  constructor(private readonly entitlements: LeaveEntitlementsService) {}
+  constructor(
+    private readonly entitlements: LeaveEntitlementsService,
+    private readonly attendance: AttendanceService,
+  ) {}
 
   @Get("policies")
 @ApiResponse({ status: 200, description: "Successful response" })
@@ -81,7 +86,9 @@ export class LeaveEntitlementsController {
 
   @RequirePermission("people.view")
   async list(@CurrentUser() user: any, @Query("employeeId") employeeId?: string) {
-    return this.entitlements.listEntitlements(user.companyId, employeeId);
+    const scope = await readableEmployee(user, LEAVE_READERS, this.attendance, employeeId);
+    if (!scope) return [];
+    return this.entitlements.listEntitlements(user.companyId, scope.employeeId);
   }
 
   @Put()

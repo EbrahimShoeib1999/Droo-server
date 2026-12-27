@@ -103,7 +103,7 @@ export class TimeTrackingController {
   async remove(@CurrentUser() user: any, @Param("id") id: string) {
     const isManager =
       Array.isArray(user.permissions) &&
-      (user.permissions.includes("tasks.manage") || user.permissions.includes("projects.manage"));
+      (user.permissions.includes("tasks.approve") || user.permissions.includes("projects.manage"));
     return this.timeTracking.remove(user.companyId, user.id ?? user.userId, id, isManager);
   }
 }

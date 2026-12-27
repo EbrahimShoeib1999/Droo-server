@@ -13,6 +13,9 @@ import { ProvisioningService } from "../entitlements/provisioning.service.js";
 import { CORE_MODULE_KEYS } from "../entitlements/entitlement-keys.js";
 import { AuditService } from "../audit/audit.service.js";
 import { MembershipStatus, Prisma, RoleSlug } from "@prisma/client";
+import { MembershipChangesService } from "../authorization/membership-changes.service.js";
+import { portalAccessForWrite } from "../authorization/portal-access.js";
+import { COMPANY_ROLES, RoleAssignmentPolicy } from "../authorization/role-assignment.policy.js";
 
 export class CreateCompanyDto {
   name!: string;
@@ -47,15 +50,6 @@ export interface AddMembershipDto {
 
 const ADMIN_ROLES: RoleSlug[] = [RoleSlug.ADMIN, RoleSlug.SUPER_ADMIN];
 
-const ASSIGNABLE_ROLES: RoleSlug[] = [
-  RoleSlug.SUPER_ADMIN,
-  RoleSlug.ADMIN,
-  RoleSlug.MANAGER,
-  RoleSlug.GLOBAL_HR_MANAGER,
-  RoleSlug.EMPLOYEE,
-  RoleSlug.VIEWER,
-];
-
 const MEMBER_USER_SELECT = {
   id: true,
   email: true,
@@ -86,6 +80,9 @@ export class CompaniesService {
     private readonly provisioning: ProvisioningService,
     private readonly entitlements: EntitlementService,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly policy: RoleAssignmentPolicy = new RoleAssignmentPolicy(),
+    @Optional()
+    private readonly memberships: MembershipChangesService = new MembershipChangesService(prisma, policy),
   ) {}
 
   private companyIdFor(name: string, ownerUserId: string): string {
@@ -128,29 +125,6 @@ export class CompaniesService {
       throw new ForbiddenException("Only the company OWNER or an ADMIN can perform this operation");
     }
     return membership;
-  }
-
-  private assertSuperAdminGrant(actorMembership: { role: RoleSlug }, isOwner: boolean) {
-    if (!isOwner && actorMembership.role !== RoleSlug.SUPER_ADMIN) {
-      throw new ForbiddenException("Only the company OWNER or a SUPER_ADMIN can grant the SUPER_ADMIN role");
-    }
-  }
-
-  private async assertNotRemovingLastAdmin(
-    tx: Prisma.TransactionClient,
-    companyId: string,
-    target: { id: string; userId: string; role: RoleSlug; status: MembershipStatus },
-    losingAdminRights: boolean,
-  ) {
-    if (!losingAdminRights) return;
-    if (target.status !== MembershipStatus.ACTIVE) return;
-    if (!ADMIN_ROLES.includes(target.role)) return;
-    const adminCount = await tx.companyMembership.count({
-      where: { companyId, status: MembershipStatus.ACTIVE, role: { in: ADMIN_ROLES } },
-    });
-    if (adminCount <= 1) {
-      throw new BadRequestException("Cannot remove or demote the last administrator of this company");
-    }
   }
 
   async create(data: CreateCompanyDto, ownerUserId: string) {
@@ -526,14 +500,16 @@ export class CompaniesService {
     if (companyId !== actorCompanyId) {
       throw new ForbiddenException("Cannot manage memberships of another company");
     }
-    if (!ASSIGNABLE_ROLES.includes(data.role)) {
+    if (!COMPANY_ROLES.includes(data.role)) {
       throw new BadRequestException(`Invalid role: ${data.role}`);
     }
-    const company = await this.findCompanyInTenant(companyId, actorCompanyId);
-    const actorMembership = await this.assertCompanyAdmin(company, companyId, actorUserId);
-    if (data.role === RoleSlug.SUPER_ADMIN) {
-      this.assertSuperAdminGrant(actorMembership, company.ownerId === actorUserId);
-    }
+    await this.findCompanyInTenant(companyId, actorCompanyId);
+    // Refused before any lookup, so a refusal says nothing about the account.
+    this.policy.assertCanAssignRole(
+      await this.policy.loadActor(this.prisma, companyId, actorUserId),
+      null,
+      data.role,
+    );
 
     const targetUserId = data.userId?.trim();
     if (!targetUserId) {
@@ -554,69 +530,75 @@ export class CompaniesService {
       throw new NotFoundException("User not found");
     }
 
-    const existing = await this.prisma.companyMembership.findUnique({
-      where: { userId: targetUserId },
-    });
-    if (existing && existing.companyId !== companyId) {
-      throw new ConflictException("User already belongs to another company");
-    }
-    if (existing && existing.status === MembershipStatus.ACTIVE) {
-      throw new ConflictException("User is already an active member of this company");
-    }
+    const { existing, membership } = await this.prisma.$transaction(async (tx) => {
+      await this.policy.lockMembers(tx, companyId, [actorUserId, targetUserId]);
+      const actor = await this.policy.loadActor(tx, companyId, actorUserId);
+      const existing = await tx.companyMembership.findUnique({
+        where: { userId: targetUserId },
+      });
+      if (existing && existing.companyId !== companyId) {
+        throw new ConflictException("User cannot be added to this company");
+      }
+      if (existing && existing.status === MembershipStatus.ACTIVE) {
+        throw new ConflictException("User is already an active member of this company");
+      }
+      const target = existing ? await this.policy.loadMember(tx, companyId, targetUserId) : null;
+      this.policy.assertCanAssignRole(actor, target, data.role);
 
-    if (existing) {
-      // A reactivated membership is a seat again: same check, same lock.
-      const reactivated = await this.prisma.$transaction(async (tx) => {
-        await this.entitlements.assertSeatAvailable(tx, companyId);
-        return tx.companyMembership.update({
-        where: { id: existing.id },
+      // The seat is counted and taken under the company row lock. A reactivated
+      // membership is a seat again: same check, same lock.
+      await this.entitlements.assertSeatAvailable(tx, companyId);
+      if (existing) {
+        const membership = await tx.companyMembership.update({
+          where: { id: existing.id },
+          data: {
+            role: data.role,
+            status: MembershipStatus.ACTIVE,
+            branchId: branchId ?? existing.branchId,
+            invitedByUserId: actorUserId,
+            joinedAt: new Date(),
+            ...(data.portalAccess !== undefined && { portalAccess: portalAccessForWrite(data.portalAccess) }),
+            ...(data.portalSubRoles !== undefined && { portalSubRoles: data.portalSubRoles as any }),
+          },
+          include: { user: { select: MEMBER_USER_SELECT } },
+        });
+        return { existing, membership };
+      }
+      const membership = await tx.companyMembership.create({
         data: {
+          userId: targetUserId,
+          companyId,
           role: data.role,
           status: MembershipStatus.ACTIVE,
-          branchId: branchId ?? existing.branchId,
+          branchId,
+          portalAccess: portalAccessForWrite(data.portalAccess),
+          portalSubRoles: (data.portalSubRoles ?? undefined) as any,
           invitedByUserId: actorUserId,
           joinedAt: new Date(),
-          ...(data.portalAccess !== undefined && { portalAccess: data.portalAccess as any }),
-          ...(data.portalSubRoles !== undefined && { portalSubRoles: data.portalSubRoles as any }),
         },
         include: { user: { select: MEMBER_USER_SELECT } },
-        });
       });
+      return { existing: null, membership };
+    });
+
+    if (existing) {
       await this.audit?.record(companyId, actorUserId, {
         action: "MEMBERSHIP_REACTIVATED",
         resourceType: "CompanyMembership",
-        resourceId: reactivated.id,
+        resourceId: membership.id,
         before: { userId: targetUserId, role: existing.role, status: existing.status },
-        after: { userId: targetUserId, role: reactivated.role, status: reactivated.status },
+        after: { userId: targetUserId, role: membership.role, status: membership.status },
       });
-      return reactivated;
+      return membership;
     }
 
-    const created = await this.prisma.$transaction(async (tx) => {
-      // The seat is counted and taken under the company row lock.
-      await this.entitlements.assertSeatAvailable(tx, companyId);
-      return tx.companyMembership.create({
-      data: {
-        userId: targetUserId,
-        companyId,
-        role: data.role,
-        status: MembershipStatus.ACTIVE,
-        branchId,
-        portalAccess: (data.portalAccess ?? undefined) as any,
-        portalSubRoles: (data.portalSubRoles ?? undefined) as any,
-        invitedByUserId: actorUserId,
-        joinedAt: new Date(),
-      },
-      include: { user: { select: MEMBER_USER_SELECT } },
-      });
-    });
     await this.audit?.record(companyId, actorUserId, {
       action: "MEMBERSHIP_ADDED",
       resourceType: "CompanyMembership",
-      resourceId: created.id,
-      after: { userId: targetUserId, role: created.role, status: created.status },
+      resourceId: membership.id,
+      after: { userId: targetUserId, role: membership.role, status: membership.status },
     });
-    return created;
+    return membership;
   }
 
   async updateMembershipRole(
@@ -629,52 +611,27 @@ export class CompaniesService {
     if (companyId !== actorCompanyId) {
       throw new ForbiddenException("Cannot manage memberships of another company");
     }
-    if (!ASSIGNABLE_ROLES.includes(role)) {
-      throw new BadRequestException(`Invalid role: ${role}`);
-    }
-    const company = await this.findCompanyInTenant(companyId, actorCompanyId);
-    const actorMembership = await this.assertCompanyAdmin(company, companyId, actorUserId);
-    if (role === RoleSlug.SUPER_ADMIN) {
-      this.assertSuperAdminGrant(actorMembership, company.ownerId === actorUserId);
-    }
+    await this.findCompanyInTenant(companyId, actorCompanyId);
+    const { previousRole, changed } = await this.memberships.changeRole(
+      companyId,
+      actorUserId,
+      userId,
+      role,
+    );
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const membership = await tx.companyMembership.findFirst({
-        where: { companyId, userId },
-      });
-      if (!membership || membership.status === MembershipStatus.REMOVED) {
-        throw new NotFoundException("Member not found in this company");
-      }
-      if (company.ownerId === userId && role !== RoleSlug.ADMIN) {
-        throw new BadRequestException("Transfer company ownership before changing the owner's role");
-      }
-      await this.assertNotRemovingLastAdmin(
-        tx,
-        companyId,
-        membership,
-        !ADMIN_ROLES.includes(role),
-      );
-      if (membership.role === role) {
-        return { membership, changed: false as const };
-      }
-      const updated = await tx.companyMembership.update({
-        where: { id: membership.id },
-        data: { role },
-        include: { user: { select: MEMBER_USER_SELECT } },
-      });
-      return { membership: updated, changed: true as const, beforeRole: membership.role };
-    });
-
-    if (result.changed) {
+    if (changed) {
       await this.audit?.record(companyId, actorUserId, {
         action: "MEMBERSHIP_ROLE_UPDATED",
         resourceType: "CompanyMembership",
         resourceId: userId,
-        before: { role: result.beforeRole },
+        before: { role: previousRole },
         after: { role },
       });
     }
-    return result.membership;
+    return this.prisma.companyMembership.findUnique({
+      where: { userId },
+      include: { user: { select: MEMBER_USER_SELECT } },
+    });
   }
 
   async updateMembershipStatus(
@@ -694,31 +651,19 @@ export class CompaniesService {
     ) {
       throw new BadRequestException(`Invalid status: ${status}`);
     }
-    if (userId === actorUserId && status !== MembershipStatus.ACTIVE) {
-      throw new BadRequestException("You cannot suspend or remove your own membership");
-    }
-    const company = await this.findCompanyInTenant(companyId, actorCompanyId);
-    await this.assertCompanyAdmin(company, companyId, actorUserId);
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const membership = await tx.companyMembership.findFirst({
-        where: { companyId, userId },
-      });
-      if (!membership) {
-        throw new NotFoundException("Member not found in this company");
-      }
-      if (status !== MembershipStatus.ACTIVE) {
-        if (company.ownerId === userId) {
-          throw new BadRequestException("Transfer company ownership before removing the owner");
-        }
-        await this.assertNotRemovingLastAdmin(tx, companyId, membership, true);
-      }
-      return tx.companyMembership.update({
-        where: { id: membership.id },
-        data: { status },
-        include: { user: { select: MEMBER_USER_SELECT } },
-      });
-    });
+    await this.findCompanyInTenant(companyId, actorCompanyId);
+    const { result: updated } = await this.memberships.manage(
+      companyId,
+      actorUserId,
+      userId,
+      { change: { status }, includeRemoved: true },
+      (tx, target) =>
+        tx.companyMembership.update({
+          where: { id: target.membershipId },
+          data: { status },
+          include: { user: { select: MEMBER_USER_SELECT } },
+        }),
+    );
 
     await this.audit?.record(companyId, actorUserId, {
       action: "MEMBERSHIP_STATUS_UPDATED",
@@ -738,29 +683,20 @@ export class CompaniesService {
     if (companyId !== actorCompanyId) {
       throw new ForbiddenException("Cannot manage memberships of another company");
     }
-    if (userId === actorUserId) {
-      throw new BadRequestException("You cannot remove your own membership");
-    }
-    const company = await this.findCompanyInTenant(companyId, actorCompanyId);
-    await this.assertCompanyAdmin(company, companyId, actorUserId);
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const membership = await tx.companyMembership.findFirst({
-        where: { companyId, userId },
-      });
-      if (!membership || membership.status === MembershipStatus.REMOVED) {
-        throw new NotFoundException("Member not found in this company");
-      }
-      if (company.ownerId === userId) {
-        throw new BadRequestException("Transfer company ownership before removing the owner");
-      }
-      await this.assertNotRemovingLastAdmin(tx, companyId, membership, true);
-      return tx.companyMembership.update({
-        where: { id: membership.id },
-        data: { status: MembershipStatus.REMOVED },
-        include: { user: { select: MEMBER_USER_SELECT } },
-      });
-    });
+    await this.findCompanyInTenant(companyId, actorCompanyId);
+    const change = { status: MembershipStatus.REMOVED };
+    const { result: updated } = await this.memberships.manage(
+      companyId,
+      actorUserId,
+      userId,
+      { change },
+      (tx, target) =>
+        tx.companyMembership.update({
+          where: { id: target.membershipId },
+          data: change,
+          include: { user: { select: MEMBER_USER_SELECT } },
+        }),
+    );
 
     await this.audit?.record(companyId, actorUserId, {
       action: "MEMBERSHIP_REMOVED",
@@ -797,6 +733,8 @@ export class CompaniesService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
+      // Waits for any removal or demotion of the new owner that is in flight.
+      await this.policy.lockMembers(tx, companyId, [actorUserId, targetUserId]);
       const current = await tx.company.findUnique({ where: { id: companyId } });
       if (!current || current.deletedAt) {
         throw new NotFoundException("Company not found");

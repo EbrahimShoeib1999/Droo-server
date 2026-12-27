@@ -4,6 +4,7 @@ import {
   NotFoundException,
   NotImplementedException,
 } from "@nestjs/common";
+import { callerUserId, holdsAny } from "./own-records.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, ThresholdMode, ThresholdActionKind, DayWageBasis, ScheduleMode } from "@prisma/client";
@@ -299,6 +300,15 @@ export class DeductionCasesService {
       include: { employee: true, policy: true },
     });
     if (!case_) throw new NotFoundException("Deduction case not found");
+    return case_;
+  }
+
+  /** One case for a reader: a colleague's case looks like one that does not exist. */
+  async getReadable(user: any, id: string) {
+    const case_ = await this.get(user.companyId, id);
+    if (!holdsAny(user, "people.view_lateness") && case_.subjectUserId !== callerUserId(user)) {
+      throw new NotFoundException("Deduction case not found");
+    }
     return case_;
   }
 

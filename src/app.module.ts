@@ -35,10 +35,12 @@ import { SalesModule } from "./real-estate/sales/sales.module.js";
 import { RealEstateReportsModule } from "./real-estate/reports/real-estate-reports.module.js";
 import { SupportModule } from "./support/support.module.js";
 import { PrismaModule } from "./common/prisma.module.js";
+import { AuthorizationModule } from "./authorization/authorization.module.js";
 
 @Module({
   imports: [
     PrismaModule,
+    AuthorizationModule,
     EnvModule,
     HealthModule,
     PermissionsModule,

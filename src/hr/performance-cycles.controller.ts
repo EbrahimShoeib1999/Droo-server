@@ -18,6 +18,8 @@ import { RequireFeature } from "../entitlements/require-feature.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
+import { AttendanceService } from "./attendance.service.js";
+import { readableEmployee } from "./own-records.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { assertStateValues } from "../common/state-values.js";
 import { dayBound } from "../common/date-bounds.js";
@@ -34,7 +36,10 @@ import { assertTenantRefs } from "../common/tenant-refs.js";
 @Controller("performance-cycles")
 @RequireFeature("hr_core.performance")
 export class PerformanceCyclesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly attendance: AttendanceService,
+  ) {}
 
   private toDate(value: any, fallback?: Date, edge: "start" | "end" = "start"): Date {
     if (value) {
@@ -139,8 +144,10 @@ export class PerformanceCyclesController {
       where: { id, companyId: user.companyId },
     });
     if (!cycle) throw new NotFoundException("Performance cycle not found");
+    const scope = await readableEmployee(user, ["people.view_performance"], this.attendance);
+    if (!scope) return [];
     return this.prisma.performanceAppraisal.findMany({
-      where: { cycleId: id, companyId: user.companyId },
+      where: { cycleId: id, companyId: user.companyId, employeeId: scope.employeeId },
       orderBy: { updatedAt: "desc" },
     });
   }
