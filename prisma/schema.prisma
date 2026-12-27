@@ -162,6 +162,7 @@ model Company {
   branches                  Branch[]
   chatConversations         ChatConversation[]
   memberships               CompanyMembership[]
+  companyRoles              CompanyRole[]
   companyModules            CompanyModule[]
   crmActivities             CrmActivity[]
   crmAttachments            CrmAttachment[]
@@ -294,8 +295,13 @@ model CompanyMembership {
   company           Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  customRoleId      String?
+  customRole        CompanyRole?   @relation("MembershipCustomRole", fields: [customRoleId, companyId], references: [id, companyId], onDelete: Restrict, onUpdate: Restrict)
+  branchAccess      MembershipBranchAccess[]
+
   @@unique([userId, companyId])
   @@index([companyId, role])
+  @@index([customRoleId])
 }
 
 model Branch {
@@ -309,6 +315,7 @@ model Branch {
   company                Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
   departments            Department[]
   employees              Employee[]
+  memberAccess           MembershipBranchAccess[]
 
   @@unique([companyId, name])
   @@index([companyId])
@@ -5258,4 +5265,68 @@ model RetailReturnLine {
   retailReturn RetailReturn @relation(fields: [returnId], references: [id], onDelete: Cascade)
 
   @@index([returnId])
+}
+
+enum ScopeLevel {
+  OWN
+  TEAM
+  DEPARTMENT
+  BRANCH
+  COMPANY
+}
+
+/// A role a company builds for itself. System roles stay in the RoleSlug enum.
+model CompanyRole {
+  id              String      @id @default(cuid())
+  companyId       String
+  nameAr          String
+  nameEn          String
+  description     String      @default("")
+  templateKey     String?
+  version         Int         @default(1)
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  permissions     CompanyRolePermission[]
+  scopes          CompanyRoleScope[]
+  memberships     CompanyMembership[] @relation("MembershipCustomRole")
+
+  @@unique([id, companyId])
+  @@index([companyId, deletedAt])
+}
+
+/// No foreign key to Permission on purpose: rbac-sync deletes and rebuilds
+/// that table, so a cascading key would wipe every custom role on sync.
+model CompanyRolePermission {
+  roleId String
+  atom   String
+  role   CompanyRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, atom])
+  @@index([atom])
+}
+
+/// One row per scoped resource. A missing row means OWN (fail closed).
+model CompanyRoleScope {
+  roleId   String
+  resource String
+  level    ScopeLevel
+  role     CompanyRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, resource])
+}
+
+/// The branches a BRANCH-scoped member may reach, beyond CompanyMembership.branchId.
+model MembershipBranchAccess {
+  membershipId String
+  branchId     String
+  createdAt    DateTime   @default(now())
+  membership   CompanyMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  branch       Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, branchId])
+  @@index([branchId])
 }

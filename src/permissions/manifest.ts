@@ -1,5 +1,5 @@
-/**
- * D-Arrow permission manifest — backend port (Phase 2 / T2.2, decision D8).
+﻿/**
+ * D-Arrow permission manifest â€” backend port (Phase 2 / T2.2, decision D8).
  *
  * Verbatim port of the frontend source of truth: `src/lib/permissions/index.ts`
  * (the `Permission`-union vocabulary and `ROLE_PERMISSIONS` grants) plus
@@ -10,11 +10,12 @@
  * are derived data synced from this manifest by `prisma/seed.ts`, which records the
  * manifest checksum in PermissionSyncState. While the frontend remains the live runtime,
  * its manifest is the contract: if it changes during the migration phases, re-port this
- * file and re-run the seed — the count/checksum assertions (tests + seed) detect drift.
+ * file and re-run the seed â€” the count/checksum assertions (tests + seed) detect drift.
  *
- * Verified counts: 70 atoms; grants platform_admin 70, super_admin 70, admin 69,
- * manager 60, global_hr_manager 17, employee 29, viewer 5 — 320 total.
- * DO NOT hand-edit: re-port from the frontend manifest instead.
+ * Verified counts: 156 atoms; grants platform_admin 156, super_admin 156,
+ * admin 155, manager 116, global_hr_manager 28, employee 35, viewer 9 â€” 655 total.
+ * The split (Phase 1) and overtime (Phase 5) atoms below are added to this
+ * manifest directly; keep this file in sync with RBAC-MASTER-SPECIFICATION.json.
  */
 
 import { createHash } from "node:crypto";
@@ -143,6 +144,42 @@ export const PERMISSION_ATOMS = [
   "payroll.manage",
   "payroll.approve",
   "payroll.post",
+  /* RBAC split permissions (Phase 1). Each is a child of an existing broad
+   * permission, listed in the same module grouping as its parent so the two
+   * stay adjacent in the atom list. */
+  "company.delete",
+  "company.manage_modules",
+  "company.view_audit",
+  "company.manage_subscription",
+  "branches.manage",
+  "users.manage_members",
+  "users.assign_permissions",
+  "roles.manage",
+  "finance.import",
+  "finance.fiscal_periods.close",
+  "people.view_salary",
+  "people.manage_salary",
+  "people.delete_employees",
+  "people.review_reports",
+  "people.manage_leave",
+  "people.manage_performance",
+  "crm.manage_client_reports",
+  "crm.approve_documents",
+  "finance.invoices.post",
+  "finance.invoices.cancel",
+  "finance.bills.post",
+  "finance.bills.cancel",
+  "finance.payments.post",
+  "finance.payments.cancel",
+  "finance.vouchers.post",
+  "finance.credit-notes.post",
+  "finance.credit-notes.cancel",
+  "real_estate.reverse_payments",
+  "real_estate.pay_owners",
+  "marketing.approve",
+  "marketing.manage_retainers",
+  "retail.adjust_stock",
+  "retail.refund",
 ] as const;
 
 export type PermissionAtom = (typeof PERMISSION_ATOMS)[number];
@@ -292,6 +329,39 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.post",
     "meetings.view",
     "meetings.manage",
+    "company.delete",
+    "company.manage_modules",
+    "company.view_audit",
+    "company.manage_subscription",
+    "branches.manage",
+    "users.manage_members",
+    "users.assign_permissions",
+    "roles.manage",
+    "finance.import",
+    "finance.fiscal_periods.close",
+    "people.view_salary",
+    "people.manage_salary",
+    "people.delete_employees",
+    "people.review_reports",
+    "people.manage_leave",
+    "people.manage_performance",
+    "crm.manage_client_reports",
+    "crm.approve_documents",
+    "finance.invoices.post",
+    "finance.invoices.cancel",
+    "finance.bills.post",
+    "finance.bills.cancel",
+    "finance.payments.post",
+    "finance.payments.cancel",
+    "finance.vouchers.post",
+    "finance.credit-notes.post",
+    "finance.credit-notes.cancel",
+    "real_estate.reverse_payments",
+    "real_estate.pay_owners",
+    "marketing.approve",
+    "marketing.manage_retainers",
+    "retail.adjust_stock",
+    "retail.refund",
   ],
   super_admin: [
     "portals.retail",
@@ -417,6 +487,39 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.post",
     "meetings.view",
     "meetings.manage",
+    "company.delete",
+    "company.manage_modules",
+    "company.view_audit",
+    "company.manage_subscription",
+    "branches.manage",
+    "users.manage_members",
+    "users.assign_permissions",
+    "roles.manage",
+    "finance.import",
+    "finance.fiscal_periods.close",
+    "people.view_salary",
+    "people.manage_salary",
+    "people.delete_employees",
+    "people.review_reports",
+    "people.manage_leave",
+    "people.manage_performance",
+    "crm.manage_client_reports",
+    "crm.approve_documents",
+    "finance.invoices.post",
+    "finance.invoices.cancel",
+    "finance.bills.post",
+    "finance.bills.cancel",
+    "finance.payments.post",
+    "finance.payments.cancel",
+    "finance.vouchers.post",
+    "finance.credit-notes.post",
+    "finance.credit-notes.cancel",
+    "real_estate.reverse_payments",
+    "real_estate.pay_owners",
+    "marketing.approve",
+    "marketing.manage_retainers",
+    "retail.adjust_stock",
+    "retail.refund",
   ],
   admin: [
     "portals.retail",
@@ -541,6 +644,39 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.post",
     "meetings.view",
     "meetings.manage",
+    "company.delete",
+    "company.manage_modules",
+    "company.view_audit",
+    "company.manage_subscription",
+    "branches.manage",
+    "users.manage_members",
+    "users.assign_permissions",
+    "roles.manage",
+    "finance.import",
+    "finance.fiscal_periods.close",
+    "people.view_salary",
+    "people.manage_salary",
+    "people.delete_employees",
+    "people.review_reports",
+    "people.manage_leave",
+    "people.manage_performance",
+    "crm.manage_client_reports",
+    "crm.approve_documents",
+    "finance.invoices.post",
+    "finance.invoices.cancel",
+    "finance.bills.post",
+    "finance.bills.cancel",
+    "finance.payments.post",
+    "finance.payments.cancel",
+    "finance.vouchers.post",
+    "finance.credit-notes.post",
+    "finance.credit-notes.cancel",
+    "real_estate.reverse_payments",
+    "real_estate.pay_owners",
+    "marketing.approve",
+    "marketing.manage_retainers",
+    "retail.adjust_stock",
+    "retail.refund",
   ],
   manager: [
     "portals.retail",
@@ -636,6 +772,29 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.view",
     "meetings.view",
     "meetings.manage",
+    "people.view_salary",
+    "people.manage_salary",
+    "people.delete_employees",
+    "people.review_reports",
+    "people.manage_leave",
+    "people.manage_performance",
+    "crm.manage_client_reports",
+    "crm.approve_documents",
+    "finance.invoices.post",
+    "finance.invoices.cancel",
+    "finance.bills.post",
+    "finance.bills.cancel",
+    "finance.payments.post",
+    "finance.payments.cancel",
+    "finance.vouchers.post",
+    "finance.credit-notes.post",
+    "finance.credit-notes.cancel",
+    "real_estate.reverse_payments",
+    "real_estate.pay_owners",
+    "marketing.approve",
+    "marketing.manage_retainers",
+    "retail.adjust_stock",
+    "retail.refund",
   ],
   global_hr_manager: [
     "tasks.view",
@@ -660,6 +819,12 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "payroll.manage",
     "meetings.view",
     "meetings.manage",
+    "people.view_salary",
+    "people.manage_salary",
+    "people.delete_employees",
+    "people.review_reports",
+    "people.manage_leave",
+    "people.manage_performance",
   ],
   employee: [
     "portals.retail",
@@ -696,6 +861,7 @@ export const ROLE_GRANTS: Record<RoleKey, readonly PermissionAtom[]> = {
     "custom_modules.update",
     "meetings.view",
     "meetings.manage",
+    "retail.refund",
   ],
   viewer: [
     "retail.view",
@@ -735,7 +901,6 @@ export const INVITABLE_ROLES: readonly RoleKey[] = [
 export const DEPRECATED_ATOMS: readonly string[] = [
   "finance.reports.export",
   "real_estate.export",
-  "custom_modules.archive",
   "admin.seed",
   "company.identity",
 ];
@@ -747,3 +912,5 @@ export function manifestChecksum(): string {
   ]);
   return createHash("sha256").update(canonical).digest("hex");
 }
+
+

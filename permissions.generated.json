@@ -1,0 +1,4166 @@
+{
+  "manifestChecksum": "d2155b569b453616f428061235412149e8881e98d59497b50636665d791f1fcb",
+  "counts": {
+    "atoms": 156,
+    "grants": 655
+  },
+  "permissions": [
+    {
+      "key": "portals.tasks",
+      "labelAr": "فتح بوابة المهام",
+      "labelEn": "Open Tasks portal",
+      "description": "Shows the Tasks app in the launcher and sidebar",
+      "group": "portals",
+      "moduleKey": "tasks",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.crm",
+      "labelAr": "فتح بوابة العملاء",
+      "labelEn": "Open CRM portal",
+      "description": "Shows the CRM app",
+      "group": "portals",
+      "moduleKey": "crm",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.people",
+      "labelAr": "فتح بوابة الموارد البشرية",
+      "labelEn": "Open People portal",
+      "description": "Shows the HR app",
+      "group": "portals",
+      "moduleKey": "hr_core",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.billing",
+      "labelAr": "فتح بوابة المالية",
+      "labelEn": "Open Finance portal",
+      "description": "Shows the Finance app; stops being a data permission in Phase 7",
+      "group": "portals",
+      "moduleKey": "finance",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.chat",
+      "labelAr": "فتح المحادثات واستخدامها",
+      "labelEn": "Open and use Chat",
+      "description": "Chat has no finer atoms: this one gates all 13 chat endpoints",
+      "group": "portals",
+      "moduleKey": "chat",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.projects",
+      "labelAr": "فتح بوابة المشاريع",
+      "labelEn": "Open Projects portal",
+      "description": "Shows the Projects app",
+      "group": "portals",
+      "moduleKey": "projects",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.facilities",
+      "labelAr": "فتح بوابة المرافق",
+      "labelEn": "Open Facilities portal",
+      "description": "Shows the Facilities app",
+      "group": "portals",
+      "moduleKey": "facilities",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.retail",
+      "labelAr": "فتح بوابة المتجر",
+      "labelEn": "Open Retail portal",
+      "description": "Shows the Retail app",
+      "group": "portals",
+      "moduleKey": "retail",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.agency",
+      "labelAr": "فتح بوابة الوكالة",
+      "labelEn": "Open Agency portal",
+      "description": "Shows the Agency app",
+      "group": "portals",
+      "moduleKey": "agency",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.real_estate",
+      "labelAr": "فتح بوابة العقارات",
+      "labelEn": "Open Real Estate portal",
+      "description": "Shows the Real Estate app",
+      "group": "portals",
+      "moduleKey": "real_estate",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.whatsapp",
+      "labelAr": "فتح بوابة واتساب",
+      "labelEn": "Open WhatsApp portal",
+      "description": "Shows the WhatsApp app",
+      "group": "portals",
+      "moduleKey": "whatsapp",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.school",
+      "labelAr": "فتح بوابة المدرسة",
+      "labelEn": "Open School portal",
+      "description": "Frontend-only portal: the backend has no school endpoints",
+      "group": "portals",
+      "moduleKey": "",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "portals.custom_modules",
+      "labelAr": "فتح الموديولات المخصصة",
+      "labelEn": "Open Custom Modules portal",
+      "description": "Shows the custom modules workspace",
+      "group": "portals",
+      "moduleKey": "custom_modules",
+      "submodule": "portals",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "company.view",
+      "labelAr": "عرض بيانات الشركة",
+      "labelEn": "View company",
+      "description": "Company profile, branches, users directory, entitlements, search and reports",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "company",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "company.manage",
+      "labelAr": "إدارة إعدادات الشركة",
+      "labelEn": "Manage company settings",
+      "description": "Company profile, status, settings, overdue-invoice scan",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "company",
+      "category": "Administrative",
+      "risk": "high",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "company.identity",
+      "labelAr": "تعديل هوية الشركة",
+      "labelEn": "Edit company identity",
+      "description": "No endpoint reads it; deprecated in code",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "company",
+      "category": "Administrative",
+      "risk": "high",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "pricing.view",
+      "labelAr": "عرض قائمة الأسعار والباقات",
+      "labelEn": "View price list and plans",
+      "description": "Read price list and plans",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "pricing",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "pricing.manage",
+      "labelAr": "إدارة قائمة الأسعار",
+      "labelEn": "Manage price list",
+      "description": "Create, edit and delete price-list entries",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "pricing",
+      "category": "Update",
+      "risk": "medium",
+      "requires": [
+        "pricing.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "users.manage_roles",
+      "labelAr": "تغيير أدوار الأعضاء",
+      "labelEn": "Assign member roles",
+      "description": "Assign a role to a member, within the assignment ceiling",
+      "group": "access",
+      "moduleKey": "",
+      "submodule": "users",
+      "category": "Assign",
+      "risk": "critical",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.view",
+      "labelAr": "عرض الموارد البشرية",
+      "labelEn": "View People",
+      "description": "Self-service HR plus records inside the data scope",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.people"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.manage_employees",
+      "labelAr": "إدارة الموظفين",
+      "labelEn": "Manage employees",
+      "description": "Hire and edit employees, work locations, attendance notices, daily-report edits",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.approve_leave",
+      "labelAr": "الموافقة على الإجازات",
+      "labelEn": "Approve leave",
+      "description": "Approve or reject leave requests (never your own when another approver exists)",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Approve",
+      "risk": "medium",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.view_performance",
+      "labelAr": "عرض تقييمات الأداء",
+      "labelEn": "View performance",
+      "description": "Read appraisals of other employees",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.view_all_reports",
+      "labelAr": "عرض كل التقارير اليومية",
+      "labelEn": "View all daily reports",
+      "description": "Legacy scope atom: raises daily reports to company scope",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.view_schedules",
+      "labelAr": "عرض جداول العمل",
+      "labelEn": "View schedules",
+      "description": "Read schedules of other employees",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.manage_schedules",
+      "labelAr": "إدارة جداول العمل والورديات",
+      "labelEn": "Manage schedules and shifts",
+      "description": "Templates, assignments, shifts",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.view_all_attendance",
+      "labelAr": "عرض حضور كل الموظفين",
+      "labelEn": "View all attendance",
+      "description": "Legacy scope atom: raises attendance to company scope",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.correct_attendance",
+      "labelAr": "تصحيح الحضور",
+      "labelEn": "Correct attendance",
+      "description": "Edit attendance records",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Update",
+      "risk": "high",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.view_lateness",
+      "labelAr": "عرض التأخيرات والخصومات",
+      "labelEn": "View lateness and deductions",
+      "description": "Read deduction cases of other employees",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.evaluate_lateness",
+      "labelAr": "تشغيل تقييم التأخير",
+      "labelEn": "Evaluate lateness",
+      "description": "Run the monthly evaluation",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Workflow",
+      "risk": "high",
+      "requires": [
+        "portals.people",
+        "people.view",
+        "people.view_lateness"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.manage_lateness_policies",
+      "labelAr": "إدارة سياسات التأخير",
+      "labelEn": "Manage lateness policies",
+      "description": "Create and edit lateness policies",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.decide_deductions",
+      "labelAr": "اعتماد أو رفض الخصومات",
+      "labelEn": "Decide deductions",
+      "description": "Approve or reject a deduction case",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Approve",
+      "risk": "high",
+      "requires": [
+        "portals.people",
+        "people.view",
+        "people.view_lateness"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.post_deductions",
+      "labelAr": "ترحيل الخصومات",
+      "labelEn": "Post deductions",
+      "description": "Post a deduction to payroll",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.people",
+        "people.view",
+        "people.view_lateness"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "people.reverse_deductions",
+      "labelAr": "عكس الخصومات",
+      "labelEn": "Reverse deductions",
+      "description": "Reverse a posted deduction",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.people",
+        "people.view",
+        "people.view_lateness"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "crm.view",
+      "labelAr": "عرض العملاء والصفقات",
+      "labelEn": "View CRM",
+      "description": "Read CRM records inside the data scope",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.crm"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "crm.manage_leads",
+      "labelAr": "إدارة العملاء المحتملين",
+      "labelEn": "Manage leads",
+      "description": "Create, edit and convert leads",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.crm",
+        "crm.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "crm.manage_contacts",
+      "labelAr": "إدارة العملاء",
+      "labelEn": "Manage contacts",
+      "description": "Create and edit customers, notes, attachments, classifications",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.crm",
+        "crm.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "crm.manage_deals",
+      "labelAr": "إدارة الصفقات",
+      "labelEn": "Manage deals",
+      "description": "Create and edit deals",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.crm",
+        "crm.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "crm.manage_tasks",
+      "labelAr": "إدارة مهام وأنشطة العملاء",
+      "labelEn": "Manage CRM tasks",
+      "description": "Create and edit CRM tasks and activities",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "Manage",
+      "risk": "low",
+      "requires": [
+        "portals.crm",
+        "crm.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "crm.manage_contracts",
+      "labelAr": "إدارة العقود وعروض الأسعار",
+      "labelEn": "Manage contracts and quotations",
+      "description": "Create and edit contracts and quotations",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.crm",
+        "crm.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "crm.delete",
+      "labelAr": "حذف سجلات العملاء",
+      "labelEn": "Delete CRM records",
+      "description": "Delete any CRM record type",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "Delete",
+      "risk": "high",
+      "requires": [
+        "portals.crm",
+        "crm.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "admin.seed",
+      "labelAr": "بيانات تجريبية",
+      "labelEn": "Seed data",
+      "description": "No endpoint reads it; deprecated in code",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "admin",
+      "category": "Administrative",
+      "risk": "critical",
+      "requires": [],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "tasks.view",
+      "labelAr": "عرض المهام",
+      "labelEn": "View tasks",
+      "description": "Read tasks, sprints, comments, time logs",
+      "group": "tasks",
+      "moduleKey": "tasks",
+      "submodule": "tasks",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.tasks"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "tasks.create",
+      "labelAr": "إنشاء المهام",
+      "labelEn": "Create tasks",
+      "description": "Create tasks, subtasks, sprints",
+      "group": "tasks",
+      "moduleKey": "tasks",
+      "submodule": "tasks",
+      "category": "Create",
+      "risk": "low",
+      "requires": [
+        "portals.tasks",
+        "tasks.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "tasks.edit",
+      "labelAr": "تعديل المهام",
+      "labelEn": "Edit tasks",
+      "description": "Edit tasks, comments, attachments, time logs",
+      "group": "tasks",
+      "moduleKey": "tasks",
+      "submodule": "tasks",
+      "category": "Update",
+      "risk": "low",
+      "requires": [
+        "portals.tasks",
+        "tasks.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "tasks.delete",
+      "labelAr": "حذف المهام",
+      "labelEn": "Delete tasks",
+      "description": "Delete tasks and sprints",
+      "group": "tasks",
+      "moduleKey": "tasks",
+      "submodule": "tasks",
+      "category": "Delete",
+      "risk": "medium",
+      "requires": [
+        "portals.tasks",
+        "tasks.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "tasks.approve",
+      "labelAr": "اعتماد وتوزيع المهام",
+      "labelEn": "Approve and assign tasks",
+      "description": "Convert contracts to tasks, smart assign, remove others' time logs",
+      "group": "tasks",
+      "moduleKey": "tasks",
+      "submodule": "tasks",
+      "category": "Approve",
+      "risk": "medium",
+      "requires": [
+        "portals.tasks",
+        "tasks.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "meetings.view",
+      "labelAr": "عرض الاجتماعات",
+      "labelEn": "View meetings",
+      "description": "Read meetings",
+      "group": "meetings",
+      "moduleKey": "meetings",
+      "submodule": "meetings",
+      "category": "View",
+      "risk": "low",
+      "requires": [],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "meetings.manage",
+      "labelAr": "إدارة الاجتماعات",
+      "labelEn": "Manage meetings",
+      "description": "Create, edit, delete meetings",
+      "group": "meetings",
+      "moduleKey": "meetings",
+      "submodule": "meetings",
+      "category": "Manage",
+      "risk": "low",
+      "requires": [
+        "meetings.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "projects.view",
+      "labelAr": "عرض المشاريع",
+      "labelEn": "View projects",
+      "description": "Read projects",
+      "group": "projects",
+      "moduleKey": "projects",
+      "submodule": "projects",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.projects"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "projects.manage",
+      "labelAr": "إدارة المشاريع",
+      "labelEn": "Manage projects",
+      "description": "Create and edit projects, members, milestones",
+      "group": "projects",
+      "moduleKey": "projects",
+      "submodule": "projects",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.projects",
+        "projects.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "projects.delete",
+      "labelAr": "حذف المشاريع",
+      "labelEn": "Delete projects",
+      "description": "Delete projects and milestones",
+      "group": "projects",
+      "moduleKey": "projects",
+      "submodule": "projects",
+      "category": "Delete",
+      "risk": "high",
+      "requires": [
+        "portals.projects",
+        "projects.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "facilities.view",
+      "labelAr": "عرض المرافق",
+      "labelEn": "View facilities",
+      "description": "Read facilities, assets, vendors, work orders",
+      "group": "facilities",
+      "moduleKey": "facilities",
+      "submodule": "facilities",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.facilities"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "facilities.manage",
+      "labelAr": "إدارة المرافق",
+      "labelEn": "Manage facilities",
+      "description": "Create and edit facilities, assets, vendors, work orders",
+      "group": "facilities",
+      "moduleKey": "facilities",
+      "submodule": "facilities",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.facilities",
+        "facilities.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "facilities.delete",
+      "labelAr": "حذف سجلات المرافق",
+      "labelEn": "Delete facilities records",
+      "description": "No DELETE endpoint exists yet",
+      "group": "facilities",
+      "moduleKey": "facilities",
+      "submodule": "facilities",
+      "category": "Delete",
+      "risk": "high",
+      "requires": [
+        "portals.facilities",
+        "facilities.view"
+      ],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "retail.view",
+      "labelAr": "عرض المتجر",
+      "labelEn": "View retail",
+      "description": "Read products, stock, shifts, sales",
+      "group": "retail",
+      "moduleKey": "retail",
+      "submodule": "retail",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.retail"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "retail.manage",
+      "labelAr": "إدارة المنتجات والمخزون",
+      "labelEn": "Manage retail",
+      "description": "Products, warehouses, receipts, transfers, counts",
+      "group": "retail",
+      "moduleKey": "retail",
+      "submodule": "retail",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.retail",
+        "retail.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "retail.sell",
+      "labelAr": "البيع على الكاشير",
+      "labelEn": "Sell at the till",
+      "description": "Open and close shifts, sell, look up barcodes",
+      "group": "retail",
+      "moduleKey": "retail",
+      "submodule": "retail",
+      "category": "Create",
+      "risk": "medium",
+      "requires": [
+        "portals.retail",
+        "retail.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "marketing.view",
+      "labelAr": "عرض الوكالة",
+      "labelEn": "View agency",
+      "description": "Read campaigns, content, retainers, reports",
+      "group": "agency",
+      "moduleKey": "agency",
+      "submodule": "marketing",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.agency"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "marketing.manage",
+      "labelAr": "إدارة الحملات والمحتوى",
+      "labelEn": "Manage agency work",
+      "description": "Create and edit campaigns, content, expenses, time",
+      "group": "agency",
+      "moduleKey": "agency",
+      "submodule": "marketing",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.agency",
+        "marketing.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "marketing.delete",
+      "labelAr": "حذف سجلات الوكالة",
+      "labelEn": "Delete agency records",
+      "description": "Archive campaigns and content, void expenses",
+      "group": "agency",
+      "moduleKey": "agency",
+      "submodule": "marketing",
+      "category": "Delete",
+      "risk": "high",
+      "requires": [
+        "portals.agency",
+        "marketing.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "real_estate.view",
+      "labelAr": "عرض العقارات",
+      "labelEn": "View real estate",
+      "description": "Read all real-estate records in scope",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.real_estate"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "real_estate.create",
+      "labelAr": "إضافة وتعديل العقارات",
+      "labelEn": "Create and edit real estate",
+      "description": "Create AND edit: the backend uses one atom for both",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "Create",
+      "risk": "medium",
+      "requires": [
+        "portals.real_estate",
+        "real_estate.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "real_estate.approve",
+      "labelAr": "اعتماد معاملات العقارات",
+      "labelEn": "Approve real estate",
+      "description": "Activate leases and contracts, approve expenses, set ownership shares",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "Approve",
+      "risk": "high",
+      "requires": [
+        "portals.real_estate",
+        "real_estate.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "real_estate.collect",
+      "labelAr": "تحصيل الإيجارات والأقساط",
+      "labelEn": "Collect payments",
+      "description": "Record rent and instalment payments",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "Financial",
+      "risk": "high",
+      "requires": [
+        "portals.real_estate",
+        "real_estate.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "real_estate.deposits",
+      "labelAr": "إدارة التأمينات",
+      "labelEn": "Manage deposits",
+      "description": "View, refund and deduct deposits",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "Financial",
+      "risk": "high",
+      "requires": [
+        "portals.real_estate",
+        "real_estate.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "real_estate.export",
+      "labelAr": "تصدير العقارات",
+      "labelEn": "Export real estate",
+      "description": "No endpoint reads it; deprecated in code",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "Export",
+      "risk": "medium",
+      "requires": [
+        "portals.real_estate",
+        "real_estate.view"
+      ],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "real_estate.delete",
+      "labelAr": "حذف سجلات العقارات",
+      "labelEn": "Delete real estate",
+      "description": "Archive real-estate records",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "Delete",
+      "risk": "high",
+      "requires": [
+        "portals.real_estate",
+        "real_estate.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "whatsapp.view",
+      "labelAr": "عرض محادثات واتساب",
+      "labelEn": "View WhatsApp",
+      "description": "Read customer conversations",
+      "group": "whatsapp",
+      "moduleKey": "whatsapp",
+      "submodule": "whatsapp",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.whatsapp"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "whatsapp.manage",
+      "labelAr": "إدارة واتساب",
+      "labelEn": "Manage WhatsApp",
+      "description": "Accounts, assign and close conversations",
+      "group": "whatsapp",
+      "moduleKey": "whatsapp",
+      "submodule": "whatsapp",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.whatsapp",
+        "whatsapp.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "whatsapp.send",
+      "labelAr": "إرسال رسائل واتساب",
+      "labelEn": "Send WhatsApp",
+      "description": "Reply and send templates",
+      "group": "whatsapp",
+      "moduleKey": "whatsapp",
+      "submodule": "whatsapp",
+      "category": "Create",
+      "risk": "medium",
+      "requires": [
+        "portals.whatsapp",
+        "whatsapp.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "whatsapp.templates",
+      "labelAr": "إدارة قوالب واتساب",
+      "labelEn": "Manage templates",
+      "description": "Sync templates",
+      "group": "whatsapp",
+      "moduleKey": "whatsapp",
+      "submodule": "whatsapp",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.whatsapp",
+        "whatsapp.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "school.view",
+      "labelAr": "عرض المدرسة",
+      "labelEn": "View school",
+      "description": "Frontend only; no backend endpoint",
+      "group": "school",
+      "moduleKey": "",
+      "submodule": "school",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.school"
+      ],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "school.manage",
+      "labelAr": "إدارة المدرسة",
+      "labelEn": "Manage school",
+      "description": "Frontend only; no backend endpoint",
+      "group": "school",
+      "moduleKey": "",
+      "submodule": "school",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.school",
+        "school.view"
+      ],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "school.mark_attendance",
+      "labelAr": "تسجيل حضور الطلاب",
+      "labelEn": "Mark attendance",
+      "description": "Frontend only; no backend endpoint",
+      "group": "school",
+      "moduleKey": "",
+      "submodule": "school",
+      "category": "Update",
+      "risk": "medium",
+      "requires": [
+        "portals.school",
+        "school.view"
+      ],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "school.delete",
+      "labelAr": "حذف سجلات المدرسة",
+      "labelEn": "Delete school records",
+      "description": "Frontend only; no backend endpoint",
+      "group": "school",
+      "moduleKey": "",
+      "submodule": "school",
+      "category": "Delete",
+      "risk": "high",
+      "requires": [
+        "portals.school",
+        "school.view"
+      ],
+      "assignable": false,
+      "splitFrom": []
+    },
+    {
+      "key": "custom_modules.view",
+      "labelAr": "عرض الموديولات المخصصة",
+      "labelEn": "View custom modules",
+      "description": "Read definitions and records",
+      "group": "custom_modules",
+      "moduleKey": "custom_modules",
+      "submodule": "custom_modules",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.custom_modules"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "custom_modules.create",
+      "labelAr": "إضافة سجلات مخصصة",
+      "labelEn": "Create records",
+      "description": "Create custom-module records",
+      "group": "custom_modules",
+      "moduleKey": "custom_modules",
+      "submodule": "custom_modules",
+      "category": "Create",
+      "risk": "low",
+      "requires": [
+        "portals.custom_modules",
+        "custom_modules.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "custom_modules.update",
+      "labelAr": "تعديل سجلات مخصصة",
+      "labelEn": "Update records",
+      "description": "Edit custom-module records and stage",
+      "group": "custom_modules",
+      "moduleKey": "custom_modules",
+      "submodule": "custom_modules",
+      "category": "Update",
+      "risk": "low",
+      "requires": [
+        "portals.custom_modules",
+        "custom_modules.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "custom_modules.archive",
+      "labelAr": "أرشفة سجلات مخصصة",
+      "labelEn": "Archive records",
+      "description": "Archive and restore records (body flag on PATCH)",
+      "group": "custom_modules",
+      "moduleKey": "custom_modules",
+      "submodule": "custom_modules",
+      "category": "Delete",
+      "risk": "medium",
+      "requires": [
+        "portals.custom_modules",
+        "custom_modules.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "custom_modules.manage_config",
+      "labelAr": "إدارة تعريفات الموديولات",
+      "labelEn": "Configure custom modules",
+      "description": "Create and edit module definitions",
+      "group": "custom_modules",
+      "moduleKey": "custom_modules",
+      "submodule": "custom_modules",
+      "category": "Administrative",
+      "risk": "high",
+      "requires": [
+        "portals.custom_modules",
+        "custom_modules.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.invoices.view",
+      "labelAr": "عرض الفواتير",
+      "labelEn": "View invoices",
+      "description": "Read sales invoices",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.invoices",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.invoices.manage",
+      "labelAr": "إنشاء وتعديل الفواتير",
+      "labelEn": "Manage invoice drafts",
+      "description": "Create, edit and delete invoices",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.invoices",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.invoices.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.bills.view",
+      "labelAr": "عرض فواتير الموردين",
+      "labelEn": "View bills",
+      "description": "Read bills and vendors",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.bills",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.bills.manage",
+      "labelAr": "إنشاء وتعديل فواتير الموردين",
+      "labelEn": "Manage bills",
+      "description": "Create, edit and delete bills and vendors",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.bills",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.bills.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.payments.view",
+      "labelAr": "عرض المدفوعات",
+      "labelEn": "View payments",
+      "description": "Read payments",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.payments",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.payments.manage",
+      "labelAr": "تسجيل المدفوعات",
+      "labelEn": "Record payments",
+      "description": "Record customer, vendor and general payments",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.payments",
+      "category": "Financial",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.payments.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.journals.view",
+      "labelAr": "عرض القيود",
+      "labelEn": "View journals",
+      "description": "Read journals and entries",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.journals",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.journals.manage",
+      "labelAr": "إدارة القيود",
+      "labelEn": "Manage journal drafts",
+      "description": "Create and edit journals and draft entries",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.journals",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.journals.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.journals.post",
+      "labelAr": "ترحيل القيود",
+      "labelEn": "Post journal entries",
+      "description": "Post entries to the ledger",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.journals",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.journals.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.journals.reverse",
+      "labelAr": "عكس القيود",
+      "labelEn": "Reverse journal entries",
+      "description": "Reverse posted entries",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.journals",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.journals.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.accounts.view",
+      "labelAr": "عرض دليل الحسابات",
+      "labelEn": "View chart of accounts",
+      "description": "Read accounts",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.accounts",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.accounts.manage",
+      "labelAr": "إدارة دليل الحسابات",
+      "labelEn": "Manage chart of accounts",
+      "description": "Create, edit, deactivate accounts",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.accounts",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.accounts.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.reports.view",
+      "labelAr": "عرض التقارير المالية",
+      "labelEn": "View financial reports",
+      "description": "Trial balance, ledger, P&L, balance sheet",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.reports",
+      "category": "View",
+      "risk": "high",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.reports.export",
+      "labelAr": "تصدير التقارير المالية",
+      "labelEn": "Export financial data",
+      "description": "Client-side CSV today; UI gate only until a server export exists",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.reports",
+      "category": "Export",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.reports.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.settings.view",
+      "labelAr": "عرض إعدادات المالية",
+      "labelEn": "View finance settings",
+      "description": "Read finance settings",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.settings",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.settings.manage",
+      "labelAr": "إدارة إعدادات المالية",
+      "labelEn": "Manage finance settings",
+      "description": "Edit finance settings",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.settings",
+      "category": "Administrative",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.settings.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.tax.view",
+      "labelAr": "عرض الضرائب",
+      "labelEn": "View tax rates",
+      "description": "Read tax rates",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.tax",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.tax.manage",
+      "labelAr": "إدارة الضرائب",
+      "labelEn": "Manage tax rates",
+      "description": "Create, edit, delete tax rates",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.tax",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.tax.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.cost_centers.view",
+      "labelAr": "عرض مراكز التكلفة",
+      "labelEn": "View cost centers",
+      "description": "Read cost centers",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.cost_centers",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.cost_centers.manage",
+      "labelAr": "إدارة مراكز التكلفة",
+      "labelEn": "Manage cost centers",
+      "description": "Create, edit, delete cost centers",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.cost_centers",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.billing",
+        "finance.cost_centers.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.bank.view",
+      "labelAr": "عرض الحسابات البنكية",
+      "labelEn": "View bank accounts",
+      "description": "Read bank accounts",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.bank",
+      "category": "View",
+      "risk": "high",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.bank.manage",
+      "labelAr": "إدارة الحسابات البنكية",
+      "labelEn": "Manage bank accounts",
+      "description": "Create, edit, delete bank accounts",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.bank",
+      "category": "Manage",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.bank.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.bank.reconcile",
+      "labelAr": "تسوية البنك",
+      "labelEn": "Reconcile bank",
+      "description": "Import statements, match lines, complete reconciliation",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.bank",
+      "category": "Workflow",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.bank.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.assets.view",
+      "labelAr": "عرض الأصول الثابتة",
+      "labelEn": "View fixed assets",
+      "description": "Read fixed assets",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.assets",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.assets.manage",
+      "labelAr": "إدارة الأصول الثابتة",
+      "labelEn": "Manage fixed assets",
+      "description": "Create, edit, dispose, post purchase",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.assets",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.assets.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.depreciation.run",
+      "labelAr": "تشغيل الإهلاك",
+      "labelEn": "Run depreciation",
+      "description": "Run and post depreciation",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.depreciation",
+      "category": "Financial",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.assets.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.zakat.view",
+      "labelAr": "عرض الزكاة",
+      "labelEn": "View zakat",
+      "description": "Read zakat records",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.zakat",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.zakat.manage",
+      "labelAr": "إدارة الزكاة",
+      "labelEn": "Manage zakat",
+      "description": "Calculate, edit, mark paid",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.zakat",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.zakat.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.fiscal_periods.view",
+      "labelAr": "عرض الفترات المالية",
+      "labelEn": "View fiscal periods",
+      "description": "Read fiscal periods",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.fiscal_periods",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.fiscal_periods.manage",
+      "labelAr": "إدارة الفترات المالية",
+      "labelEn": "Manage fiscal periods",
+      "description": "Create and edit periods",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.fiscal_periods",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.fiscal_periods.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.sequences.view",
+      "labelAr": "عرض تسلسل المستندات",
+      "labelEn": "View sequences",
+      "description": "Read document sequences",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.sequences",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.sequences.manage",
+      "labelAr": "إدارة تسلسل المستندات",
+      "labelEn": "Manage sequences",
+      "description": "Create and edit sequences",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.sequences",
+      "category": "Administrative",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.sequences.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.credit-notes.view",
+      "labelAr": "عرض الإشعارات الدائنة",
+      "labelEn": "View credit notes",
+      "description": "Read credit notes",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.credit-notes",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.credit-notes.manage",
+      "labelAr": "إدارة الإشعارات الدائنة",
+      "labelEn": "Manage credit-note drafts",
+      "description": "Create, edit, delete credit notes",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.credit-notes",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.credit-notes.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.vouchers.view",
+      "labelAr": "عرض السندات",
+      "labelEn": "View vouchers",
+      "description": "Read receipt and payment vouchers",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.vouchers",
+      "category": "View",
+      "risk": "medium",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.vouchers.manage",
+      "labelAr": "إدارة السندات",
+      "labelEn": "Manage voucher drafts",
+      "description": "Create, edit, delete vouchers",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.vouchers",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.vouchers.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.products.view",
+      "labelAr": "عرض المنتجات والخدمات",
+      "labelEn": "View products",
+      "description": "Read products",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.products",
+      "category": "View",
+      "risk": "low",
+      "requires": [
+        "portals.billing"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "finance.products.manage",
+      "labelAr": "إدارة المنتجات والخدمات",
+      "labelEn": "Manage products",
+      "description": "Create, edit, delete products, adjust stock",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.products",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.billing",
+        "finance.products.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "payroll.view",
+      "labelAr": "عرض مسيرات الرواتب",
+      "labelEn": "View payroll",
+      "description": "Read runs and every payslip",
+      "group": "payroll",
+      "moduleKey": "payroll",
+      "submodule": "payroll",
+      "category": "Sensitive data access",
+      "risk": "critical",
+      "requires": [
+        "portals.people"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "payroll.manage",
+      "labelAr": "إدارة الرواتب",
+      "labelEn": "Manage payroll",
+      "description": "Periods, components, generate and cancel runs",
+      "group": "payroll",
+      "moduleKey": "payroll",
+      "submodule": "payroll",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.people",
+        "payroll.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "payroll.approve",
+      "labelAr": "اعتماد الرواتب",
+      "labelEn": "Approve payroll",
+      "description": "Approve a payroll run",
+      "group": "payroll",
+      "moduleKey": "payroll",
+      "submodule": "payroll",
+      "category": "Approve",
+      "risk": "critical",
+      "requires": [
+        "portals.people",
+        "payroll.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "payroll.post",
+      "labelAr": "ترحيل الرواتب",
+      "labelEn": "Post payroll",
+      "description": "Post a payroll run to the ledger",
+      "group": "payroll",
+      "moduleKey": "payroll",
+      "submodule": "payroll",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.people",
+        "payroll.view"
+      ],
+      "assignable": true,
+      "splitFrom": []
+    },
+    {
+      "key": "company.delete",
+      "labelAr": "أرشفة أو حذف الشركة",
+      "labelEn": "Archive or delete company",
+      "description": "Archive or soft-delete the whole tenant",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "company",
+      "category": "Delete",
+      "risk": "critical",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "company.manage"
+      ]
+    },
+    {
+      "key": "company.manage_modules",
+      "labelAr": "تفعيل وإيقاف الموديولات",
+      "labelEn": "Turn modules on or off",
+      "description": "Enable or disable a module the plan already includes",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "company",
+      "category": "Administrative",
+      "risk": "high",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "company.manage"
+      ]
+    },
+    {
+      "key": "company.view_audit",
+      "labelAr": "عرض سجل التدقيق",
+      "labelEn": "View audit log",
+      "description": "Read the company audit log",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "company",
+      "category": "View",
+      "risk": "high",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "company.view"
+      ]
+    },
+    {
+      "key": "company.manage_subscription",
+      "labelAr": "إدارة الاشتراك",
+      "labelEn": "Manage subscription",
+      "description": "Change plan, renew, request or cancel subscription changes",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "company",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "pricing.manage"
+      ]
+    },
+    {
+      "key": "branches.manage",
+      "labelAr": "إدارة الفروع",
+      "labelEn": "Manage branches",
+      "description": "Create, edit, archive branches and their members",
+      "group": "company",
+      "moduleKey": "",
+      "submodule": "branches",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "company.manage"
+      ]
+    },
+    {
+      "key": "users.manage_members",
+      "labelAr": "إدارة أعضاء الشركة",
+      "labelEn": "Manage members",
+      "description": "Invite, suspend, reactivate and remove members",
+      "group": "access",
+      "moduleKey": "",
+      "submodule": "users",
+      "category": "Manage",
+      "risk": "critical",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "company.manage"
+      ]
+    },
+    {
+      "key": "users.assign_permissions",
+      "labelAr": "منح صلاحيات فردية",
+      "labelEn": "Grant individual permissions",
+      "description": "Portal access and individual extra permissions, within the ceiling",
+      "group": "access",
+      "moduleKey": "",
+      "submodule": "users",
+      "category": "Assign",
+      "risk": "critical",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "company.manage"
+      ]
+    },
+    {
+      "key": "roles.manage",
+      "labelAr": "إدارة الأدوار المخصصة",
+      "labelEn": "Manage custom roles",
+      "description": "Create, edit, duplicate and delete custom roles",
+      "group": "access",
+      "moduleKey": "",
+      "submodule": "roles",
+      "category": "Administrative",
+      "risk": "critical",
+      "requires": [
+        "company.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "company.manage"
+      ]
+    },
+    {
+      "key": "people.view_salary",
+      "labelAr": "عرض مرتبات الموظفين",
+      "labelEn": "View salaries",
+      "description": "See the salary field of other employees",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Sensitive data access",
+      "risk": "critical",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "people.manage_employees"
+      ]
+    },
+    {
+      "key": "people.manage_salary",
+      "labelAr": "تعديل مرتبات الموظفين",
+      "labelEn": "Edit salaries",
+      "description": "Set or change the salary field",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Sensitive data access",
+      "risk": "critical",
+      "requires": [
+        "portals.people",
+        "people.view",
+        "people.view_salary",
+        "people.manage_employees"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "people.manage_employees"
+      ]
+    },
+    {
+      "key": "people.delete_employees",
+      "labelAr": "حذف الموظفين",
+      "labelEn": "Delete employees",
+      "description": "Soft-delete an employee record",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Delete",
+      "risk": "high",
+      "requires": [
+        "portals.people",
+        "people.view",
+        "people.manage_employees"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "people.manage_employees"
+      ]
+    },
+    {
+      "key": "people.review_reports",
+      "labelAr": "مراجعة التقارير اليومية",
+      "labelEn": "Review daily reports",
+      "description": "Review a submitted daily report",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Approve",
+      "risk": "low",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "people.manage_employees"
+      ]
+    },
+    {
+      "key": "people.manage_leave",
+      "labelAr": "إدارة أرصدة وسياسات الإجازات",
+      "labelEn": "Manage leave balances",
+      "description": "Leave balances, entitlements and policies",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.people",
+        "people.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "people.manage_employees"
+      ]
+    },
+    {
+      "key": "people.manage_performance",
+      "labelAr": "إدارة تقييم الأداء",
+      "labelEn": "Manage performance",
+      "description": "Create cycles and write appraisals",
+      "group": "people",
+      "moduleKey": "hr_core",
+      "submodule": "people",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.people",
+        "people.view",
+        "people.view_performance"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "people.manage_employees"
+      ]
+    },
+    {
+      "key": "crm.manage_client_reports",
+      "labelAr": "إدارة تقارير العملاء",
+      "labelEn": "Manage client reports",
+      "description": "Create, edit, share and revoke client reports",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "Manage",
+      "risk": "medium",
+      "requires": [
+        "portals.crm",
+        "crm.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "crm.manage_contacts"
+      ]
+    },
+    {
+      "key": "crm.approve_documents",
+      "labelAr": "اعتماد مستندات العملاء",
+      "labelEn": "Approve CRM documents",
+      "description": "Approve quotations, contracts and client reports",
+      "group": "crm",
+      "moduleKey": "crm",
+      "submodule": "crm",
+      "category": "Approve",
+      "risk": "high",
+      "requires": [
+        "portals.crm",
+        "crm.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "crm.manage_contracts"
+      ]
+    },
+    {
+      "key": "finance.import",
+      "labelAr": "استيراد بيانات مالية",
+      "labelEn": "Import finance data",
+      "description": "Import products, customers and opening balances",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.import",
+      "category": "Import",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.products.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "company.manage"
+      ]
+    },
+    {
+      "key": "finance.invoices.post",
+      "labelAr": "إصدار وترحيل الفواتير",
+      "labelEn": "Issue and post invoices",
+      "description": "Issue the invoice and write the ledger entry",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.invoices",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.invoices.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.invoices.manage"
+      ]
+    },
+    {
+      "key": "finance.invoices.cancel",
+      "labelAr": "إلغاء الفواتير",
+      "labelEn": "Cancel invoices",
+      "description": "Cancel an invoice and write the reversal",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.invoices",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.invoices.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.invoices.manage"
+      ]
+    },
+    {
+      "key": "finance.bills.post",
+      "labelAr": "ترحيل فواتير الموردين",
+      "labelEn": "Post bills",
+      "description": "Post a bill to the ledger",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.bills",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.bills.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.bills.manage"
+      ]
+    },
+    {
+      "key": "finance.bills.cancel",
+      "labelAr": "إلغاء فواتير الموردين",
+      "labelEn": "Cancel bills",
+      "description": "Cancel a bill",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.bills",
+      "category": "Financial",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.bills.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.bills.manage"
+      ]
+    },
+    {
+      "key": "finance.payments.post",
+      "labelAr": "ترحيل المدفوعات",
+      "labelEn": "Post payments",
+      "description": "Post a payment to the ledger",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.payments",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.payments.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.payments.manage"
+      ]
+    },
+    {
+      "key": "finance.payments.cancel",
+      "labelAr": "إلغاء المدفوعات",
+      "labelEn": "Cancel payments",
+      "description": "Cancel or delete a recorded payment",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.payments",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.payments.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.payments.manage"
+      ]
+    },
+    {
+      "key": "finance.vouchers.post",
+      "labelAr": "ترحيل السندات",
+      "labelEn": "Post vouchers",
+      "description": "Post a voucher to the ledger",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.vouchers",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.vouchers.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.vouchers.manage"
+      ]
+    },
+    {
+      "key": "finance.credit-notes.post",
+      "labelAr": "إصدار الإشعارات الدائنة",
+      "labelEn": "Post credit notes",
+      "description": "Post or apply a credit note",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.credit-notes",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.credit-notes.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.credit-notes.manage"
+      ]
+    },
+    {
+      "key": "finance.credit-notes.cancel",
+      "labelAr": "إلغاء الإشعارات الدائنة",
+      "labelEn": "Cancel credit notes",
+      "description": "Cancel a credit note",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.credit-notes",
+      "category": "Financial",
+      "risk": "high",
+      "requires": [
+        "portals.billing",
+        "finance.credit-notes.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.credit-notes.manage"
+      ]
+    },
+    {
+      "key": "finance.fiscal_periods.close",
+      "labelAr": "إقفال الفترات المالية",
+      "labelEn": "Close fiscal periods",
+      "description": "Close a fiscal period",
+      "group": "finance",
+      "moduleKey": "finance",
+      "submodule": "finance.fiscal_periods",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.billing",
+        "finance.fiscal_periods.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "finance.fiscal_periods.manage"
+      ]
+    },
+    {
+      "key": "real_estate.reverse_payments",
+      "labelAr": "عكس تحصيلات العقارات",
+      "labelEn": "Reverse collections",
+      "description": "Reverse a rent or sale payment",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.real_estate",
+        "real_estate.view",
+        "real_estate.collect"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "real_estate.collect"
+      ]
+    },
+    {
+      "key": "real_estate.pay_owners",
+      "labelAr": "صرف مستحقات الملاك",
+      "labelEn": "Pay owners",
+      "description": "Pay an approved owner statement",
+      "group": "real_estate",
+      "moduleKey": "real_estate",
+      "submodule": "real_estate",
+      "category": "Financial",
+      "risk": "critical",
+      "requires": [
+        "portals.real_estate",
+        "real_estate.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "real_estate.approve"
+      ]
+    },
+    {
+      "key": "marketing.approve",
+      "labelAr": "اعتماد المحتوى والميزانيات",
+      "labelEn": "Approve agency work",
+      "description": "Decide content approvals and budget revisions, accept quotations",
+      "group": "agency",
+      "moduleKey": "agency",
+      "submodule": "marketing",
+      "category": "Approve",
+      "risk": "high",
+      "requires": [
+        "portals.agency",
+        "marketing.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "marketing.manage"
+      ]
+    },
+    {
+      "key": "marketing.manage_retainers",
+      "labelAr": "إدارة العقود الشهرية",
+      "labelEn": "Manage retainers",
+      "description": "Create retainers, generate runs, mark paid",
+      "group": "agency",
+      "moduleKey": "agency",
+      "submodule": "marketing",
+      "category": "Financial",
+      "risk": "high",
+      "requires": [
+        "portals.agency",
+        "marketing.view"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "marketing.manage"
+      ]
+    },
+    {
+      "key": "retail.refund",
+      "labelAr": "مرتجعات البيع",
+      "labelEn": "Refund sales",
+      "description": "Create a return against a sale",
+      "group": "retail",
+      "moduleKey": "retail",
+      "submodule": "retail",
+      "category": "Financial",
+      "risk": "high",
+      "requires": [
+        "portals.retail",
+        "retail.view",
+        "retail.sell"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "retail.sell"
+      ]
+    },
+    {
+      "key": "retail.adjust_stock",
+      "labelAr": "تسوية المخزون",
+      "labelEn": "Adjust stock",
+      "description": "Set stock levels and apply counts",
+      "group": "retail",
+      "moduleKey": "retail",
+      "submodule": "retail",
+      "category": "Manage",
+      "risk": "high",
+      "requires": [
+        "portals.retail",
+        "retail.view",
+        "retail.manage"
+      ],
+      "assignable": true,
+      "splitFrom": [
+        "retail.manage"
+      ]
+    }
+  ],
+  "roles": {
+    "system": {
+      "platform_admin": [
+        "portals.retail",
+        "retail.view",
+        "retail.manage",
+        "retail.sell",
+        "portals.tasks",
+        "portals.crm",
+        "portals.people",
+        "portals.billing",
+        "portals.chat",
+        "portals.projects",
+        "company.view",
+        "company.manage",
+        "company.identity",
+        "pricing.view",
+        "pricing.manage",
+        "users.manage_roles",
+        "people.view",
+        "people.manage_employees",
+        "people.approve_leave",
+        "people.view_performance",
+        "people.view_all_reports",
+        "people.view_schedules",
+        "people.manage_schedules",
+        "people.view_all_attendance",
+        "people.correct_attendance",
+        "people.view_lateness",
+        "people.evaluate_lateness",
+        "people.manage_lateness_policies",
+        "people.decide_deductions",
+        "people.post_deductions",
+        "people.reverse_deductions",
+        "crm.view",
+        "crm.manage_leads",
+        "crm.manage_contacts",
+        "crm.manage_deals",
+        "crm.manage_tasks",
+        "crm.manage_contracts",
+        "crm.delete",
+        "admin.seed",
+        "tasks.view",
+        "tasks.create",
+        "tasks.edit",
+        "tasks.delete",
+        "tasks.approve",
+        "projects.view",
+        "projects.manage",
+        "projects.delete",
+        "portals.facilities",
+        "facilities.view",
+        "facilities.manage",
+        "facilities.delete",
+        "portals.agency",
+        "marketing.view",
+        "marketing.manage",
+        "marketing.delete",
+        "portals.real_estate",
+        "real_estate.view",
+        "real_estate.create",
+        "real_estate.approve",
+        "real_estate.collect",
+        "real_estate.deposits",
+        "real_estate.export",
+        "real_estate.delete",
+        "portals.whatsapp",
+        "whatsapp.view",
+        "whatsapp.manage",
+        "whatsapp.send",
+        "whatsapp.templates",
+        "portals.school",
+        "school.view",
+        "school.manage",
+        "school.mark_attendance",
+        "school.delete",
+        "portals.custom_modules",
+        "custom_modules.view",
+        "custom_modules.create",
+        "custom_modules.update",
+        "custom_modules.archive",
+        "custom_modules.manage_config",
+        "finance.invoices.view",
+        "finance.invoices.manage",
+        "finance.bills.view",
+        "finance.bills.manage",
+        "finance.payments.view",
+        "finance.payments.manage",
+        "finance.journals.view",
+        "finance.journals.manage",
+        "finance.journals.post",
+        "finance.journals.reverse",
+        "finance.accounts.view",
+        "finance.accounts.manage",
+        "finance.reports.view",
+        "finance.reports.export",
+        "finance.settings.manage",
+        "finance.tax.view",
+        "finance.tax.manage",
+        "finance.cost_centers.view",
+        "finance.cost_centers.manage",
+        "finance.bank.view",
+        "finance.bank.manage",
+        "finance.bank.reconcile",
+        "finance.assets.view",
+        "finance.assets.manage",
+        "finance.depreciation.run",
+        "finance.zakat.view",
+        "finance.zakat.manage",
+        "finance.fiscal_periods.view",
+        "finance.fiscal_periods.manage",
+        "finance.sequences.view",
+        "finance.sequences.manage",
+        "finance.credit-notes.view",
+        "finance.credit-notes.manage",
+        "finance.vouchers.view",
+        "finance.vouchers.manage",
+        "finance.products.view",
+        "finance.products.manage",
+        "finance.settings.view",
+        "payroll.view",
+        "payroll.manage",
+        "payroll.approve",
+        "payroll.post",
+        "meetings.view",
+        "meetings.manage",
+        "company.delete",
+        "company.manage_modules",
+        "company.view_audit",
+        "company.manage_subscription",
+        "branches.manage",
+        "users.manage_members",
+        "users.assign_permissions",
+        "roles.manage",
+        "finance.import",
+        "finance.fiscal_periods.close",
+        "people.view_salary",
+        "people.manage_salary",
+        "people.delete_employees",
+        "people.review_reports",
+        "people.manage_leave",
+        "people.manage_performance",
+        "crm.manage_client_reports",
+        "crm.approve_documents",
+        "finance.invoices.post",
+        "finance.invoices.cancel",
+        "finance.bills.post",
+        "finance.bills.cancel",
+        "finance.payments.post",
+        "finance.payments.cancel",
+        "finance.vouchers.post",
+        "finance.credit-notes.post",
+        "finance.credit-notes.cancel",
+        "real_estate.reverse_payments",
+        "real_estate.pay_owners",
+        "marketing.approve",
+        "marketing.manage_retainers",
+        "retail.adjust_stock",
+        "retail.refund"
+      ],
+      "super_admin": [
+        "portals.retail",
+        "retail.view",
+        "retail.manage",
+        "retail.sell",
+        "portals.tasks",
+        "portals.crm",
+        "portals.people",
+        "portals.billing",
+        "portals.chat",
+        "portals.projects",
+        "company.view",
+        "company.manage",
+        "company.identity",
+        "pricing.view",
+        "pricing.manage",
+        "users.manage_roles",
+        "people.view",
+        "people.manage_employees",
+        "people.approve_leave",
+        "people.view_performance",
+        "people.view_all_reports",
+        "people.view_schedules",
+        "people.manage_schedules",
+        "people.view_all_attendance",
+        "people.correct_attendance",
+        "people.view_lateness",
+        "people.evaluate_lateness",
+        "people.manage_lateness_policies",
+        "people.decide_deductions",
+        "people.post_deductions",
+        "people.reverse_deductions",
+        "crm.view",
+        "crm.manage_leads",
+        "crm.manage_contacts",
+        "crm.manage_deals",
+        "crm.manage_tasks",
+        "crm.manage_contracts",
+        "crm.delete",
+        "admin.seed",
+        "tasks.view",
+        "tasks.create",
+        "tasks.edit",
+        "tasks.delete",
+        "tasks.approve",
+        "projects.view",
+        "projects.manage",
+        "projects.delete",
+        "portals.facilities",
+        "facilities.view",
+        "facilities.manage",
+        "facilities.delete",
+        "portals.agency",
+        "marketing.view",
+        "marketing.manage",
+        "marketing.delete",
+        "portals.real_estate",
+        "real_estate.view",
+        "real_estate.create",
+        "real_estate.approve",
+        "real_estate.collect",
+        "real_estate.deposits",
+        "real_estate.export",
+        "real_estate.delete",
+        "portals.whatsapp",
+        "whatsapp.view",
+        "whatsapp.manage",
+        "whatsapp.send",
+        "whatsapp.templates",
+        "portals.school",
+        "school.view",
+        "school.manage",
+        "school.mark_attendance",
+        "school.delete",
+        "portals.custom_modules",
+        "custom_modules.view",
+        "custom_modules.create",
+        "custom_modules.update",
+        "custom_modules.archive",
+        "custom_modules.manage_config",
+        "finance.invoices.view",
+        "finance.invoices.manage",
+        "finance.bills.view",
+        "finance.bills.manage",
+        "finance.payments.view",
+        "finance.payments.manage",
+        "finance.journals.view",
+        "finance.journals.manage",
+        "finance.journals.post",
+        "finance.journals.reverse",
+        "finance.accounts.view",
+        "finance.accounts.manage",
+        "finance.reports.view",
+        "finance.reports.export",
+        "finance.settings.manage",
+        "finance.tax.view",
+        "finance.tax.manage",
+        "finance.cost_centers.view",
+        "finance.cost_centers.manage",
+        "finance.bank.view",
+        "finance.bank.manage",
+        "finance.bank.reconcile",
+        "finance.assets.view",
+        "finance.assets.manage",
+        "finance.depreciation.run",
+        "finance.zakat.view",
+        "finance.zakat.manage",
+        "finance.fiscal_periods.view",
+        "finance.fiscal_periods.manage",
+        "finance.sequences.view",
+        "finance.sequences.manage",
+        "finance.credit-notes.view",
+        "finance.credit-notes.manage",
+        "finance.vouchers.view",
+        "finance.vouchers.manage",
+        "finance.products.view",
+        "finance.products.manage",
+        "finance.settings.view",
+        "payroll.view",
+        "payroll.manage",
+        "payroll.approve",
+        "payroll.post",
+        "meetings.view",
+        "meetings.manage",
+        "company.delete",
+        "company.manage_modules",
+        "company.view_audit",
+        "company.manage_subscription",
+        "branches.manage",
+        "users.manage_members",
+        "users.assign_permissions",
+        "roles.manage",
+        "finance.import",
+        "finance.fiscal_periods.close",
+        "people.view_salary",
+        "people.manage_salary",
+        "people.delete_employees",
+        "people.review_reports",
+        "people.manage_leave",
+        "people.manage_performance",
+        "crm.manage_client_reports",
+        "crm.approve_documents",
+        "finance.invoices.post",
+        "finance.invoices.cancel",
+        "finance.bills.post",
+        "finance.bills.cancel",
+        "finance.payments.post",
+        "finance.payments.cancel",
+        "finance.vouchers.post",
+        "finance.credit-notes.post",
+        "finance.credit-notes.cancel",
+        "real_estate.reverse_payments",
+        "real_estate.pay_owners",
+        "marketing.approve",
+        "marketing.manage_retainers",
+        "retail.adjust_stock",
+        "retail.refund"
+      ],
+      "admin": [
+        "portals.retail",
+        "retail.view",
+        "retail.manage",
+        "retail.sell",
+        "portals.tasks",
+        "portals.crm",
+        "portals.people",
+        "portals.billing",
+        "portals.chat",
+        "portals.projects",
+        "company.view",
+        "company.manage",
+        "pricing.view",
+        "pricing.manage",
+        "users.manage_roles",
+        "people.view",
+        "people.manage_employees",
+        "people.approve_leave",
+        "people.view_performance",
+        "people.view_all_reports",
+        "people.view_schedules",
+        "people.manage_schedules",
+        "people.view_all_attendance",
+        "people.correct_attendance",
+        "people.view_lateness",
+        "people.evaluate_lateness",
+        "people.manage_lateness_policies",
+        "people.decide_deductions",
+        "people.post_deductions",
+        "people.reverse_deductions",
+        "crm.view",
+        "crm.manage_leads",
+        "crm.manage_contacts",
+        "crm.manage_deals",
+        "crm.manage_tasks",
+        "crm.manage_contracts",
+        "crm.delete",
+        "admin.seed",
+        "tasks.view",
+        "tasks.create",
+        "tasks.edit",
+        "tasks.delete",
+        "tasks.approve",
+        "projects.view",
+        "projects.manage",
+        "projects.delete",
+        "portals.facilities",
+        "facilities.view",
+        "facilities.manage",
+        "facilities.delete",
+        "portals.agency",
+        "marketing.view",
+        "marketing.manage",
+        "marketing.delete",
+        "portals.real_estate",
+        "real_estate.view",
+        "real_estate.create",
+        "real_estate.approve",
+        "real_estate.collect",
+        "real_estate.deposits",
+        "real_estate.export",
+        "real_estate.delete",
+        "portals.whatsapp",
+        "whatsapp.view",
+        "whatsapp.manage",
+        "whatsapp.send",
+        "whatsapp.templates",
+        "portals.school",
+        "school.view",
+        "school.manage",
+        "school.mark_attendance",
+        "school.delete",
+        "portals.custom_modules",
+        "custom_modules.view",
+        "custom_modules.create",
+        "custom_modules.update",
+        "custom_modules.archive",
+        "custom_modules.manage_config",
+        "finance.invoices.view",
+        "finance.invoices.manage",
+        "finance.bills.view",
+        "finance.bills.manage",
+        "finance.payments.view",
+        "finance.payments.manage",
+        "finance.journals.view",
+        "finance.journals.manage",
+        "finance.journals.post",
+        "finance.journals.reverse",
+        "finance.accounts.view",
+        "finance.accounts.manage",
+        "finance.reports.view",
+        "finance.reports.export",
+        "finance.settings.manage",
+        "finance.tax.view",
+        "finance.tax.manage",
+        "finance.cost_centers.view",
+        "finance.cost_centers.manage",
+        "finance.bank.view",
+        "finance.bank.manage",
+        "finance.bank.reconcile",
+        "finance.assets.view",
+        "finance.assets.manage",
+        "finance.depreciation.run",
+        "finance.zakat.view",
+        "finance.zakat.manage",
+        "finance.fiscal_periods.view",
+        "finance.fiscal_periods.manage",
+        "finance.sequences.view",
+        "finance.sequences.manage",
+        "finance.credit-notes.view",
+        "finance.credit-notes.manage",
+        "finance.vouchers.view",
+        "finance.vouchers.manage",
+        "finance.products.view",
+        "finance.products.manage",
+        "finance.settings.view",
+        "payroll.view",
+        "payroll.manage",
+        "payroll.approve",
+        "payroll.post",
+        "meetings.view",
+        "meetings.manage",
+        "company.delete",
+        "company.manage_modules",
+        "company.view_audit",
+        "company.manage_subscription",
+        "branches.manage",
+        "users.manage_members",
+        "users.assign_permissions",
+        "roles.manage",
+        "finance.import",
+        "finance.fiscal_periods.close",
+        "people.view_salary",
+        "people.manage_salary",
+        "people.delete_employees",
+        "people.review_reports",
+        "people.manage_leave",
+        "people.manage_performance",
+        "crm.manage_client_reports",
+        "crm.approve_documents",
+        "finance.invoices.post",
+        "finance.invoices.cancel",
+        "finance.bills.post",
+        "finance.bills.cancel",
+        "finance.payments.post",
+        "finance.payments.cancel",
+        "finance.vouchers.post",
+        "finance.credit-notes.post",
+        "finance.credit-notes.cancel",
+        "real_estate.reverse_payments",
+        "real_estate.pay_owners",
+        "marketing.approve",
+        "marketing.manage_retainers",
+        "retail.adjust_stock",
+        "retail.refund"
+      ],
+      "manager": [
+        "portals.retail",
+        "retail.view",
+        "retail.manage",
+        "retail.sell",
+        "portals.tasks",
+        "portals.crm",
+        "portals.people",
+        "portals.billing",
+        "portals.chat",
+        "portals.projects",
+        "company.view",
+        "pricing.view",
+        "pricing.manage",
+        "people.view",
+        "people.manage_employees",
+        "people.approve_leave",
+        "people.view_performance",
+        "people.view_all_reports",
+        "people.view_schedules",
+        "people.manage_schedules",
+        "people.view_all_attendance",
+        "people.correct_attendance",
+        "people.view_lateness",
+        "people.evaluate_lateness",
+        "people.decide_deductions",
+        "crm.view",
+        "crm.manage_leads",
+        "crm.manage_contacts",
+        "crm.manage_deals",
+        "crm.manage_tasks",
+        "crm.manage_contracts",
+        "tasks.view",
+        "tasks.create",
+        "tasks.edit",
+        "tasks.approve",
+        "projects.view",
+        "projects.manage",
+        "projects.delete",
+        "portals.facilities",
+        "facilities.view",
+        "facilities.manage",
+        "facilities.delete",
+        "portals.agency",
+        "marketing.view",
+        "marketing.manage",
+        "marketing.delete",
+        "portals.real_estate",
+        "real_estate.view",
+        "real_estate.create",
+        "real_estate.approve",
+        "real_estate.collect",
+        "real_estate.deposits",
+        "real_estate.export",
+        "real_estate.delete",
+        "portals.whatsapp",
+        "whatsapp.view",
+        "whatsapp.manage",
+        "whatsapp.send",
+        "whatsapp.templates",
+        "portals.school",
+        "school.view",
+        "school.manage",
+        "school.mark_attendance",
+        "school.delete",
+        "portals.custom_modules",
+        "custom_modules.view",
+        "custom_modules.create",
+        "custom_modules.update",
+        "custom_modules.archive",
+        "finance.invoices.view",
+        "finance.invoices.manage",
+        "finance.bills.view",
+        "finance.bills.manage",
+        "finance.payments.view",
+        "finance.payments.manage",
+        "finance.journals.view",
+        "finance.journals.manage",
+        "finance.accounts.view",
+        "finance.reports.view",
+        "finance.tax.view",
+        "finance.cost_centers.view",
+        "finance.bank.view",
+        "finance.assets.view",
+        "finance.zakat.view",
+        "finance.credit-notes.view",
+        "finance.credit-notes.manage",
+        "finance.vouchers.view",
+        "finance.vouchers.manage",
+        "finance.products.view",
+        "finance.settings.view",
+        "payroll.view",
+        "meetings.view",
+        "meetings.manage",
+        "people.view_salary",
+        "people.manage_salary",
+        "people.delete_employees",
+        "people.review_reports",
+        "people.manage_leave",
+        "people.manage_performance",
+        "crm.manage_client_reports",
+        "crm.approve_documents",
+        "finance.invoices.post",
+        "finance.invoices.cancel",
+        "finance.bills.post",
+        "finance.bills.cancel",
+        "finance.payments.post",
+        "finance.payments.cancel",
+        "finance.vouchers.post",
+        "finance.credit-notes.post",
+        "finance.credit-notes.cancel",
+        "real_estate.reverse_payments",
+        "real_estate.pay_owners",
+        "marketing.approve",
+        "marketing.manage_retainers",
+        "retail.adjust_stock",
+        "retail.refund"
+      ],
+      "global_hr_manager": [
+        "tasks.view",
+        "portals.people",
+        "company.view",
+        "pricing.view",
+        "users.manage_roles",
+        "people.view",
+        "people.manage_employees",
+        "people.approve_leave",
+        "people.view_performance",
+        "people.view_all_reports",
+        "people.view_schedules",
+        "people.manage_schedules",
+        "people.view_all_attendance",
+        "people.correct_attendance",
+        "people.view_lateness",
+        "people.evaluate_lateness",
+        "people.manage_lateness_policies",
+        "people.decide_deductions",
+        "payroll.view",
+        "payroll.manage",
+        "meetings.view",
+        "meetings.manage",
+        "people.view_salary",
+        "people.manage_salary",
+        "people.delete_employees",
+        "people.review_reports",
+        "people.manage_leave",
+        "people.manage_performance"
+      ],
+      "employee": [
+        "portals.retail",
+        "retail.view",
+        "retail.sell",
+        "portals.tasks",
+        "portals.crm",
+        "portals.people",
+        "portals.billing",
+        "portals.chat",
+        "portals.projects",
+        "company.view",
+        "pricing.view",
+        "people.view",
+        "crm.view",
+        "crm.manage_tasks",
+        "tasks.view",
+        "tasks.create",
+        "tasks.edit",
+        "projects.view",
+        "projects.manage",
+        "portals.facilities",
+        "facilities.view",
+        "facilities.manage",
+        "portals.agency",
+        "marketing.view",
+        "marketing.manage",
+        "portals.real_estate",
+        "real_estate.view",
+        "real_estate.create",
+        "portals.custom_modules",
+        "custom_modules.view",
+        "custom_modules.create",
+        "custom_modules.update",
+        "meetings.view",
+        "meetings.manage",
+        "retail.refund"
+      ],
+      "viewer": [
+        "retail.view",
+        "tasks.view",
+        "portals.crm",
+        "portals.chat",
+        "company.view",
+        "pricing.view",
+        "crm.view",
+        "meetings.view",
+        "meetings.manage"
+      ]
+    }
+  },
+  "templates": {
+    "finance_controller": {
+      "key": "finance_controller",
+      "nameAr": "مدير مالي",
+      "nameEn": "Finance controller",
+      "description": "Runs the books end to end, including posting and closing",
+      "permissions": [
+        "portals.billing",
+        "company.view",
+        "finance.invoices.view",
+        "finance.invoices.manage",
+        "finance.bills.view",
+        "finance.bills.manage",
+        "finance.payments.view",
+        "finance.payments.manage",
+        "finance.journals.view",
+        "finance.journals.manage",
+        "finance.journals.post",
+        "finance.journals.reverse",
+        "finance.accounts.view",
+        "finance.accounts.manage",
+        "finance.reports.view",
+        "finance.reports.export",
+        "finance.settings.view",
+        "finance.settings.manage",
+        "finance.tax.view",
+        "finance.tax.manage",
+        "finance.cost_centers.view",
+        "finance.cost_centers.manage",
+        "finance.bank.view",
+        "finance.bank.manage",
+        "finance.bank.reconcile",
+        "finance.assets.view",
+        "finance.assets.manage",
+        "finance.depreciation.run",
+        "finance.zakat.view",
+        "finance.zakat.manage",
+        "finance.fiscal_periods.view",
+        "finance.fiscal_periods.manage",
+        "finance.sequences.view",
+        "finance.sequences.manage",
+        "finance.credit-notes.view",
+        "finance.credit-notes.manage",
+        "finance.vouchers.view",
+        "finance.vouchers.manage",
+        "finance.products.view",
+        "finance.products.manage",
+        "finance.import",
+        "finance.invoices.post",
+        "finance.invoices.cancel",
+        "finance.bills.post",
+        "finance.bills.cancel",
+        "finance.payments.post",
+        "finance.payments.cancel",
+        "finance.vouchers.post",
+        "finance.credit-notes.post",
+        "finance.credit-notes.cancel",
+        "finance.fiscal_periods.close"
+      ],
+      "scopes": {}
+    },
+    "accountant": {
+      "key": "accountant",
+      "nameAr": "محاسب",
+      "nameEn": "Accountant",
+      "description": "Prepares documents and posts journals; cannot cancel or close. Mirrors the frontend \"accountant\" sub-role",
+      "permissions": [
+        "portals.billing",
+        "company.view",
+        "finance.invoices.view",
+        "finance.invoices.manage",
+        "finance.bills.view",
+        "finance.bills.manage",
+        "finance.payments.view",
+        "finance.payments.manage",
+        "finance.journals.view",
+        "finance.journals.manage",
+        "finance.journals.post",
+        "finance.accounts.view",
+        "finance.accounts.manage",
+        "finance.reports.view",
+        "finance.reports.export",
+        "finance.settings.view",
+        "finance.tax.view",
+        "finance.cost_centers.view",
+        "finance.cost_centers.manage",
+        "finance.bank.view",
+        "finance.bank.reconcile",
+        "finance.assets.view",
+        "finance.depreciation.run",
+        "finance.zakat.view",
+        "finance.zakat.manage",
+        "finance.fiscal_periods.view",
+        "finance.sequences.view",
+        "finance.credit-notes.view",
+        "finance.credit-notes.manage",
+        "finance.vouchers.view",
+        "finance.vouchers.manage",
+        "finance.products.view"
+      ],
+      "scopes": {}
+    },
+    "sales_manager": {
+      "key": "sales_manager",
+      "nameAr": "مدير مبيعات",
+      "nameEn": "Sales manager",
+      "description": "Owns the pipeline of the team",
+      "permissions": [
+        "portals.tasks",
+        "portals.crm",
+        "portals.chat",
+        "company.view",
+        "pricing.view",
+        "crm.view",
+        "crm.manage_leads",
+        "crm.manage_contacts",
+        "crm.manage_deals",
+        "crm.manage_tasks",
+        "crm.manage_contracts",
+        "crm.delete",
+        "tasks.view",
+        "tasks.create",
+        "meetings.view",
+        "meetings.manage",
+        "crm.manage_client_reports",
+        "crm.approve_documents"
+      ],
+      "scopes": {
+        "crm.leads": "TEAM",
+        "crm.contacts": "TEAM",
+        "crm.deals": "TEAM",
+        "crm.documents": "TEAM",
+        "crm.activity": "TEAM",
+        "tasks.tasks": "OWN"
+      }
+    },
+    "sales_agent": {
+      "key": "sales_agent",
+      "nameAr": "مندوب مبيعات",
+      "nameEn": "Sales agent",
+      "description": "Works own leads, customers and deals",
+      "permissions": [
+        "portals.crm",
+        "portals.chat",
+        "company.view",
+        "pricing.view",
+        "crm.view",
+        "crm.manage_leads",
+        "crm.manage_contacts",
+        "crm.manage_deals",
+        "crm.manage_tasks",
+        "meetings.view"
+      ],
+      "scopes": {
+        "crm.leads": "OWN",
+        "crm.contacts": "OWN",
+        "crm.deals": "OWN",
+        "crm.documents": "OWN",
+        "crm.activity": "OWN"
+      }
+    },
+    "hr_officer": {
+      "key": "hr_officer",
+      "nameAr": "مسؤول موارد بشرية",
+      "nameEn": "HR officer",
+      "description": "Day-to-day HR without salaries, payroll or role changes",
+      "permissions": [
+        "portals.people",
+        "portals.chat",
+        "company.view",
+        "people.view",
+        "people.manage_employees",
+        "people.approve_leave",
+        "people.view_schedules",
+        "people.manage_schedules",
+        "people.correct_attendance",
+        "people.view_lateness",
+        "people.evaluate_lateness",
+        "people.manage_lateness_policies",
+        "meetings.view",
+        "people.review_reports",
+        "people.manage_leave"
+      ],
+      "scopes": {
+        "people.employees": "COMPANY",
+        "people.attendance": "COMPANY",
+        "people.leave": "COMPANY",
+        "people.daily_reports": "COMPANY",
+        "people.deductions": "COMPANY",
+        "people.schedules": "COMPANY",
+        "people.performance": "COMPANY"
+      }
+    },
+    "branch_manager": {
+      "key": "branch_manager",
+      "nameAr": "مدير فرع",
+      "nameEn": "Branch manager",
+      "description": "Manages people and the store of selected branches",
+      "permissions": [
+        "portals.tasks",
+        "portals.people",
+        "portals.chat",
+        "portals.retail",
+        "company.view",
+        "people.view",
+        "people.approve_leave",
+        "people.view_schedules",
+        "people.manage_schedules",
+        "people.correct_attendance",
+        "people.view_lateness",
+        "tasks.view",
+        "tasks.create",
+        "tasks.edit",
+        "meetings.view",
+        "retail.view",
+        "retail.manage",
+        "retail.sell",
+        "people.review_reports",
+        "retail.refund"
+      ],
+      "scopes": {
+        "people.employees": "BRANCH",
+        "people.attendance": "BRANCH",
+        "people.leave": "BRANCH",
+        "people.daily_reports": "BRANCH",
+        "people.deductions": "BRANCH",
+        "people.schedules": "BRANCH",
+        "people.performance": "BRANCH",
+        "tasks.tasks": "BRANCH",
+        "retail.store": "BRANCH"
+      }
+    },
+    "department_manager": {
+      "key": "department_manager",
+      "nameAr": "مدير قسم",
+      "nameEn": "Department manager",
+      "description": "Manages one department",
+      "permissions": [
+        "portals.tasks",
+        "portals.people",
+        "portals.chat",
+        "company.view",
+        "people.view",
+        "people.approve_leave",
+        "people.view_performance",
+        "people.view_schedules",
+        "people.view_lateness",
+        "tasks.view",
+        "tasks.create",
+        "tasks.edit",
+        "tasks.approve",
+        "meetings.view",
+        "meetings.manage",
+        "people.review_reports"
+      ],
+      "scopes": {
+        "people.employees": "DEPARTMENT",
+        "people.attendance": "DEPARTMENT",
+        "people.leave": "DEPARTMENT",
+        "people.daily_reports": "DEPARTMENT",
+        "people.deductions": "DEPARTMENT",
+        "people.schedules": "DEPARTMENT",
+        "people.performance": "DEPARTMENT",
+        "tasks.tasks": "DEPARTMENT"
+      }
+    },
+    "project_manager": {
+      "key": "project_manager",
+      "nameAr": "مدير مشاريع",
+      "nameEn": "Project manager",
+      "description": "Runs assigned projects and their tasks",
+      "permissions": [
+        "portals.tasks",
+        "portals.people",
+        "portals.chat",
+        "portals.projects",
+        "company.view",
+        "people.view",
+        "tasks.view",
+        "tasks.create",
+        "tasks.edit",
+        "tasks.approve",
+        "meetings.view",
+        "meetings.manage",
+        "projects.view",
+        "projects.manage"
+      ],
+      "scopes": {
+        "people.employees": "OWN",
+        "people.attendance": "OWN",
+        "people.leave": "OWN",
+        "people.daily_reports": "OWN",
+        "people.deductions": "OWN",
+        "people.schedules": "OWN",
+        "people.performance": "OWN",
+        "tasks.tasks": "TEAM",
+        "projects.projects": "OWN"
+      }
+    },
+    "facilities_manager": {
+      "key": "facilities_manager",
+      "nameAr": "مدير مرافق",
+      "nameEn": "Facilities manager",
+      "description": "Assets, vendors and work orders",
+      "permissions": [
+        "portals.tasks",
+        "portals.chat",
+        "portals.facilities",
+        "company.view",
+        "tasks.view",
+        "tasks.create",
+        "facilities.view",
+        "facilities.manage"
+      ],
+      "scopes": {
+        "tasks.tasks": "OWN",
+        "facilities.work_orders": "COMPANY"
+      }
+    },
+    "retail_cashier": {
+      "key": "retail_cashier",
+      "nameAr": "كاشير",
+      "nameEn": "Retail cashier",
+      "description": "Sells on own shift; no stock edits, no refunds",
+      "permissions": [
+        "portals.retail",
+        "company.view",
+        "retail.view",
+        "retail.sell"
+      ],
+      "scopes": {
+        "retail.store": "OWN"
+      }
+    },
+    "real_estate_agent": {
+      "key": "real_estate_agent",
+      "nameAr": "وسيط عقاري",
+      "nameEn": "Real-estate agent",
+      "description": "Own leads, viewings and offers; no money actions",
+      "permissions": [
+        "portals.chat",
+        "portals.real_estate",
+        "company.view",
+        "real_estate.view",
+        "real_estate.create"
+      ],
+      "scopes": {
+        "real_estate.sales": "OWN",
+        "real_estate.properties": "COMPANY"
+      }
+    },
+    "auditor": {
+      "key": "auditor",
+      "nameAr": "مراجع (قراءة فقط)",
+      "nameEn": "Auditor (read only)",
+      "description": "Reads everything except payslips and bank accounts",
+      "permissions": [
+        "portals.tasks",
+        "portals.crm",
+        "portals.people",
+        "portals.billing",
+        "portals.projects",
+        "portals.facilities",
+        "portals.retail",
+        "portals.agency",
+        "portals.real_estate",
+        "portals.whatsapp",
+        "portals.custom_modules",
+        "company.view",
+        "pricing.view",
+        "people.view",
+        "people.view_performance",
+        "people.view_all_reports",
+        "people.view_schedules",
+        "people.view_all_attendance",
+        "people.view_lateness",
+        "crm.view",
+        "tasks.view",
+        "meetings.view",
+        "projects.view",
+        "facilities.view",
+        "retail.view",
+        "marketing.view",
+        "real_estate.view",
+        "whatsapp.view",
+        "custom_modules.view",
+        "finance.invoices.view",
+        "finance.bills.view",
+        "finance.payments.view",
+        "finance.journals.view",
+        "finance.accounts.view",
+        "finance.reports.view",
+        "finance.settings.view",
+        "finance.tax.view",
+        "finance.cost_centers.view",
+        "finance.assets.view",
+        "finance.zakat.view",
+        "finance.fiscal_periods.view",
+        "finance.sequences.view",
+        "finance.credit-notes.view",
+        "finance.vouchers.view",
+        "finance.products.view",
+        "company.view_audit"
+      ],
+      "scopes": {
+        "people.employees": "COMPANY",
+        "people.attendance": "COMPANY",
+        "people.leave": "COMPANY",
+        "people.daily_reports": "COMPANY",
+        "people.deductions": "COMPANY",
+        "people.schedules": "COMPANY",
+        "people.performance": "COMPANY",
+        "crm.leads": "COMPANY",
+        "crm.contacts": "COMPANY",
+        "crm.deals": "COMPANY",
+        "crm.documents": "COMPANY",
+        "crm.activity": "COMPANY",
+        "tasks.tasks": "COMPANY",
+        "projects.projects": "COMPANY",
+        "facilities.work_orders": "COMPANY",
+        "agency.work": "COMPANY",
+        "real_estate.sales": "COMPANY",
+        "real_estate.properties": "COMPANY",
+        "retail.store": "COMPANY",
+        "whatsapp.conversations": "COMPANY",
+        "custom_modules.records": "COMPANY"
+      }
+    }
+  },
+  "scopes": {
+    "people.employees": {
+      "resource": "people.employees",
+      "labelAr": "Employee directory",
+      "labelEn": "Employee directory",
+      "module": "hr_core",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "people.attendance": {
+      "resource": "people.attendance",
+      "labelAr": "Attendance",
+      "labelEn": "Attendance",
+      "module": "hr_core",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "people.leave": {
+      "resource": "people.leave",
+      "labelAr": "Leave requests and balances",
+      "labelEn": "Leave requests and balances",
+      "module": "hr_core",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "people.daily_reports": {
+      "resource": "people.daily_reports",
+      "labelAr": "Daily reports",
+      "labelEn": "Daily reports",
+      "module": "hr_core",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "people.deductions": {
+      "resource": "people.deductions",
+      "labelAr": "Lateness and deduction cases",
+      "labelEn": "Lateness and deduction cases",
+      "module": "hr_core",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "people.schedules": {
+      "resource": "people.schedules",
+      "labelAr": "Schedules and shifts",
+      "labelEn": "Schedules and shifts",
+      "module": "hr_core",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "people.performance": {
+      "resource": "people.performance",
+      "labelAr": "Performance appraisals",
+      "labelEn": "Performance appraisals",
+      "module": "hr_core",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "crm.leads": {
+      "resource": "crm.leads",
+      "labelAr": "Leads",
+      "labelEn": "Leads",
+      "module": "crm",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "crm.contacts": {
+      "resource": "crm.contacts",
+      "labelAr": "Customers",
+      "labelEn": "Customers",
+      "module": "crm",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "crm.deals": {
+      "resource": "crm.deals",
+      "labelAr": "Deals",
+      "labelEn": "Deals",
+      "module": "crm",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "crm.documents": {
+      "resource": "crm.documents",
+      "labelAr": "Quotations, contracts, client reports",
+      "labelEn": "Quotations, contracts, client reports",
+      "module": "crm",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "crm.activity": {
+      "resource": "crm.activity",
+      "labelAr": "CRM tasks, activities, notes, files",
+      "labelEn": "CRM tasks, activities, notes, files",
+      "module": "crm",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "OWN",
+        "viewer": "COMPANY"
+      }
+    },
+    "tasks.tasks": {
+      "resource": "tasks.tasks",
+      "labelAr": "Tasks and time logs",
+      "labelEn": "Tasks and time logs",
+      "module": "tasks",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "DEPARTMENT",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "projects.projects": {
+      "resource": "projects.projects",
+      "labelAr": "Projects",
+      "labelEn": "Projects",
+      "module": "projects",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "facilities.work_orders": {
+      "resource": "facilities.work_orders",
+      "labelAr": "Work orders",
+      "labelEn": "Work orders",
+      "module": "facilities",
+      "levels": [
+        "OWN",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "agency.work": {
+      "resource": "agency.work",
+      "labelAr": "Campaigns, content, deliverables, time",
+      "labelEn": "Campaigns, content, deliverables, time",
+      "module": "agency",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "real_estate.sales": {
+      "resource": "real_estate.sales",
+      "labelAr": "Property sales",
+      "labelEn": "Property sales",
+      "module": "real_estate",
+      "levels": [
+        "OWN",
+        "TEAM",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "real_estate.properties": {
+      "resource": "real_estate.properties",
+      "labelAr": "Managed properties, units, leases",
+      "labelEn": "Managed properties, units, leases",
+      "module": "real_estate",
+      "levels": [
+        "OWN",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "retail.store": {
+      "resource": "retail.store",
+      "labelAr": "Store sales and stock",
+      "labelEn": "Store sales and stock",
+      "module": "retail",
+      "levels": [
+        "OWN",
+        "BRANCH",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "whatsapp.conversations": {
+      "resource": "whatsapp.conversations",
+      "labelAr": "WhatsApp conversations",
+      "labelEn": "WhatsApp conversations",
+      "module": "whatsapp",
+      "levels": [
+        "OWN",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    },
+    "custom_modules.records": {
+      "resource": "custom_modules.records",
+      "labelAr": "Custom-module records",
+      "labelEn": "Custom-module records",
+      "module": "custom_modules",
+      "levels": [
+        "OWN",
+        "COMPANY"
+      ],
+      "defaults": {
+        "super_admin": "COMPANY",
+        "admin": "COMPANY",
+        "manager": "COMPANY",
+        "global_hr_manager": "COMPANY",
+        "employee": "COMPANY",
+        "viewer": "COMPANY"
+      }
+    }
+  }
+}

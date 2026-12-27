@@ -19,6 +19,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "node scripts/vercel-migrate.mjs",
     "check:rbac": "node scripts/verify-rbac-counts.mjs",
+    "permissions:generate": "tsx scripts/generate-permissions.ts",
+    "permissions:check": "tsx scripts/check-permissions.ts",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed-test-data": "tsx prisma/seed-test-data.ts",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config jest.config.cjs",
