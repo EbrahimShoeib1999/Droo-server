@@ -31,6 +31,9 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
+import { RequireAnyPermission } from "../authorization/require-any-permission.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
@@ -224,7 +227,7 @@ export class DailyReportsController {
 
   @RequirePermission("people.view")
   async list(
-    @CurrentUser() user: any,
+    @Access() access: AccessContext,
     @Query("mine") mine?: string,
     @Query("employeeId") employeeId?: string,
     @Query("startDate") startDate?: string,
@@ -236,11 +239,9 @@ export class DailyReportsController {
   ) {
     const limitValue = limit ? Number(limit) : undefined;
     const offsetValue = offset ? Number(offset) : undefined;
-    const scope = await readableEmployee(user, ["people.view_all_reports"], this.attendance, employeeId);
-    if (!scope) return { records: [], total: 0, limit: limitValue ?? 50, offset: offsetValue ?? 0 };
-    return this.service.list(user.companyId, {
-      employeeId: scope.employeeId,
-      ownerUserId: mine === "true" ? (user.id ?? user.userId ?? "") : undefined,
+    return this.service.listScoped(access, {
+      employeeId,
+      ownerUserId: mine === "true" ? access.userId : undefined,
       startDate,
       endDate,
       status,
@@ -259,8 +260,8 @@ export class DailyReportsController {
 @ApiOperation({ summary: "عرض find One (id)", description: ":id" })
 
   @RequirePermission("people.view")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.service.getReadable(user, { id });
+  async findOne(@Param("id") id: string, @Access() access: AccessContext) {
+    return this.service.getScoped(access, id);
   }
 
   @Get("employee/:employeeId/date/:date")
@@ -275,10 +276,9 @@ export class DailyReportsController {
   async getByEmployeeAndDate(
     @Param("employeeId") employeeId: string,
     @Param("date") date: string,
-    @CurrentUser() user: any,
+    @Access() access: AccessContext,
   ) {
-    await readableEmployee(user, ["people.view_all_reports"], this.attendance, employeeId);
-    return this.service.getByEmployeeAndDate(user.companyId, employeeId, date);
+    return this.service.getByEmployeeAndDateScoped(access, employeeId, date);
   }
 
   @Post()
@@ -291,10 +291,10 @@ export class DailyReportsController {
 @ApiOperation({ summary: "إنشاء create (العامة)" })
 @ApiOperation({ summary: "إنشاء create (العامة)" })
 
-  @RequirePermission("people.manage_employees")
+  @RequireAnyPermission("people.view", "people.manage_employees")
   @ResponseMessage("Daily report created")
-  async create(@Body() body: CreateDailyReportBody, @CurrentUser() user: any) {
-    return this.service.create(user.companyId, user.id, body);
+  async create(@Body() body: CreateDailyReportBody, @CurrentUser() user: any, @Access() access: AccessContext) {
+    return this.service.createScoped(access, user.id, body);
   }
 
   @Put(":id")

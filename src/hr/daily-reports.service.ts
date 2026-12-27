@@ -7,6 +7,8 @@ import {
 import { callerUserId, holdsAny } from "./own-records.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { Prisma, DailyReportStatus } from "@prisma/client";
 import { dayBound } from "../common/date-bounds.js";
 
@@ -62,6 +64,7 @@ export class DailyReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly scopes: ScopeService,
   ) {}
 
   private async loadOwned(companyId: string, id: string) {
@@ -285,6 +288,108 @@ export class DailyReportsService {
       before: { date: report.date.toISOString().slice(0, 10), employeeId: report.employeeId },
     });
     return { removed: true };
+  }
+
+  // ---- Scope-engine (Step 3A) paths: replace Phase 0 own-record checks ----
+
+  /** List daily reports inside the acting member's scope for the resource. */
+  async listScoped(access: AccessContext, filters: {
+    employeeId?: string;
+    ownerUserId?: string;
+    startDate?: string;
+    endDate?: string;
+    status?: DailyReportStatus;
+    hasBlockers?: boolean;
+    limit?: number;
+    offset?: number;
+  }) {
+    const level = this.scopes.level(access, "people.daily_reports");
+    if (filters.employeeId && level !== "COMPANY") {
+      const target = await this.prisma.employee.findFirst({
+        where: { id: filters.employeeId, companyId: access.companyId, deletedAt: null },
+        select: { userId: true },
+      });
+      const ids = await this.scopes.visibleUserIds(access, level);
+      if (!target || !ids || !ids.includes(target.userId)) {
+        throw new ForbiddenException("You do not have access to this employee's reports");
+      }
+    }
+    const scope = await this.scopes.where(access, "people.daily_reports", "employee.userId");
+    const where: Prisma.DailyReportWhereInput = {
+      companyId: access.companyId,
+      ...(scope ?? {}),
+      ...(filters.employeeId ? { employeeId: filters.employeeId } : {}),
+    };
+    if (filters.startDate || filters.endDate) {
+      where.date = {};
+      if (filters.startDate) where.date.gte = dayBound(filters.startDate, "start");
+      if (filters.endDate) where.date.lte = dayBound(filters.endDate, "end");
+    }
+    if (filters.status) where.status = filters.status;
+    if (filters.hasBlockers) where.blockers = { not: { equals: "" } };
+
+    const limit = filters.limit ?? 50;
+    const offset = filters.offset ?? 0;
+    const [records, total] = await Promise.all([
+      this.prisma.dailyReport.findMany({ where, orderBy: { date: "desc" }, skip: offset, take: limit }),
+      this.prisma.dailyReport.count({ where }),
+    ]);
+    return { records, total, limit, offset };
+  }
+
+  /** One report for a reader, or 404 when outside the acting member's scope. */
+  async getScoped(access: AccessContext, id: string) {
+    const scope = await this.scopes.where(access, "people.daily_reports", "employee.userId");
+    const report = await this.prisma.dailyReport.findFirst({
+      where: { id, companyId: access.companyId, ...(scope ?? {}) },
+      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+    });
+    if (!report) throw new NotFoundException("Daily report not found");
+    return report;
+  }
+
+  /** One report for an employee on a date, scoped to the acting member. */
+  async getByEmployeeAndDateScoped(access: AccessContext, employeeId: string, dateIso: string) {
+    const level = this.scopes.level(access, "people.daily_reports");
+    if (level !== "COMPANY") {
+      // The route param is the employee record id; scope is on the user id.
+      const employee = await this.prisma.employee.findFirst({
+        where: { id: employeeId, companyId: access.companyId, deletedAt: null },
+        select: { userId: true },
+      });
+      const ids = await this.scopes.visibleUserIds(access, level);
+      if (!employee || !ids || !ids.includes(employee.userId)) {
+        throw new ForbiddenException("You do not have access to this employee's report");
+      }
+    }
+    return this.prisma.dailyReport.findFirst({
+      where: { companyId: access.companyId, employeeId, date: { gte: new Date(dateIso), lt: new Date(new Date(dateIso).getTime() + 24 * 60 * 60 * 1000) } },
+    });
+  }
+
+  /** Create a daily report. A caller without people.manage_employees may only
+   *  create for themselves, and only when their scope covers that employee. */
+  async createScoped(access: AccessContext, actorId: string, dto: CreateDailyReportDto) {
+    const canManageOthers = access.permissions.has("people.manage_employees");
+    const employee = await this.prisma.employee.findFirst({
+      where: { id: dto.employeeId, companyId: access.companyId, deletedAt: null },
+      select: { userId: true },
+    });
+    if (!employee) throw new NotFoundException("Employee not found in this company");
+
+    if (!canManageOthers) {
+      if (employee.userId !== actorId) {
+        throw new ForbiddenException("You can only create a daily report for yourself");
+      }
+      const level = this.scopes.level(access, "people.daily_reports");
+      if (level !== "COMPANY") {
+        const ids = await this.scopes.visibleUserIds(access, level);
+        if (ids && !ids.includes(actorId)) {
+          throw new ForbiddenException("You can only create a daily report for yourself");
+        }
+      }
+    }
+    return this.create(access.companyId, actorId, dto);
   }
 
   // Get report for employee on specific date

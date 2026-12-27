@@ -41,6 +41,8 @@ import { UsersController } from "../users/users.controller.js";
 import { UsersService } from "../users/users.service.js";
 import { MembershipChangesService } from "./membership-changes.service.js";
 import { RoleAssignmentPolicy } from "./role-assignment.policy.js";
+import { ScopeService } from "./scope.service.js";
+import { AuthorizationService } from "./authorization.service.js";
 
 /**
  * Prompt 0 (F-01 to F-06, F-09, F-18): the real controllers, validation pipe and
@@ -120,7 +122,7 @@ beforeAll(async () => {
     providers: [
       UsersService, PermissionsService, CompaniesService, CompanyInvitationsService, EmployeesService,
       DeductionCasesService, DailyReportsService, LeaveBalancesService, LeaveEntitlementsService,
-      RoleAssignmentPolicy, MembershipChangesService,
+      RoleAssignmentPolicy, MembershipChangesService, ScopeService, AuthorizationService,
       { provide: PrismaService, useValue: db },
       { provide: AuditService, useValue: audit },
       { provide: EntitlementService, useValue: entitlements },
