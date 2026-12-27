@@ -15,6 +15,7 @@ import { CompanyInvitationsService } from "../companies/invitations.service.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { EntitlementService } from "../entitlements/entitlement.service.js";
 import { ProvisioningService } from "../entitlements/provisioning.service.js";
+import { AttendanceNotificationsCompatController } from "../hr/attendance-notifications-compat.controller.js";
 import { AttendanceController } from "../hr/attendance.controller.js";
 import { AttendanceService } from "../hr/attendance.service.js";
 import { DailyReportsController } from "../hr/daily-reports.controller.js";
@@ -28,6 +29,7 @@ import { LeaveBalancesController } from "../hr/leave-balances.controller.js";
 import { LeaveBalancesService } from "../hr/leave-balances.service.js";
 import { LeaveEntitlementsController } from "../hr/leave-entitlements.controller.js";
 import { LeaveEntitlementsService } from "../hr/leave-entitlements.service.js";
+import { LeaveRequestsService } from "../hr/leave-requests.service.js";
 import { PerformanceCyclesController } from "../hr/performance-cycles.controller.js";
 import { ScheduleAssignmentsService, ScheduleTemplatesService } from "../hr/schedule.service.js";
 import { ShiftsService } from "../hr/shifts.service.js";
@@ -52,6 +54,7 @@ const MODELS = [
   "auditLog", "refreshToken", "passwordResetToken", "deductionCase", "dailyReport",
   "employeeLeaveBalance", "employeeLeaveEntitlement", "leaveTypePolicy", "performanceCycle",
   "performanceAppraisal", "attendance", "employeeShiftAssignment",
+  "attendanceNotification",
 ];
 
 let db: MemoryPrisma;
@@ -112,6 +115,7 @@ beforeAll(async () => {
       UsersController, PermissionsController, CompaniesController, CompanyInvitationsController,
       EmployeesController, HrCompatController, LatenessController, DailyReportsController,
       LeaveBalancesController, LeaveEntitlementsController, PerformanceCyclesController, AttendanceController,
+      AttendanceNotificationsCompatController,
     ],
     providers: [
       UsersService, PermissionsService, CompaniesService, CompanyInvitationsService, EmployeesService,
@@ -469,6 +473,68 @@ describe("adding members and invitations", () => {
     await accept();
     expect(member(byEmail("guest@a.test")!.id).role).toBe("MANAGER");
   });
+
+  /** Accepts the pending invitation on one of the two routes; returns the refusal code, if any. */
+  const acceptOn: Record<string, () => Promise<string | undefined>> = {
+    "sign-up": async () => {
+      const auth = new AuthService(db as any, { sign: () => "t" } as any, {} as any, entitlements as any);
+      return auth
+        .acceptInvitation({ token: "tok", email: "guest@a.test", password: "Password1!", name: "G" })
+        .then(() => undefined, (error) => error.response?.code ?? String(error));
+    },
+    "signed-in": async () => {
+      db.tables.user.push({ id: "guest", email: "guest@a.test", deletedAt: null });
+      const res = await as("guest", "post", `/companies/${CO}/invitations/tok/accept`);
+      return res.status === 201 ? undefined : codeOf(res);
+    },
+  };
+
+  describe.each(Object.keys(acceptOn))("accepting (%s)", (route) => {
+    const staff = (extra: object = {}) =>
+      db.tables.user.push({ id: "staff", email: "staff@d.test", isPlatformAdmin: true, deletedAt: null, ...extra });
+
+    it.each([
+      ["platform staff outside the company", "staff", () => staff()],
+      ["platform staff with a PLATFORM_ADMIN membership", "staff", () => {
+        staff();
+        db.tables.companyMembership.push({ id: "m-staff", userId: "staff", companyId: CO, role: "PLATFORM_ADMIN", status: "ACTIVE" });
+      }],
+      ["nobody", "", () => undefined],
+      ["nobody (null)", null, () => undefined],
+      ["an id that belongs to no account", "system", () => undefined],
+    ])("honours an invitation from %s", async (_name, invitedByUserId, arrange) => {
+      arrange();
+      invite({ invitedByUserId });
+      expect(await acceptOn[route]()).toBeUndefined();
+      expect(member(byEmail("guest@a.test")!.id)).toMatchObject({ role: "MANAGER", status: "ACTIVE" });
+    });
+
+    it.each([
+      ["a removed member", "admin", () => void (member("admin").status = "REMOVED")],
+      ["an account whose membership was deleted", "admin", () => {
+        db.tables.companyMembership = db.tables.companyMembership.filter((m) => m.userId !== "admin");
+      }],
+      ["an admin of another company", "outsider", () => undefined],
+      ["deactivated platform staff", "staff", () => staff({ deletedAt: new Date() })],
+    ])("refuses an invitation from %s", async (_name, invitedByUserId, arrange) => {
+      arrange();
+      invite({ invitedByUserId });
+      expect(await acceptOn[route]()).toBe("ASSIGNMENT_NOT_ALLOWED");
+      expect(member("guest")).toBeUndefined();
+    });
+  });
+
+  it("platform staff with a PLATFORM_ADMIN membership can still create and resend invitations", async () => {
+    addMember("staff", "PLATFORM_ADMIN");
+    byEmail("staff@a.test")!.isPlatformAdmin = true;
+    const path = `/companies/${CO}/invitations`;
+    expect((await as("staff", "post", path, { email: "n@a.test", role: "MANAGER" })).status).toBe(201);
+    const { id } = db.tables.invitation[0];
+    expect((await as("staff", "post", `${path}/${id}/resend`)).status).toBe(201);
+    // The membership role alone proves nothing: the account must be platform staff.
+    byEmail("staff@a.test")!.isPlatformAdmin = false;
+    expect((await as("staff", "post", path, { email: "n2@a.test", role: "VIEWER" })).status).toBe(403);
+  });
 });
 
 describe("individual permissions and portals", () => {
@@ -608,6 +674,74 @@ describe("HR reads", () => {
   it("SCP-04 attendance summary covers only the caller", async () => {
     expect((await as("emp", "get", "/hr/attendance/summary")).body.data).toEqual({ asked: "e-emp" });
     expect((await as("hr", "get", "/hr/attendance/summary")).body.data).toEqual({ asked: "ALL" });
+  });
+});
+
+describe("HR writes open to people.view", () => {
+  beforeEach(() => {
+    for (const id of ["emp", "emp2"]) {
+      db.tables.attendance.push({ id: `at-${id}`, companyId: CO, employeeId: `e-${id}`, date: new Date("2026-12-01"), checkOut: null });
+      db.tables.attendanceNotification.push({ id: `n-${id}`, companyId: CO, employeeId: `e-${id}`, isRead: false });
+    }
+  });
+  const report = (id: string) => ({
+    employeeId: `e-${id}`, attendanceId: `at-${id}`, employeeName: id, summary: "done", tasksCompleted: [], tasksInProgress: [],
+  });
+  const unread = () => db.tables.attendanceNotification.filter((n) => !n.isRead).map((n) => n.id);
+
+  it("POST /daily-reports: an employee cannot report for a colleague", async () => {
+    const res = await as("emp", "post", "/daily-reports", report("emp2"));
+    expect([res.status, codeOf(res)]).toEqual([403, "INSUFFICIENT_PERMISSION"]);
+    expect(db.tables.dailyReport).toHaveLength(0);
+  });
+
+  it("POST /daily-reports: not with one's own employeeId and a colleague's attendance either", async () => {
+    const res = await as("emp", "post", "/daily-reports", { ...report("emp"), attendanceId: "at-emp2" });
+    expect(res.status).toBe(400);
+    expect(db.tables.dailyReport).toHaveLength(0);
+  });
+
+  it("POST /daily-reports: refused without an employee file", async () => {
+    db.tables.employee = db.tables.employee.filter((e) => e.userId !== "emp");
+    expect((await as("emp", "post", "/daily-reports", report("emp2"))).status).toBe(403);
+  });
+
+  it("POST /daily-reports: works for oneself, and for others with people.manage_employees", async () => {
+    expect((await as("emp", "post", "/daily-reports", report("emp"))).status).toBe(201);
+    expect((await as("hr", "post", "/daily-reports", report("emp2"))).status).toBe(201);
+    expect(db.tables.dailyReport.map((r) => r.employeeId)).toEqual(["e-emp", "e-emp2"]);
+  });
+
+  it("marking attendance notifications read touches only the caller's own", async () => {
+    expect((await as("emp", "patch", "/hr/attendance/notifications/n-emp2/read")).status).toBe(404);
+    expect((await as("emp", "post", "/hr/attendance/notifications/mark-all-read")).body.data).toEqual({ updated: 1 });
+    expect(unread()).toEqual(["n-emp2"]);
+    db.tables.attendanceNotification[0].isRead = false;
+    expect((await as("emp", "patch", "/hr/attendance/notifications/n-emp/read")).status).toBe(200);
+    expect(unread()).toEqual(["n-emp2"]);
+  });
+
+  it("someone without an employee file marks nothing, and HR marks everyone's", async () => {
+    db.tables.employee = db.tables.employee.filter((e) => e.userId !== "emp");
+    expect((await as("emp", "post", "/hr/attendance/notifications/mark-all-read")).body.data).toEqual({ updated: 0 });
+    expect((await as("hr", "post", "/hr/attendance/notifications/mark-all-read")).body.data).toEqual({ updated: 2 });
+  });
+
+  it("attendance and leave requests for a colleague are refused by their services", async () => {
+    const attendance = new AttendanceService(db as any, audit as any);
+    const leave = new LeaveRequestsService(db as any, {} as any, audit as any, {} as any);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view"] };
+    const colleague = { employeeId: "e-emp2", companyId: CO };
+    for (const attempt of [
+      () => attendance.create({ ...colleague } as any, CO, caller),
+      () => attendance.checkIn(CO, caller, colleague),
+      () => attendance.selfCheckOut(CO, caller, colleague),
+      () => leave.create({ ...colleague, type: "ANNUAL", reason: "x" } as any, CO, caller),
+    ]) {
+      await expect(attempt()).rejects.toMatchObject({ status: 403 });
+    }
+    // A break names only the session, and only an own one is found.
+    await expect(attendance.selfBreak(CO, caller, { attendanceId: "at-emp2" })).rejects.toMatchObject({ status: 400 });
   });
 });
 

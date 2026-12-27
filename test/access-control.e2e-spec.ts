@@ -68,12 +68,38 @@ const enabled = isLocal && process.env.E2E_DISPOSABLE_DB === "true" && process.e
     }
   });
 
+  it("two admins demoting each other at the same moment leave one", async () => {
+    // The owner is not an admin here either.
+    await prisma.companyMembership.update({ where: { userId: tenant.userId }, data: { role: "EMPLOYEE" } });
+    await prisma.companyMembership.updateMany({
+      where: { companyId: tenant.companyId, role: { in: ["ADMIN", "SUPER_ADMIN"] } },
+      data: { role: "EMPLOYEE" },
+    });
+    const c = await addMember("c", "ADMIN");
+    const d = await addMember("d", "ADMIN");
+    const [tokenC, tokenD] = [await login(app, c.email), await login(app, d.email)];
+    for (let round = 0; round < 10; round += 1) {
+      await prisma.companyMembership.updateMany({ where: { userId: { in: [c.id, d.id] } }, data: { role: "ADMIN" } });
+      const results = await Promise.all([setRole(tokenC, d.id, "EMPLOYEE"), setRole(tokenD, c.id, "EMPLOYEE")]);
+      // The second one is refused as no longer an admin, or as removing the last one.
+      const [won, lost] = results.map((r) => r.status).sort();
+      expect(won).toBe(200);
+      expect([403, 409]).toContain(lost);
+      expect(
+        await prisma.companyMembership.count({
+          where: { companyId: tenant.companyId, status: "ACTIVE", role: { in: ["ADMIN", "SUPER_ADMIN"] } },
+        }),
+      ).toBe(1);
+    }
+  });
+
   it("the portalAccess migration cleans every stored form and is repeatable", async () => {
     const cases: Array<[string, any, any]> = [
       ["bare", ["crm"], ["crm"]],
       ["atoms", ["portals.crm", "crm", "portals.chat"], ["chat", "crm"]],
       ["empty", [], null],
       ["flag", true, null],
+      ["unset", undefined, null],
     ];
     for (const [name, stored] of cases) await addMember(`mig-${name}`, "VIEWER", { portalAccess: stored });
     const statements = readFileSync("prisma/migrations/20261227120000_normalize_portal_access/migration.sql", "utf8")

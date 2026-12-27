@@ -212,13 +212,29 @@ export class RoleAssignmentPolicy {
   /**
    * An invitation is a promise made by its sender. It is honoured only while the
    * sender is still allowed to make it; resending it makes the new sender vouch.
+   *
+   * A sender who holds a company role here is held to that role's ceiling. Platform
+   * staff and invitations without a sender have no company role to measure, and are
+   * honoured. A former member is neither: their invitations stop working.
    */
   async assertInvitationStillValid(
     db: Db,
-    invitation: { companyId: string; invitedByUserId: string; role: string },
+    invitation: { companyId: string; invitedByUserId: string | null; role: string },
   ): Promise<void> {
-    const inviter = await this.loadActor(db, invitation.companyId, invitation.invitedByUserId);
-    this.assertCanAssignRole(inviter, null, invitation.role);
+    this.parseCompanyRole(invitation.role);
+    const inviterId = invitation.invitedByUserId?.trim();
+    if (!inviterId) return;
+    const member = await this.loadMember(db, invitation.companyId, inviterId);
+    if (member?.status === MembershipStatus.ACTIVE && COMPANY_ROLES.includes(member.role)) {
+      this.assertCanAssignRole(member, null, invitation.role);
+      return;
+    }
+    const inviter = await db.user.findUnique({
+      where: { id: inviterId },
+      select: { isPlatformAdmin: true, deletedAt: true },
+    });
+    // Accounts are only ever soft-deleted, so an id without a row never was a person.
+    if (inviter && (!inviter.isPlatformAdmin || inviter.deletedAt)) throw notAllowed();
   }
 
   /**

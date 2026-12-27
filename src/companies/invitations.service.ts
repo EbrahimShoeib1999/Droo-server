@@ -227,8 +227,7 @@ export class CompanyInvitationsService {
     const portalSubRoles = normalizePortalSubRoles(dto.portalSubRoles);
 
     const invite = await this.prisma.$transaction(async (tx) => {
-      const inviter = await this.policy.loadActor(tx, companyId, actor.id);
-      this.policy.assertCanAssignRole(inviter, null, dto.role);
+      await this.policy.assertInvitationStillValid(tx, { companyId, invitedByUserId: actor.id, role: dto.role });
       if (!INVITABLE_ROLES.has(dto.role)) throw new BadRequestException("Invalid role");
 
       // The seat is taken here, under the company row lock, so two invitations

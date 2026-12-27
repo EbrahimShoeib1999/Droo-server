@@ -21,6 +21,7 @@ import { RequirePermission } from "../auth/decorators/require-permission.decorat
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { PrismaService } from "../common/prisma.service.js";
+import { holdsAny } from "./own-records.js";
 
 /**
  * The attendance screens read /hr/attendance/notifications and
@@ -57,6 +58,12 @@ export class AttendanceNotificationsCompatController {
       select: { id: true },
     });
     return employee?.id ?? "";
+  }
+
+  /** Which rows the caller may mark as read: their own, or all for who manages them. */
+  private async writableRows(user: any): Promise<{ companyId: string; employeeId?: string }> {
+    if (holdsAny(user, "people.manage_employees")) return { companyId: user.companyId };
+    return { companyId: user.companyId, employeeId: await this.employeeIdFor(user) };
   }
 
   @Get("notifications")
@@ -120,7 +127,7 @@ export class AttendanceNotificationsCompatController {
   @ResponseMessage("All attendance notifications marked as read")
   async markAllRead(@CurrentUser() user: any) {
     const res = await this.prisma.attendanceNotification.updateMany({
-      where: { companyId: user.companyId, isRead: false },
+      where: { ...(await this.writableRows(user)), isRead: false },
       data: { isRead: true, readAt: new Date() },
     });
     return { updated: res.count };
@@ -229,7 +236,7 @@ export class AttendanceNotificationsCompatController {
   @ResponseMessage("Attendance notification marked as read")
   async markRead(@Param("id") id: string, @CurrentUser() user: any) {
     const row = await this.prisma.attendanceNotification.findFirst({
-      where: { id, companyId: user.companyId },
+      where: { ...(await this.writableRows(user)), id },
     });
     if (!row) throw new NotFoundException("Attendance notification not found");
     return this.prisma.attendanceNotification.update({

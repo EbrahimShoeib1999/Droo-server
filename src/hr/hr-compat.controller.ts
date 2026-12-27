@@ -426,7 +426,9 @@ export class HrCompatController {
 
   @RequirePermission("people.view")
   @ResponseMessage("Daily report created")
-  createDailyReport(@Body() body: CreateDailyReportBody, @CurrentUser() user: any) {
+  async createDailyReport(@Body() body: CreateDailyReportBody, @CurrentUser() user: any) {
+    // Reporting for someone else needs what POST /hr/daily-reports asks for.
+    await readableEmployee(user, ["people.manage_employees"], this.attendance, body.employeeId);
     return this.dailyReports.create(user.companyId, user.id ?? user.userId, body);
   }
 }

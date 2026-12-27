@@ -18,8 +18,8 @@ export function holdsAny(user: any, ...atoms: string[]): boolean {
 }
 
 /**
- * Whose records a list may return. Holders of one of `atoms` keep the filter
- * they asked for. Everyone else gets their own employee id, a 403 when they ask
+ * Whose records a list may return, or a write may touch. Holders of one of
+ * `atoms` keep the employee they asked for. Everyone else gets their own employee id, a 403 when they ask
  * for a colleague, and `null` (an empty list) when they have no employee file.
  */
 export async function readableEmployee(
@@ -32,7 +32,7 @@ export async function readableEmployee(
   const own = await employees.findEmployeeByUserId(callerUserId(user), user.companyId);
   if (requestedEmployeeId && requestedEmployeeId !== own?.id) {
     throw new ForbiddenException({
-      message: "You can only view your own records",
+      message: "You can only access your own records",
       code: "INSUFFICIENT_PERMISSION",
       missing: atoms,
     });
