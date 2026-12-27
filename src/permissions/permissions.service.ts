@@ -8,6 +8,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { MembershipChangesService } from "../authorization/membership-changes.service.js";
+import { AuthorizationService } from "../authorization/authorization.service.js";
 import { RoleSlug, MembershipStatus } from "@prisma/client";
 import { DEPRECATED_ATOMS, PERMISSION_ATOMS } from "./manifest.js";
 import { PermissionAtom } from "./manifest.js";
@@ -38,6 +39,7 @@ export class PermissionsService {
     private readonly auditService: AuditService,
     @Optional()
     private readonly memberships: MembershipChangesService = new MembershipChangesService(prisma),
+    @Optional() private readonly authz?: AuthorizationService,
   ) {}
 
   // C1 — list all permission atoms
@@ -179,12 +181,19 @@ export class PermissionsService {
       throw new ForbiddenException("Cannot inspect effective permissions of a member of another company");
     }
 
-    const grants = await this.prisma.rolePermission.findMany({
-      where: { role: target.role },
-      include: { permission: true },
-    });
-    const rolePermissions = grants.map((g) => g.permission.atom);
-    const customPermissions = (target.customPermissions ?? []) as string[];
+    // Phase 2: effective permissions come from the resolver (custom roles count).
+    let rolePermissions: string[];
+    let customPermissions = (target.customPermissions ?? []) as string[];
+    if (this.authz) {
+      const access = await this.authz.load(targetUserId);
+      rolePermissions = Array.from(access.permissions);
+    } else {
+      const grants = await this.prisma.rolePermission.findMany({
+        where: { role: target.role },
+        include: { permission: true },
+      });
+      rolePermissions = grants.map((g) => g.permission.atom);
+    }
 
     const company = await this.prisma.company.findUnique({
       where: { id: target.companyId },
@@ -225,10 +234,15 @@ export class PermissionsService {
     const sameCompany = target.companyId === companyId;
     let hasPermission: boolean | undefined;
     if (permissionAtom) {
-      const grant = await this.prisma.rolePermission.findFirst({
-        where: { role: target.role, atom: permissionAtom },
-      });
-      hasPermission = !!grant;
+      if (this.authz) {
+        const access = await this.authz.load(targetUserId);
+        hasPermission = access.permissions.has(permissionAtom);
+      } else {
+        const grant = await this.prisma.rolePermission.findFirst({
+          where: { role: target.role, atom: permissionAtom },
+        });
+        hasPermission = !!grant;
+      }
     }
 
     const valid = sameCompany && (permissionAtom ? hasPermission : true);

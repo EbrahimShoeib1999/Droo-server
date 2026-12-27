@@ -53,7 +53,7 @@ class SendTemplateBody {
 
 @ApiTags("WhatsApp")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionsGuard, EntitlementGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("whatsapp")
 @Controller("whatsapp")
 export class WhatsAppSettingsController {

@@ -62,6 +62,7 @@ export function configureApp(app: INestApplication): void {
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    exposedHeaders: ["X-Authz-Version"],
     maxAge: 86400,
   });
   app.setGlobalPrefix("api/v1");

@@ -232,11 +232,13 @@ export class LeaveRequestsService {
     return presentLeaveRequest(leaveRequest);
   }
 
-  /** Is there anyone else in the company who could approve a leave request? */
+  /** Is there anyone else in the company who could approve a leave request?
+   *  Custom roles count: a member holds the permission through their custom
+   *  role (CompanyRolePermission) just like a system role (RolePermission). */
   private async hasOtherApprover(companyId: string, callerUserId: string): Promise<boolean> {
     const others = await this.prisma.companyMembership.findMany({
       where: { companyId, status: "ACTIVE", userId: { not: callerUserId } },
-      select: { role: true, customPermissions: true },
+      select: { role: true, customRoleId: true, customPermissions: true },
     });
     if (others.length === 0) return false;
     const roles = [...new Set(others.map((m) => m.role))];
@@ -245,9 +247,23 @@ export class LeaveRequestsService {
       select: { role: true },
     });
     const rolesWithPermission = new Set(roleAtoms.map((r) => r.role));
+    const customRoleIds = [
+      ...new Set(
+        others.map((m) => m.customRoleId).filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    let customRolesWithPermission = new Set<string>();
+    if (customRoleIds.length > 0) {
+      const customRoleAtoms = await this.prisma.companyRolePermission.findMany({
+        where: { roleId: { in: customRoleIds }, atom: "people.approve_leave" },
+        select: { roleId: true },
+      });
+      customRolesWithPermission = new Set(customRoleAtoms.map((r) => r.roleId));
+    }
     return others.some(
       (m) =>
         rolesWithPermission.has(m.role) ||
+        (m.customRoleId && customRolesWithPermission.has(m.customRoleId)) ||
         (m.customPermissions ?? []).includes("people.approve_leave"),
     );
   }

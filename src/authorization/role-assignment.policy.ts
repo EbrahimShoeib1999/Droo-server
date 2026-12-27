@@ -6,7 +6,7 @@ import {
 } from "@nestjs/common";
 import { MembershipStatus, Prisma, RoleSlug } from "@prisma/client";
 import { PERMISSION_ATOMS } from "../permissions/manifest.js";
-import { effectivePermissions } from "./portal-access.js";
+import { legacyPermissions } from "./effective-permissions.js";
 
 /** Roles a company member can hold. PLATFORM_ADMIN is never one of them. */
 export const COMPANY_ROLES: RoleSlug[] = [
@@ -115,7 +115,7 @@ export class RoleAssignmentPolicy {
       select: { atom: true },
     });
     return new Set(
-      effectivePermissions(
+      legacyPermissions(
         grants.map((grant) => grant.atom),
         member.customPermissions,
         member.portalAccess,

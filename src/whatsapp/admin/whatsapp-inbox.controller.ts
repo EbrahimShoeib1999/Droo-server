@@ -28,7 +28,7 @@ class AssignBody {
 
 @ApiTags("WhatsApp")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, PermissionsGuard, EntitlementGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("whatsapp")
 @Controller("whatsapp/conversations")
 export class WhatsAppInboxController {

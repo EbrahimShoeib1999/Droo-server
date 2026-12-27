@@ -157,7 +157,7 @@ class UpdateMeetingDto {
 @ApiTags("Meetings")
 @ApiBearerAuth("bearer")
 @Controller("meetings")
-@UseGuards(JwtAuthGuard, PermissionsGuard, EntitlementGuard)
+@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("meetings")
 export class MeetingsController {
   constructor(private readonly meetings: MeetingsService) {}

@@ -15,6 +15,7 @@ describe("parseEnv (T2.1 — config validation)", () => {
       RATE_LIMIT_WINDOW_SECONDS: 60,
       CORS_ALLOWED_ORIGINS: "",
       CORS_CREDENTIALS: true,
+      RBAC_RESOLVER: "shadow",
       PLATFORM_ADMIN_EMAIL: undefined,
       PLATFORM_ADMIN_PASSWORD: undefined,
       PLATFORM_ADMIN_NAME: undefined,
