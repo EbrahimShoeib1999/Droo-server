@@ -53,7 +53,7 @@ export class MeEntitlementsController {
   @Get("entitlements")
   @ApiOperation({ summary: "Enabled modules, settings, limits and permission atoms for the caller" })
   @ResponseMessage("OK")
-  async getEntitlements(@Res() res: Response, @CurrentUser() user: JwtUser) {
+  async getEntitlements(@Res({ passthrough: true }) res: Response, @CurrentUser() user: JwtUser) {
     const companyId = user.companyId ?? null;
 
     if (!companyId) {
