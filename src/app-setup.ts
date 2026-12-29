@@ -4,6 +4,7 @@ import { HttpExceptionFilter } from "./common/filters/http-exception.filter.js";
 import { LoggingInterceptor } from "./common/interceptors/logging.interceptor.js";
 import { ResponseEnvelopeInterceptor } from "./common/interceptors/response-envelope.interceptor.js";
 import { loadEnv } from "./config/env.js";
+import type { CorsOptionsDelegate } from "@nestjs/common/interfaces/external/cors-options.interface.js";
 
 /**
  * Flattens class-validator's error tree into `{ "units[0].code": ["..."] }` so a
@@ -57,14 +58,21 @@ export function configureApp(app: INestApplication): void {
 
   // Auth refresh uses an httpOnly cookie, so allow credentials only for this
   // explicit origin list. Never reflect arbitrary origins with credentials.
-  app.enableCors({
-    origin: allowedOrigins.length > 0 ? allowedOrigins : false,
-    credentials: true,
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
-    exposedHeaders: ["X-Authz-Version"],
-    maxAge: 86400,
-  });
+  const corsOptions: CorsOptionsDelegate<{ headers: { origin?: string } }> = (request, callback) => {
+    const requestOrigin = request.headers.origin;
+    const isAllowed = typeof requestOrigin === "string" && allowedOrigins.includes(requestOrigin);
+    callback(null, {
+      // Keep CORS middleware handling preflight requests for the configured
+      // allowlist, but never attach credentials to an untrusted origin.
+      origin: allowedOrigins.length > 0 ? allowedOrigins : false,
+      credentials: isAllowed,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization"],
+      exposedHeaders: ["X-Authz-Version"],
+      maxAge: 86400,
+    });
+  };
+  app.enableCors(corsOptions);
   app.setGlobalPrefix("api/v1");
   app.useGlobalPipes(
     new ValidationPipe({
