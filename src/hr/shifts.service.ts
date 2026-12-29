@@ -2,11 +2,14 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { companyTimeZone, dayKeyIn, weekdayIn } from "../common/company-time.js";
 import { findScheduleAssignment, workingWindow } from "./schedule-resolver.js";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 export class CreateShiftDto {
   name!: string;
@@ -86,6 +89,7 @@ export class ShiftsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
 
   async list(companyId: string) {
@@ -121,9 +125,18 @@ export class ShiftsService {
     return shift;
   }
 
-  async update(companyId: string, id: string, dto: UpdateShiftDto, actorId?: string) {
+  async update(companyId: string, id: string, dto: UpdateShiftDto, actorId?: string, access?: AccessContext) {
     const shift = await this.prisma.shift.findFirst({ where: { id, companyId } });
     if (!shift) throw new NotFoundException("Shift not found");
+    if (access && this.scopes) {
+      const assignments = await this.prisma.employeeShiftAssignment.findMany({
+        where: { companyId, shiftId: id, isActive: true },
+        select: { employee: { select: { userId: true } } },
+      });
+      for (const assignment of assignments) {
+        await this.scopes.assertInScope(access, "people.schedules", "userId", assignment.employee.userId);
+      }
+    }
     const start = dto.startTime ?? shift.startTime;
     const end = dto.endTime ?? shift.endTime;
     if (minutesOfDay(end) <= minutesOfDay(start)) {
@@ -150,13 +163,16 @@ export class ShiftsService {
     return updated;
   }
 
-  async assign(companyId: string, dto: AssignShiftDto, actorId?: string) {
+  async assign(companyId: string, dto: AssignShiftDto, actorId?: string, access?: AccessContext) {
     const [employee, shift] = await Promise.all([
       this.prisma.employee.findFirst({ where: { id: dto.employeeId, companyId, deletedAt: null } }),
       this.prisma.shift.findFirst({ where: { id: dto.shiftId, companyId } }),
     ]);
     if (!employee) throw new NotFoundException("Employee not found in this company");
     if (!shift) throw new NotFoundException("Shift not found in this company");
+    if (access && this.scopes) {
+      await this.scopes.assertInScope(access, "people.schedules", "userId", employee.userId);
+    }
 
     const effectiveFrom = dto.effectiveFrom ? new Date(dto.effectiveFrom) : new Date();
     if (Number.isNaN(effectiveFrom.getTime())) {

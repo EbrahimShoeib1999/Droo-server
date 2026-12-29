@@ -28,6 +28,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 export class CreateWorkLocationBody {
   @IsString()
@@ -189,8 +191,9 @@ export class WorkLocationsController {
     @Param("id") id: string,
     @Body() body: UpdateWorkLocationBody,
     @CurrentUser() user: any,
+    @Access() access?: AccessContext,
   ) {
-    return this.service.update(user.companyId, user.id, id, body);
+    return this.service.update(user.companyId, user.id, id, body, access);
   }
 
   @Delete("work-locations/:id")
@@ -203,8 +206,8 @@ export class WorkLocationsController {
 @ApiOperation({ summary: "حذف remove (work-locations/:id)", description: "work-locations/:id" })
 
   @RequirePermission("people.manage_employees")
-  async remove(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.service.remove(user.companyId, user.id, id);
+  async remove(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.service.remove(user.companyId, user.id, id, access);
   }
 
   @Get("work-locations/:id/employees")
@@ -235,8 +238,9 @@ export class WorkLocationsController {
     @Param("id") id: string,
     @Param("employeeId") employeeId: string,
     @CurrentUser() user: any,
+    @Access() access?: AccessContext,
   ) {
-    return this.service.assignEmployee(user.companyId, user.id, id, employeeId);
+    return this.service.assignEmployee(user.companyId, user.id, id, employeeId, access);
   }
 
   @Delete("work-locations/:id/employees/:employeeId")
@@ -253,8 +257,9 @@ export class WorkLocationsController {
     @Param("id") id: string,
     @Param("employeeId") employeeId: string,
     @CurrentUser() user: any,
+    @Access() access?: AccessContext,
   ) {
-    return this.service.removeAssignment(user.companyId, user.id, id, employeeId);
+    return this.service.removeAssignment(user.companyId, user.id, id, employeeId, access);
   }
 
   @Get("employees/:employeeId/work-config")
@@ -284,7 +289,8 @@ export class WorkLocationsController {
     @Param("employeeId") employeeId: string,
     @Body() body: UpdateEmployeeWorkConfigBody,
     @CurrentUser() user: any,
+    @Access() access?: AccessContext,
   ) {
-    return this.service.updateEmployeeWorkConfig(user.companyId, user.id, employeeId, body);
+    return this.service.updateEmployeeWorkConfig(user.companyId, user.id, employeeId, body, access);
   }
 }

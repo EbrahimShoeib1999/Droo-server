@@ -30,6 +30,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 
 export class CreateScheduleTemplateBody {
@@ -443,8 +445,8 @@ export class SchedulesController {
 
   @RequirePermission("people.manage_employees")
   @ResponseMessage("Schedule assignment created")
-  async createAssignment(@Body() body: CreateScheduleAssignmentBody, @CurrentUser() user: any) {
-    return this.assignments.create(user.companyId, user.id, body);
+  async createAssignment(@Body() body: CreateScheduleAssignmentBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.assignments.create(user.companyId, user.id, body, access);
   }
 
   @Put("assignments/:id")
@@ -462,8 +464,9 @@ export class SchedulesController {
     @Param("id") id: string,
     @Body() body: UpdateScheduleAssignmentBody,
     @CurrentUser() user: any,
+    @Access() access?: AccessContext,
   ) {
-    return this.assignments.update(user.companyId, user.id, id, body);
+    return this.assignments.update(user.companyId, user.id, id, body, access);
   }
 
   @Post("assignments/:id/deactivate")
@@ -482,8 +485,9 @@ export class SchedulesController {
     @Param("id") id: string,
     @Body() body: DeactivateAssignmentBody,
     @CurrentUser() user: any,
+    @Access() access?: AccessContext,
   ) {
-    return this.assignments.deactivate(user.companyId, user.id, id, body.reason);
+    return this.assignments.deactivate(user.companyId, user.id, id, body.reason, access);
   }
 
   @Get("assignments/resolve/:employeeId")

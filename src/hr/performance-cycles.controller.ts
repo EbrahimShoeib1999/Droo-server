@@ -17,13 +17,15 @@ import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequireFeature } from "../entitlements/require-feature.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { AttendanceService } from "./attendance.service.js";
 import { readableEmployee } from "./own-records.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { assertStateValues } from "../common/state-values.js";
 import { dayBound } from "../common/date-bounds.js";
-import { assertTenantRefs } from "../common/tenant-refs.js";
 
 /**
  * Performance review rounds. The people screen lists cycles, creates one,
@@ -39,6 +41,7 @@ export class PerformanceCyclesController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attendance: AttendanceService,
+    private readonly scopes: ScopeService,
   ) {}
 
   private toDate(value: any, fallback?: Date, edge: "start" | "end" = "start"): Date {
@@ -168,14 +171,18 @@ export class PerformanceCyclesController {
     @Param("employeeId") employeeId: string,
     @Body() body: any,
     @CurrentUser() user: any,
+    @Access() access?: AccessContext,
   ) {
     const cycle = await this.prisma.performanceCycle.findFirst({
       where: { id, companyId: user.companyId },
     });
     if (!cycle) throw new NotFoundException("Performance cycle not found");
-    await assertTenantRefs(user.companyId, [
-      { value: employeeId, model: this.prisma.employee, label: "employee", softDelete: true },
-    ]);
+    const employee = await this.prisma.employee.findFirst({
+      where: { id: employeeId, companyId: user.companyId, deletedAt: null },
+      select: { userId: true },
+    });
+    if (!employee) throw new NotFoundException("Employee not found");
+    if (access) await this.scopes.assertInScope(access, "people.performance", "userId", employee.userId);
     const points = body?.points === undefined || body?.points === null ? null : Number(body.points);
     return this.prisma.performanceAppraisal.upsert({
       where: { cycleId_employeeId: { cycleId: id, employeeId } },

@@ -17,6 +17,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 import { ShiftsService } from "./shifts.service.js";
 
@@ -136,8 +138,8 @@ export class ShiftsController {
 
   @RequirePermission("people.manage_schedules")
   @ResponseMessage("Shift updated")
-  async update(@Param("id") id: string, @Body() body: UpdateShiftBody, @CurrentUser() user: any) {
-    return this.shifts.update(user.companyId, id, body, user.id ?? user.userId);
+  async update(@Param("id") id: string, @Body() body: UpdateShiftBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.shifts.update(user.companyId, id, body, user.id ?? user.userId, access);
   }
 
   @Get("shift-assignments")
@@ -166,7 +168,7 @@ export class ShiftsController {
 
   @RequirePermission("people.manage_schedules")
   @ResponseMessage("Shift assigned")
-  async assign(@Body() body: AssignShiftBody, @CurrentUser() user: any) {
-    return this.shifts.assign(user.companyId, body, user.id ?? user.userId);
+  async assign(@Body() body: AssignShiftBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.shifts.assign(user.companyId, body, user.id ?? user.userId, access);
   }
 }

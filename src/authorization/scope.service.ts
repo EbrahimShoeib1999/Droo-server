@@ -202,8 +202,9 @@ export class ScopeService {
   /** Location sets the actor may write into for people.employees. null = whole company. */
   private async allowedLocations(
     access: AccessContext,
+    resource = "people.employees",
   ): Promise<{ branchIds: string[] | null; departmentIds: string[] | null; country: string | null } | null> {
-    const level = this.level(access, "people.employees");
+    const level = this.level(access, resource);
     if (level === "COMPANY") return null;
 
     const me = await this.prisma.employee.findFirst({
@@ -274,8 +275,9 @@ export class ScopeService {
   async assertLocationInScope(
     access: AccessContext,
     location: { branchId?: string | null; departmentId?: string | null; country?: string | null },
+    resource = "people.employees",
   ): Promise<void> {
-    const allowed = await this.allowedLocations(access);
+    const allowed = await this.allowedLocations(access, resource);
     if (!allowed) return;
     if (location.branchId !== null && location.branchId !== undefined && allowed.branchIds && !allowed.branchIds.includes(location.branchId)) {
       throw new NotFoundException("Record not found or not available to you");

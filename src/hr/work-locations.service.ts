@@ -2,10 +2,13 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { AttendanceCheckMode, Prisma } from "@prisma/client";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 export class CreateWorkLocationDto {
   name!: string;
@@ -41,7 +44,25 @@ export class WorkLocationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
+
+  private async assertEmployeeInScope(companyId: string, employeeId: string, access?: AccessContext) {
+    if (!access || !this.scopes) return;
+    const employee = await this.loadEmployee(companyId, employeeId);
+    await this.scopes.assertInScope(access, "people.employees", "userId", employee.userId);
+  }
+
+  private async assertLocationAssignmentsInScope(companyId: string, locationId: string, access?: AccessContext) {
+    if (!access || !this.scopes) return;
+    const links = await this.prisma.employeeWorkLocation.findMany({
+      where: { companyId, workLocationId: locationId },
+      select: { employee: { select: { userId: true } } },
+    });
+    for (const link of links) {
+      await this.scopes.assertInScope(access, "people.employees", "userId", link.employee.userId);
+    }
+  }
 
   private async loadOwned(companyId: string, id: string) {
     const loc = await this.prisma.workLocation.findFirst({
@@ -102,8 +123,9 @@ export class WorkLocationsService {
     return loc;
   }
 
-  async update(companyId: string, actorId: string, id: string, dto: UpdateWorkLocationDto) {
+  async update(companyId: string, actorId: string, id: string, dto: UpdateWorkLocationDto, access?: AccessContext) {
     await this.loadOwned(companyId, id);
+    await this.assertLocationAssignmentsInScope(companyId, id, access);
     if (dto.radiusMeters !== undefined && dto.radiusMeters <= 0) {
       throw new BadRequestException("radiusMeters must be positive");
     }
@@ -129,8 +151,9 @@ export class WorkLocationsService {
     return updated;
   }
 
-  async remove(companyId: string, actorId: string, id: string) {
+  async remove(companyId: string, actorId: string, id: string, access?: AccessContext) {
     await this.loadOwned(companyId, id);
+    await this.assertLocationAssignmentsInScope(companyId, id, access);
     // Soft delete; EmployeeWorkLocation rows cascade via FK onDelete: Cascade.
     await this.prisma.workLocation.update({
       where: { id },
@@ -153,9 +176,10 @@ export class WorkLocationsService {
     return links.map((l) => ({ employeeId: l.employeeId, employee: l.employee }));
   }
 
-  async assignEmployee(companyId: string, actorId: string, locationId: string, employeeId: string) {
+  async assignEmployee(companyId: string, actorId: string, locationId: string, employeeId: string, access?: AccessContext) {
     await this.loadOwned(companyId, locationId);
-    await this.loadEmployee(companyId, employeeId);
+    await this.assertEmployeeInScope(companyId, employeeId, access);
+    if (!access || !this.scopes) await this.loadEmployee(companyId, employeeId);
     await this.prisma.employeeWorkLocation.upsert({
       where: { employeeId_workLocationId: { employeeId, workLocationId: locationId } },
       update: {},
@@ -170,7 +194,10 @@ export class WorkLocationsService {
     return { assigned: true };
   }
 
-  async removeAssignment(companyId: string, actorId: string, locationId: string, employeeId: string) {
+  async removeAssignment(companyId: string, actorId: string, locationId: string, employeeId: string, access?: AccessContext) {
+    await this.loadOwned(companyId, locationId);
+    await this.assertEmployeeInScope(companyId, employeeId, access);
+    if (!access || !this.scopes) await this.loadEmployee(companyId, employeeId);
     await this.prisma.employeeWorkLocation.deleteMany({
       where: { companyId, workLocationId: locationId, employeeId },
     });
@@ -205,8 +232,10 @@ export class WorkLocationsService {
     actorId: string,
     employeeId: string,
     dto: UpdateEmployeeWorkConfigDto,
+    access?: AccessContext,
   ) {
     await this.loadEmployee(companyId, employeeId);
+    await this.assertEmployeeInScope(companyId, employeeId, access);
 
     // Validate every referenced work location belongs to this company.
     if (dto.workLocationIds !== undefined) {

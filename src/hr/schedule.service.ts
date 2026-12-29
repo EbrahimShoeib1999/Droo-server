@@ -2,12 +2,15 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, ScheduleMode, ThresholdMode, ThresholdActionKind } from "@prisma/client";
 import { assertTenantRefs } from "../common/tenant-refs.js";
 import { findScheduleAssignment } from "./schedule-resolver.js";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 interface ScheduleValues {
   startTime: string;
@@ -366,7 +369,36 @@ export class ScheduleAssignmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
+
+  private async assertAssignmentInScope(
+    companyId: string,
+    assignment: { scope: string; employeeId?: string | null; department?: string | null; employee?: { userId?: string | null } | null },
+    access?: AccessContext,
+  ) {
+    if (!access || !this.scopes) return;
+    if (assignment.scope === "employee" && assignment.employeeId) {
+      const employee = assignment.employee?.userId
+        ? assignment.employee
+        : await this.prisma.employee.findFirst({
+            where: { id: assignment.employeeId, companyId, deletedAt: null },
+            select: { userId: true },
+          });
+      if (!employee?.userId) throw new NotFoundException("Employee not found");
+      await this.scopes.assertInScope(access, "people.schedules", "userId", employee.userId);
+      return;
+    }
+    if (assignment.scope === "group" && assignment.department) {
+      if (this.scopes.level(access, "people.schedules") === "COMPANY") return;
+      const department = await this.prisma.department.findFirst({
+        where: { companyId, name: assignment.department, deletedAt: null },
+        select: { id: true },
+      });
+      if (!department) throw new NotFoundException("Department not found");
+      await this.scopes.assertLocationInScope(access, { departmentId: department.id }, "people.schedules");
+    }
+  }
 
   async list(companyId: string) {
     return this.prisma.scheduleAssignment.findMany({
@@ -385,7 +417,7 @@ export class ScheduleAssignmentsService {
     return assignment;
   }
 
-  async create(companyId: string, actorId: string, dto: CreateScheduleAssignmentDto) {
+  async create(companyId: string, actorId: string, dto: CreateScheduleAssignmentDto, access?: AccessContext) {
     if (dto.scope === "employee" && !dto.employeeId) {
       throw new BadRequestException("employeeId is required for employee scope");
     }
@@ -396,6 +428,11 @@ export class ScheduleAssignmentsService {
     await assertTenantRefs(companyId, [
       { value: dto.employeeId, model: this.prisma.employee, label: "employee", softDelete: true },
     ]);
+    await this.assertAssignmentInScope(companyId, {
+      scope: dto.scope,
+      employeeId: dto.scope === "employee" ? dto.employeeId : null,
+      department: dto.scope === "group" ? dto.department : null,
+    }, access);
 
     const template = await this.prisma.scheduleTemplate.findUnique({
       where: { id: dto.templateId, companyId },
@@ -506,8 +543,9 @@ export class ScheduleAssignmentsService {
     return aStart <= bEnd && bStart <= aEnd;
   }
 
-  async update(companyId: string, actorId: string, id: string, dto: UpdateScheduleAssignmentDto) {
+  async update(companyId: string, actorId: string, id: string, dto: UpdateScheduleAssignmentDto, access?: AccessContext) {
     const assignment = await this.get(companyId, id);
+    await this.assertAssignmentInScope(companyId, assignment, access);
 
     const snapshot = assignment.snapshot as unknown as ScheduleValues;
     const currentOverrides = assignment.overrides as unknown as Partial<ScheduleValues> | null;
@@ -562,8 +600,9 @@ export class ScheduleAssignmentsService {
     return updated;
   }
 
-  async deactivate(companyId: string, actorId: string, id: string, reason: string) {
+  async deactivate(companyId: string, actorId: string, id: string, reason: string, access?: AccessContext) {
     const current = await this.get(companyId, id);
+    await this.assertAssignmentInScope(companyId, current, access);
     const updated = await this.prisma.scheduleAssignment.update({
       where: { id },
       data: {
