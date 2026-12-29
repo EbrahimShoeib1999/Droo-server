@@ -60,9 +60,15 @@ export const RateLimit = (config: RateLimitConfig) =>
 class RateLimitStore {
   private readonly buckets = new Map<string, { count: number; resetAt: number }>();
   private readonly logger = new Logger(RateLimitStore.name);
+  private lastCleanupAt = 0;
+  private static readonly CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
 
   increment(key: string, max: number, windowSeconds: number): { allowed: boolean; remaining: number; resetAt: number } {
     const now = Date.now();
+    if (now - this.lastCleanupAt >= RateLimitStore.CLEANUP_INTERVAL_MS) {
+      this.cleanup(now);
+      this.lastCleanupAt = now;
+    }
     const bucket = this.buckets.get(key);
 
     if (!bucket || now >= bucket.resetAt) {
@@ -76,8 +82,7 @@ class RateLimitStore {
     return { allowed: bucket.count <= max, remaining, resetAt: bucket.resetAt };
   }
 
-  cleanup() {
-    const now = Date.now();
+  private cleanup(now: number) {
     for (const [key, bucket] of this.buckets.entries()) {
       if (now >= bucket.resetAt) {
         this.buckets.delete(key);
@@ -87,9 +92,6 @@ class RateLimitStore {
 }
 
 const store = new RateLimitStore();
-
-// Periodic cleanup of expired buckets (every 5 minutes)
-setInterval(() => store.cleanup(), 5 * 60 * 1000);
 
 @Injectable()
 export class RateLimitGuard implements CanActivate {
