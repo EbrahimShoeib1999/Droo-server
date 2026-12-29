@@ -1,4 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException, Optional } from "@nestjs/common";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
@@ -11,6 +13,7 @@ export class CustomModulesService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly entitlements: EntitlementService,
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
 
   async listDefinitions(companyId: string) {
@@ -68,13 +71,17 @@ export class CustomModulesService {
     return def;
   }
 
-  async listRecords(companyId: string, moduleKey: string, includeArchived = false) {
+  async listRecords(companyId: string, moduleKey: string, includeArchived = false, access?: AccessContext) {
+    const baseWhere = {
+      companyId,
+      moduleKey,
+      ...(includeArchived ? {} : { archived: false }),
+    };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "custom_modules.records", "createdBy")
+      : null;
     return this.prisma.customModuleRecord.findMany({
-      where: {
-        companyId,
-        moduleKey,
-        ...(includeArchived ? {} : { archived: false }),
-      },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
       orderBy: { createdAt: "desc" },
     });
   }

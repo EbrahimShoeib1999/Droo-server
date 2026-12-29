@@ -47,14 +47,14 @@ describe("RBAC catalog", () => {
   });
 
   it("manifest counts match the specification", () => {
-    expect(PERMISSION_ATOMS.length).toBe(156);
+    expect(PERMISSION_ATOMS.length).toBe(159);
     const grants = ROLE_ORDER.reduce((sum, role) => sum + ROLE_GRANTS[role].length, 0);
-    expect(grants).toBe(655);
-    expect(ROLE_GRANTS.platform_admin.length).toBe(156);
-    expect(ROLE_GRANTS.super_admin.length).toBe(156);
-    expect(ROLE_GRANTS.admin.length).toBe(155);
-    expect(ROLE_GRANTS.manager.length).toBe(116);
-    expect(ROLE_GRANTS.global_hr_manager.length).toBe(28);
+    expect(grants).toBe(669);
+    expect(ROLE_GRANTS.platform_admin.length).toBe(159);
+    expect(ROLE_GRANTS.super_admin.length).toBe(159);
+    expect(ROLE_GRANTS.admin.length).toBe(158);
+    expect(ROLE_GRANTS.manager.length).toBe(118);
+    expect(ROLE_GRANTS.global_hr_manager.length).toBe(31);
     expect(ROLE_GRANTS.employee.length).toBe(35);
     expect(ROLE_GRANTS.viewer.length).toBe(9);
   });

@@ -19,9 +19,14 @@ describe("PayrollService", () => {
     isClosed: false,
   };
 
-  it("generates payslips from salary, components, overtime input and APPROVED deduction cases", async () => {
+  it("generates payslips from salary, country components, approved overtime and APPROVED deduction cases", async () => {
     const tx: any = {
-      payrollRun: { create: jest.fn(async ({ data }: any) => ({ id: "run1", ...data })) },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      overtimeRequest: { updateMany: jest.fn().mockResolvedValue({ count: 2 }) },
+      payrollRun: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn(async ({ data }: any) => ({ id: "run1", ...data })),
+      },
       payrollPayslip: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const prisma: any = {
@@ -30,13 +35,23 @@ describe("PayrollService", () => {
       payrollRun: { findFirst: jest.fn().mockResolvedValue(null) },
       employee: {
         findMany: jest.fn().mockResolvedValue([
-          { id: "emp1", userId: "uEmp1", employeeNumber: "E001", salary: 1000000 },
-          { id: "emp2", userId: "uEmp2", employeeNumber: "E002", salary: null },
+          { id: "emp1", userId: "uEmp1", employeeNumber: "E001", salary: 1000000, currency: "SAR", country: "KSA" },
+          { id: "emp2", userId: "uEmp2", employeeNumber: "E002", salary: null, currency: "SAR" },
+          { id: "emp3", userId: "uEmp3", employeeNumber: "E003", salary: 500000, currency: "EGP", country: "EG" },
+        ]),
+      },
+      overtimeRequest: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: "ot1", employeeId: "emp1", approvedAmountMinor: 15000, currency: "SAR" },
+          { id: "ot2", employeeId: "emp1", approvedAmountMinor: 5000, currency: "SAR" },
+          { id: "ot3", employeeId: "gone", approvedAmountMinor: 9000, currency: "SAR" },
+          { id: "ot4", employeeId: "emp3", approvedAmountMinor: 9000, currency: "EGP" },
         ]),
       },
       payrollSalaryComponent: {
         findMany: jest.fn().mockResolvedValue([
           { code: "HOUSING", name: "Housing", kind: "EARNING", type: "FIXED", amountMinor: 10000, percentBasisPoints: null },
+          { code: "NOSI", name: "Egypt insurance", kind: "DEDUCTION", type: "PERCENT_OF_BASIC", amountMinor: null, percentBasisPoints: 1100, countryKey: "EG" },
           { code: "LOAN", name: "Loan deduction", kind: "DEDUCTION", type: "PERCENT_OF_BASIC", amountMinor: null, percentBasisPoints: 500 },
         ]),
       },
@@ -54,7 +69,6 @@ describe("PayrollService", () => {
     const res = await svc.generateRun("c1", "uAdmin", {
       periodId: "per1",
       code: "2026-11",
-      overtimeByEmployeeId: { emp1: 20000 },
     });
 
     expect(prisma.employee.findMany).toHaveBeenCalledWith(
@@ -69,6 +83,7 @@ describe("PayrollService", () => {
       basicSalary: 1000000,
       allowancesTotal: 10000,
       overtimeAmount: 20000,
+      overtimeRequestIds: ["ot1", "ot2"],
       grossTotal: 1030000,
       deductionsTotal: 55000,
       netTotal: 975000,
@@ -77,6 +92,12 @@ describe("PayrollService", () => {
     const runData = tx.payrollRun.create.mock.calls[0][0].data;
     expect(runData).toMatchObject({ grossTotal: 1030000, deductionsTotal: 55000, netTotal: 975000, employeeCount: 1 });
     expect(res.skippedEmployeeIds).toEqual(["emp2"]);
+    // somebody who left, or is paid in another currency, never blocks the run
+    expect(res.unpaidOvertimeRequestIds).toEqual(["ot3", "ot4"]);
+    expect(res.otherCurrencyEmployees).toEqual([
+      { employeeId: "emp3", employeeNumber: "E003", currency: "EGP" },
+    ]);
+    expect(tx.overtimeRequest.updateMany.mock.calls[0][0].where.id).toEqual({ in: ["ot1", "ot2"] });
     expect(audit.record).toHaveBeenCalledWith("c1", "uAdmin", expect.objectContaining({ action: "PAYROLL_RUN_GENERATED" }));
   });
 
@@ -141,7 +162,10 @@ describe("PayrollService", () => {
       journalEntry: { create: jest.fn(async ({ data }: any) => ({ id: "je1", ...data })) },
       payrollPayslip: { findMany: jest.fn().mockResolvedValue([{ deductionCaseIds: ["dc1"] }]) },
       deductionCase: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
-      payrollRun: { update: jest.fn(async ({ data }: any) => ({ id: "run1", status: "POSTED", ...data })) },
+      payrollRun: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        update: jest.fn(async ({ data }: any) => ({ id: "run1", status: "POSTED", ...data })),
+      },
     };
     const prisma: any = {
       company: { findUnique: jest.fn().mockResolvedValue({ defaultCurrency: "SAR" }) },

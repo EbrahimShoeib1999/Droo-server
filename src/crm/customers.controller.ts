@@ -19,6 +19,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 
 export class CreateCustomerBody {
@@ -546,8 +548,8 @@ export class CustomersController {
 
   @RequirePermission("crm.view")
   @ResponseMessage("Customers listed")
-  async findAll(@CurrentUser() user: any) {
-    return this.customersService.findAll(user.companyId);
+  async findAll(@CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.customersService.findAll(user.companyId, access);
   }
 
   @Get(":id")
@@ -560,8 +562,8 @@ export class CustomersController {
 
   @RequirePermission("crm.view")
   @ResponseMessage("Customer retrieved")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.customersService.findOne(id, user.companyId);
+  async findOne(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.customersService.findOne(id, user.companyId, access);
   }
 
   @Put(":id")

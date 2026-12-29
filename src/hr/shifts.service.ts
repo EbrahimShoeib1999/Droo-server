@@ -6,6 +6,7 @@ import {
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { companyTimeZone, dayKeyIn, weekdayIn } from "../common/company-time.js";
+import { findScheduleAssignment, workingWindow } from "./schedule-resolver.js";
 
 export class CreateShiftDto {
   name!: string;
@@ -41,6 +42,10 @@ export interface AttendanceSummaryRow {
   expectedDays: number;
   presentDays: number;
   absentDays: number;
+  /** Working days covered by an approved leave: not absences. */
+  leaveDays: number;
+  /** The part of leaveDays taken as unpaid leave. */
+  unpaidLeaveDays: number;
   lateDays: number;
   lateMinutes: number;
   earlyLeaveMinutes: number;
@@ -230,6 +235,7 @@ export class ShiftsService {
     const employees = await this.prisma.employee.findMany({
       where: { companyId, deletedAt: null, ...(employeeId ? { id: employeeId } : {}) },
       orderBy: { employeeNumber: "asc" },
+      include: { department: { select: { name: true } } },
     });
     if (employees.length === 0) {
       return { from: dayKey(from), to: dayKey(to), employees: [], totals: {} };
@@ -262,6 +268,23 @@ export class ShiftsService {
           (!row.effectiveTo || row.effectiveTo >= date),
       )?.shift ?? null;
 
+    const [leaves, scheduleAssignments] = await Promise.all([
+      this.prisma.leaveRequest.findMany({
+        where: {
+          companyId,
+          employeeId: { in: employees.map((e) => e.id) },
+          status: "APPROVED",
+          startDate: { lte: to },
+          endDate: { gte: from },
+        },
+        select: { employeeId: true, type: true, startDate: true, endDate: true },
+      }),
+      this.prisma.scheduleAssignment.findMany({
+        where: { companyId, status: "active" },
+        orderBy: { effectiveFrom: "desc" },
+      }),
+    ]);
+
     const timeZone = await companyTimeZone(this.prisma, companyId);
     const today = new Date();
     const rows: AttendanceSummaryRow[] = [];
@@ -269,6 +292,8 @@ export class ShiftsService {
       expectedDays: 0,
       presentDays: 0,
       absentDays: 0,
+      leaveDays: 0,
+      unpaidLeaveDays: 0,
       lateMinutes: 0,
       earlyLeaveMinutes: 0,
       workedMinutes: 0,
@@ -279,16 +304,43 @@ export class ShiftsService {
       const byDay = new Map(own.map((row) => [dayKeyIn(row.date, timeZone), row]));
       let expectedDays = 0;
       let absentDays = 0;
+      let leaveDays = 0;
+      let unpaidLeaveDays = 0;
+      const ownLeaves = leaves
+        .filter((leave) => leave.employeeId === employee.id)
+        .map((leave) => ({
+          type: leave.type,
+          from: dayKey(leave.startDate),
+          to: dayKey(leave.endDate),
+        }));
       for (let cursor = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate()));
         cursor.getTime() <= to.getTime();
         cursor = new Date(cursor.getTime() + 86400000)) {
         const shift = shiftFor(employee, cursor);
-        const workDays = shift?.workDays ?? [0, 1, 2, 3, 4];
+        const cursorKey = dayKey(cursor);
+        const schedule = shift
+          ? null
+          : findScheduleAssignment(
+              scheduleAssignments,
+              employee.id,
+              [employee.department?.name, employee.departmentId],
+              cursorKey,
+            );
+        const window = schedule ? workingWindow(schedule) : null;
+        const workDays =
+          shift?.workDays ?? (window?.workingDays.length ? window.workingDays : [0, 1, 2, 3, 4]);
         if (!workDays.includes(weekdayIn(cursor, timeZone))) continue;
         expectedDays += 1;
         // a day that has not happened yet is not an absence
         if (cursor > today) continue;
-        if (!byDay.has(dayKeyIn(cursor, timeZone))) absentDays += 1;
+        if (byDay.has(dayKeyIn(cursor, timeZone))) continue;
+        const leave = ownLeaves.find((row) => cursorKey >= row.from && cursorKey <= row.to);
+        if (!leave) {
+          absentDays += 1;
+          continue;
+        }
+        leaveDays += 1;
+        if (leave.type === "UNPAID") unpaidLeaveDays += 1;
       }
 
       const lateMinutes = own.reduce((sum, row) => sum + (row.lateMinutes ?? 0), 0);
@@ -308,6 +360,8 @@ export class ShiftsService {
         expectedDays,
         presentDays: own.filter((row) => row.checkIn).length,
         absentDays,
+        leaveDays,
+        unpaidLeaveDays,
         lateDays: own.filter((row) => (row.lateMinutes ?? 0) > 0).length,
         lateMinutes,
         earlyLeaveMinutes,
@@ -327,6 +381,8 @@ export class ShiftsService {
       totals.expectedDays += expectedDays;
       totals.presentDays += own.filter((row) => row.checkIn).length;
       totals.absentDays += absentDays;
+      totals.leaveDays += leaveDays;
+      totals.unpaidLeaveDays += unpaidLeaveDays;
       totals.lateMinutes += lateMinutes;
       totals.earlyLeaveMinutes += earlyLeaveMinutes;
       totals.workedMinutes += workedMinutes;

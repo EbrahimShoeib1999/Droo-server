@@ -18,6 +18,8 @@ import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequireFeature } from "../entitlements/require-feature.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { CustomModulesService } from "./custom-modules.service.js";
 
 class UpsertModuleDefinitionBody {
@@ -105,8 +107,9 @@ export class CustomModulesController {
     @CurrentUser() user: any,
     @Param("moduleKey") moduleKey: string,
     @Query("includeArchived") includeArchived?: string,
+    @Access() access?: AccessContext,
   ) {
-    return this.customModules.listRecords(user.companyId, moduleKey, includeArchived === "true");
+    return this.customModules.listRecords(user.companyId, moduleKey, includeArchived === "true", access);
   }
 
   @RequireFeature("custom_modules.records")

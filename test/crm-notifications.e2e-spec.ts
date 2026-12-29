@@ -36,8 +36,8 @@ describe("CRM Notifications (e2e) — User Isolation & Operations", () => {
     const result = await prisma.$queryRawUnsafe<{ current_database: string }[]>(
       "SELECT current_database() AS current_database",
     );
-    if (result[0]?.current_database !== "darrow_dev") {
-      throw new Error(`Unexpected database target: ${result[0]?.current_database}. Must be darrow_dev.`);
+    if (result[0]?.current_database !== (process.env.E2E_EXPECTED_DB ?? "darrow_dev")) {
+      throw new Error(`Unexpected database target: ${result[0]?.current_database}. Must be ${process.env.E2E_EXPECTED_DB ?? "darrow_dev"}.`);
     }
 
     // Register Company A + User A1

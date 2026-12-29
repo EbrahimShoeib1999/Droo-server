@@ -16,6 +16,7 @@ describe("EmployeesService audit logging (F-06)", () => {
       user: { findUnique: jest.fn().mockResolvedValue({ id: "u1" }) },
       employee: {
         findUnique: jest.fn().mockResolvedValue(null),
+        findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue(created),
       },
     };

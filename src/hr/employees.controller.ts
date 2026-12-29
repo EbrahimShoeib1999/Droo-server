@@ -12,8 +12,20 @@ import {
 } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
 
-import { IsArray, IsString, IsOptional, IsIn } from "class-validator";
-import { Transform } from "class-transformer";
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from "class-validator";
+import { Transform, Type } from "class-transformer";
 import { COMPANY_ROLES } from "../authorization/role-assignment.policy.js";
 import { EmployeesService } from "./employees.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
@@ -22,6 +34,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 /**
  * Both shapes the product uses, on purpose:
@@ -150,6 +164,17 @@ export class CreateEmployeeBody {
   mandatoryGps?: boolean;
 }
 
+export class EmployeeSkillBody {
+  @IsString()
+  @MaxLength(80)
+  name!: string;
+
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  level!: number;
+}
+
 export class UpdateEmployeeBody {
   @IsOptional()
   @IsString()
@@ -208,6 +233,35 @@ export class UpdateEmployeeBody {
   @IsOptional()
   @IsString()
   address?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  salaryChangeReason?: string;
+
+  @IsOptional()
+  @IsString()
+  department?: string;
+
+  @IsOptional()
+  @IsString()
+  workType?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === "string" ? value.toUpperCase() : value))
+  @IsIn(["GEOFENCE", "FLEXIBLE"])
+  attendanceCheckMode?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  allowRemoteTimer?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => EmployeeSkillBody)
+  skills?: EmployeeSkillBody[];
 }
 
 /**
@@ -253,15 +307,17 @@ export class EmployeesController {
 @ApiOperation({ summary: "إنشاء create (العامة)" })
 
   @RequirePermission("people.manage_employees")
-  async create(@Body() body: CreateEmployeeBody, @CurrentUser() user: any) {
+  async create(@Body() body: CreateEmployeeBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
     if (!body.userId) {
       // the hire dialog: an email with no account yet
-      return this.employeesService.invite(user.companyId, user.userId || user.id, body);
+      return this.employeesService.invite(user.companyId, user.userId || user.id, body, access);
     }
     return this.employeesService.create(
       { ...body, companyId: user.companyId, userId: body.userId, employeeNumber: body.employeeNumber as string },
       user.companyId,
       user.userId || user.id,
+      undefined,
+      access,
     );
   }
 
@@ -295,9 +351,9 @@ export class EmployeesController {
 @ApiOperation({ summary: "عرض find All (العامة)" })
 
   @RequirePermission("people.view")
-  async findAll(@CurrentUser() user: any) {
+  async findAll(@CurrentUser() user: any, @Access() access?: AccessContext) {
     const canManage = user?.permissions?.includes("people.manage_employees");
-    const employees = await this.employeesService.findAll(user.companyId);
+    const employees = await this.employeesService.findAll(user.companyId, access);
     const currentUserId = user.userId || user.id;
     if (canManage) {
       return employees.map(withDisplayFields);
@@ -319,9 +375,9 @@ export class EmployeesController {
 @ApiOperation({ summary: "عرض find One (id)", description: ":id" })
 
   @RequirePermission("people.view")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
+  async findOne(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
     const canManage = user?.permissions?.includes("people.manage_employees");
-    const employee = await this.employeesService.findOne(id, user.companyId);
+    const employee = await this.employeesService.findOne(id, user.companyId, access);
     const currentUserId = user.userId || user.id;
     if (!canManage && employee.userId !== currentUserId) {
       return { ...withDisplayFields(employee), salary: null };
@@ -339,8 +395,8 @@ export class EmployeesController {
 @ApiOperation({ summary: "تعديل update (id)", description: ":id" })
 
   @RequirePermission("people.manage_employees")
-  async update(@Param("id") id: string, @Body() body: UpdateEmployeeBody, @CurrentUser() user: any) {
-    return this.employeesService.update(id, body, user.companyId, user.userId || user.id);
+  async update(@Param("id") id: string, @Body() body: UpdateEmployeeBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.employeesService.update(id, body, user.companyId, user.userId || user.id, access);
   }
 
   @Delete(":id")
@@ -353,8 +409,8 @@ export class EmployeesController {
 @ApiOperation({ summary: "حذف remove (id)", description: ":id" })
 
   @RequirePermission("people.manage_employees")
-  async remove(@Param("id") id: string, @CurrentUser() user: any) {
-    await this.employeesService.remove(id, user.companyId, user.userId || user.id);
+  async remove(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    await this.employeesService.remove(id, user.companyId, user.userId || user.id, access);
     return { removed: true };
   }
 }

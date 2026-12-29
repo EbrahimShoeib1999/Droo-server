@@ -11,6 +11,7 @@
   ],
   "moduleFileExtensions": ["ts", "js", "json"],
   "resolver": "<rootDir>/jest.resolver.cjs",
+  "globalSetup": "<rootDir>/test/helpers/e2e-global-setup.cjs",
   "clearMocks": true,
   "testTimeout": 60000
 }

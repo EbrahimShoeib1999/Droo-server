@@ -19,6 +19,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 
 export class CreateDealBody {
@@ -155,8 +157,8 @@ export class DealsController {
 
   @RequirePermission("crm.view")
   @ResponseMessage("Deals listed")
-  async findAll(@CurrentUser() user: any) {
-    return this.dealsService.findAll(user.companyId);
+  async findAll(@CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.dealsService.findAll(user.companyId, access);
   }
 
   @Get(":id")
@@ -169,8 +171,8 @@ export class DealsController {
 
   @RequirePermission("crm.view")
   @ResponseMessage("Deal retrieved")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.dealsService.findOne(id, user.companyId);
+  async findOne(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.dealsService.findOne(id, user.companyId, access);
   }
 
   @Put(":id")

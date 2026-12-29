@@ -22,6 +22,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 export class CreateAttendanceBody {
   @IsString()
@@ -152,11 +154,12 @@ export class AttendanceController {
 @ApiOperation({ summary: "إنشاء create (العامة)" })
 
   @RequirePermission("people.view")
-  async create(@Body() body: CreateAttendanceBody, @CurrentUser() user: any) {
+  async create(@Body() body: CreateAttendanceBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
     const attendance = await this.attendanceService.create(
       { ...body, companyId: user.companyId },
       user.companyId,
       user,
+      access,
     );
     return attendance;
   }
@@ -173,6 +176,7 @@ export class AttendanceController {
   async findAll(
     @CurrentUser() user: any,
     @Query("employeeId") employeeId?: string,
+    @Access() access?: AccessContext,
   ) {
     const hasViewAll = user?.permissions?.includes("people.view_all_attendance");
     let effectiveEmployeeId = employeeId;
@@ -191,7 +195,7 @@ export class AttendanceController {
       }
       effectiveEmployeeId = callerEmployee.id;
     }
-    const attendance = await this.attendanceService.findAll(user.companyId, effectiveEmployeeId);
+    const attendance = await this.attendanceService.findAll(user.companyId, effectiveEmployeeId, access);
     return attendance;
   }
 
@@ -262,8 +266,8 @@ export class AttendanceController {
 @ApiOperation({ summary: "عرض find One (id)", description: ":id" })
 
   @RequirePermission("people.view")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    const attendance = await this.attendanceService.findOne(id, user.companyId);
+  async findOne(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    const attendance = await this.attendanceService.findOne(id, user.companyId, access);
     const hasViewAll = user?.permissions?.includes("people.view_all_attendance");
     const currentUserId = user.userId || user.id;
     if (!hasViewAll && attendance.employee?.userId !== currentUserId) {
@@ -283,8 +287,8 @@ export class AttendanceController {
 @ApiOperation({ summary: "إنشاء check In (check-in)", description: "check-in" })
 
   @RequirePermission("people.view")
-  async checkIn(@Body() body: CheckInBody, @CurrentUser() user: any) {
-    return this.attendanceService.checkIn(user.companyId, user, body);
+  async checkIn(@Body() body: CheckInBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    return this.attendanceService.checkIn(user.companyId, user, body, access);
   }
 
   @Post("check-out")
@@ -329,8 +333,19 @@ export class AttendanceController {
 @ApiOperation({ summary: "تعديل update (id)", description: ":id" })
 
   @RequirePermission("people.correct_attendance")
-  async update(@Param("id") id: string, @Body() body: UpdateAttendanceBody, @CurrentUser() user: any) {
-    const attendance = await this.attendanceService.update(id, body, user.companyId, user);
+  async update(
+    @Param("id") id: string,
+    @Body() body: UpdateAttendanceBody,
+    @CurrentUser() user: any,
+    @Access() access?: AccessContext,
+  ) {
+    const attendance = await this.attendanceService.update(
+      id,
+      body,
+      user.companyId,
+      user,
+      access,
+    );
     return attendance;
   }
 }

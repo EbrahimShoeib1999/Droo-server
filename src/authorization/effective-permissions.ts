@@ -16,6 +16,7 @@ export interface MembershipLike {
   role: string;
   customRole: { permissions: ReadonlyArray<{ atom: string }> } | null;
   customPermissions: readonly string[];
+  customPermissionDenials?: readonly string[];
   portalAccess: unknown;
   portalSubRoles: unknown;
 }
@@ -38,8 +39,8 @@ function explicitSubRoles(portalSubRoles: unknown): Array<[string, string]> {
  * grant tables can no longer change what new code allows).
  *
  * Order: base grants, then explicit sub-role limits (system roles and non-admins
- * only), then individual grants, then portal-list limits. SUPER_ADMIN is exempt
- * from sub-roles and portal lists.
+ * only), then individual grants, then portal-list limits, and finally explicit
+ * denials. Denials apply to every role, including SUPER_ADMIN.
  */
 export function effectivePermissions(m: MembershipLike): Set<string> {
   const isAdmin = m.role === "SUPER_ADMIN" || m.role === "PLATFORM_ADMIN";
@@ -70,6 +71,10 @@ export function effectivePermissions(m: MembershipLike): Set<string> {
         for (const atom of atomsOfPortal(portal)) out.delete(atom);
       }
     }
+  }
+
+  for (const atom of m.customPermissionDenials ?? []) {
+    if (isKnownAtom(atom)) out.delete(atom);
   }
 
   return out;

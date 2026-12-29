@@ -20,6 +20,11 @@ export class UpsertLeavePolicyBody {
   @IsOptional()
   @IsNumber()
   annualDays!: number | null;
+
+  /** Limits the policy to one country; leave out for the company default. */
+  @IsOptional()
+  @IsString()
+  countryKey?: string;
 }
 
 export class UpsertEntitlementBody {
@@ -60,6 +65,13 @@ export class LeaveEntitlementsController {
   @RequirePermission("people.view")
   async policies(@CurrentUser() user: any) {
     return this.entitlements.listPolicies(user.companyId);
+  }
+
+  @Get("country-policies")
+  @ApiOperation({ summary: "Leave policies that differ by country" })
+  @RequirePermission("people.view")
+  async countryPolicies(@CurrentUser() user: any) {
+    return this.entitlements.listCountryPolicies(user.companyId);
   }
 
   @Put("policies")

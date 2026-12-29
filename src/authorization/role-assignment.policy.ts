@@ -6,7 +6,7 @@ import {
 } from "@nestjs/common";
 import { MembershipStatus, Prisma, RoleSlug } from "@prisma/client";
 import { PERMISSION_ATOMS } from "../permissions/manifest.js";
-import { legacyPermissions } from "./effective-permissions.js";
+import { effectivePermissions } from "./effective-permissions.js";
 
 /** Roles a company member can hold. PLATFORM_ADMIN is never one of them. */
 export const COMPANY_ROLES: RoleSlug[] = [
@@ -36,6 +36,9 @@ export interface PolicyMember {
   status: MembershipStatus;
   isOwner: boolean;
   customPermissions: string[];
+  customPermissionDenials: string[];
+  customRoleId: string | null;
+  customRole: { permissions: ReadonlyArray<{ atom: string }> } | null;
   portalAccess: unknown;
   portalSubRoles: unknown;
 }
@@ -90,12 +93,18 @@ export class RoleAssignmentPolicy {
 
   /** Null when the user is not in this company; callers answer 404. */
   async loadMember(db: Db, companyId: string, userId: string): Promise<PolicyMember | null> {
-    const row = await db.companyMembership.findUnique({ where: { userId } });
+    const row: any = await db.companyMembership.findUnique({ where: { userId } });
     if (!row || row.companyId !== companyId) return null;
     const company = await db.company.findUnique({
       where: { id: companyId },
       select: { ownerId: true },
     });
+    const customRole = row.customRoleId
+      ? await db.companyRole.findFirst({
+          where: { id: row.customRoleId, companyId, deletedAt: null },
+          select: { permissions: { select: { atom: true } } },
+        })
+      : null;
     return {
       membershipId: row.id,
       userId,
@@ -103,29 +112,47 @@ export class RoleAssignmentPolicy {
       status: row.status,
       isOwner: company?.ownerId === userId,
       customPermissions: row.customPermissions ?? [],
+      customPermissionDenials: row.customPermissionDenials ?? [],
+      customRoleId: row.customRoleId ?? null,
+      customRole,
       portalAccess: row.portalAccess,
       portalSubRoles: row.portalSubRoles,
     };
   }
 
   /** The same permissions PermissionsGuard would compute for this member. */
-  async permissionsOf(db: Db, member: PolicyMember): Promise<Set<string>> {
-    const grants = await db.rolePermission.findMany({
-      where: { role: member.role },
-      select: { atom: true },
-    });
-    return new Set(
-      legacyPermissions(
-        grants.map((grant) => grant.atom),
-        member.customPermissions,
-        member.portalAccess,
-      ),
-    );
+  async permissionsOf(_db: Db, member: PolicyMember): Promise<Set<string>> {
+    return this.permissionsFor(member);
   }
 
   private canAssign(actor: PolicyMember, role: RoleSlug): boolean {
     const allowed = actor.isOwner ? COMPANY_ROLES : (ASSIGNABLE_BY[actor.role] ?? []);
-    return allowed.includes(role);
+    if (!allowed.includes(role)) return false;
+    const targetPermissions = effectivePermissions({
+      role,
+      customRole: null,
+      customPermissions: [],
+      portalAccess: null,
+      portalSubRoles: null,
+    });
+    if ([...targetPermissions].some((atom) => actor.customPermissionDenials.includes(atom))) return false;
+    if (actor.customRoleId) {
+      const held = this.permissionsFor(actor);
+      if ([...targetPermissions].some((atom) => !held.has(atom))) return false;
+    }
+    return true;
+  }
+
+  private permissionsFor(member: PolicyMember): Set<string> {
+    if (member.customRoleId && !member.customRole) return new Set();
+    return effectivePermissions({
+      role: member.role,
+      customRole: member.customRole,
+      customPermissions: member.customPermissions,
+      customPermissionDenials: member.customPermissionDenials,
+      portalAccess: member.portalAccess,
+      portalSubRoles: member.portalSubRoles,
+    });
   }
 
   /** `target` is null when the membership does not exist yet (hire, invitation). */

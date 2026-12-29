@@ -2,9 +2,12 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { CustomerType, Prisma } from "@prisma/client";
 import { PrismaService } from "../common/prisma.service.js";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 export class CreateCustomerDto {
   companyId!: string;
@@ -74,7 +77,10 @@ export type UpdateCustomerDto = Partial<CreateCustomerDto>;
 
 @Injectable()
 export class CustomersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly scopes?: ScopeService,
+  ) {}
 
   async create(data: CreateCustomerDto, requestingUserCompanyId: string) {
     if (data.companyId !== requestingUserCompanyId) {
@@ -199,9 +205,13 @@ export class CustomersService {
     });
   }
 
-  async findAll(companyId: string) {
+  async findAll(companyId: string, access?: AccessContext) {
+    const baseWhere = { companyId, deletedAt: null };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "crm.contacts", "assignedToId")
+      : null;
     return this.prisma.customer.findMany({
-      where: { companyId, deletedAt: null },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
       include: {
         company: true,
         assignedTo: { select: { id: true, name: true, email: true } },
@@ -210,9 +220,13 @@ export class CustomersService {
     });
   }
 
-  async findOne(id: string, companyId: string) {
+  async findOne(id: string, companyId: string, access?: AccessContext) {
+    const baseWhere = { id, companyId };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "crm.contacts", "assignedToId")
+      : null;
     const customer = await this.prisma.customer.findFirst({
-      where: { id, companyId },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
       include: {
         company: true,
         assignedTo: { select: { id: true, name: true, email: true } },

@@ -3,8 +3,11 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { resolveCompanyCurrency } from "../finance/company-currency.js";
 import { DealStage } from "@prisma/client";
 
@@ -77,7 +80,10 @@ export function mapStageToPrisma(stage?: string | null): DealStage {
 
 @Injectable()
 export class DealsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly scopes?: ScopeService,
+  ) {}
 
   async create(data: CreateDealDto, requestingUserCompanyId: string) {
     // The deal always belongs to the requesting user's company
@@ -169,9 +175,13 @@ export class DealsService {
     return mapDeal(created);
   }
 
-  async findAll(companyId: string) {
+  async findAll(companyId: string, access?: AccessContext) {
+    const baseWhere = { companyId, deletedAt: null };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "crm.deals", "assignedToId")
+      : null;
     const rows = await this.prisma.deal.findMany({
-      where: { companyId, deletedAt: null },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
       include: {
         assignedTo: { select: { id: true, name: true, email: true } },
         contact: { select: { id: true, firstName: true, lastName: true, accountName: true } },
@@ -182,9 +192,13 @@ export class DealsService {
     return rows.map(mapDeal);
   }
 
-  async findOne(id: string, companyId: string) {
+  async findOne(id: string, companyId: string, access?: AccessContext) {
+    const baseWhere = { id, companyId, deletedAt: null };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "crm.deals", "assignedToId")
+      : null;
     const deal = await this.prisma.deal.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
       include: {
         assignedTo: { select: { id: true, name: true, email: true } },
         contact: { select: { id: true, firstName: true, lastName: true, accountName: true } },

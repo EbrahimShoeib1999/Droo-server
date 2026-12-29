@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { wallClockMinutes } from "../common/company-time.js";
 import { PrismaService } from "../common/prisma.service.js";
 
 export class UpsertLatePolicyDto {
@@ -198,15 +199,15 @@ export class AttendanceLatePoliciesService {
    * Compute late minutes for a check-in against a resolved policy.
    * `date` provides the calendar day; `checkIn` is the actual timestamp.
    */
-  computeLateMinutes(checkIn: Date, policy: ResolvedLatePolicy, date: Date): number {
+  computeLateMinutes(checkIn: Date, policy: ResolvedLatePolicy): number {
     if (!policy.enabled) {
       return 0;
     }
     const [h, m] = policy.standardStartTime.split(":").map((n) => parseInt(n, 10));
-    const startOfDay = new Date(date);
-    startOfDay.setHours(h, m, 0, 0);
-    const graceMs = policy.gracePeriodMinutes * 60000;
-    const diffMs = checkIn.getTime() - startOfDay.getTime() - graceMs;
-    return diffMs > 0 ? Math.floor(diffMs / 60000) : 0;
+    const expectedStart = h * 60 + m + policy.gracePeriodMinutes;
+    return Math.max(
+      0,
+      wallClockMinutes(checkIn, policy.timezone) - expectedStart,
+    );
   }
 }

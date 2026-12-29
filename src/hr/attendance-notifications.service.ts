@@ -310,7 +310,7 @@ export class AttendanceNotificationsService {
   async sendDailyCheckOutReminders(companyId: string, date: Date) {
     const openSessions = await this.prisma.attendance.findMany({
       where: { companyId, date, checkOut: null, checkIn: { not: null } },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
 
     for (const session of openSessions) {

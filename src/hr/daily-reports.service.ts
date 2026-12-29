@@ -70,7 +70,7 @@ export class DailyReportsService {
   private async loadOwned(companyId: string, id: string) {
     const report = await this.prisma.dailyReport.findFirst({
       where: { id, companyId },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
     if (!report) throw new NotFoundException("Daily report not found");
     return report;
@@ -169,7 +169,7 @@ export class DailyReportsService {
         createdAt: new Date(),
         updatedAt: new Date(),
       },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
 
     // Mark attendance as having daily report
@@ -228,7 +228,7 @@ export class DailyReportsService {
     const updated = await this.prisma.dailyReport.update({
       where: { id },
       data: updateData,
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
 
     await this.auditService.record(companyId, actorId, {
@@ -255,7 +255,7 @@ export class DailyReportsService {
         reviewedAt: new Date(),
         updatedAt: new Date(),
       },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
 
     await this.auditService.record(companyId, actorId, {
@@ -342,7 +342,7 @@ export class DailyReportsService {
     const scope = await this.scopes.where(access, "people.daily_reports", "employee.userId");
     const report = await this.prisma.dailyReport.findFirst({
       where: { id, companyId: access.companyId, ...(scope ?? {}) },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
     if (!report) throw new NotFoundException("Daily report not found");
     return report;

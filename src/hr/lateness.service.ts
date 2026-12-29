@@ -1,10 +1,15 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
-  NotImplementedException,
+  Optional,
 } from "@nestjs/common";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { callerUserId, holdsAny } from "./own-records.js";
+import { employeePayCurrency } from "../common/country.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, ThresholdMode, ThresholdActionKind, DayWageBasis, ScheduleMode } from "@prisma/client";
@@ -27,6 +32,7 @@ export class CreateLatenessPolicyDto {
   appliesToWorkModes?: ScheduleMode[];
   appliesToDepartments?: string[];
   period?: string;
+  effectiveFrom?: string;
   thresholds!: LatenessThresholdDto[];
   thresholdMode?: ThresholdMode;
   workingDaysPerMonth?: number;
@@ -42,6 +48,7 @@ export class UpdateLatenessPolicyDto {
   description?: string;
   appliesToWorkModes?: ScheduleMode[];
   appliesToDepartments?: string[];
+  effectiveFrom?: string;
   thresholds?: LatenessThresholdDto[];
   thresholdMode?: ThresholdMode;
   workingDaysPerMonth?: number;
@@ -56,6 +63,33 @@ export interface DeductionCaseTransitionDto {
   action: "approve" | "reject" | "post" | "reverse";
   note?: string;
 }
+
+function validateThresholds(thresholds: LatenessThresholdDto[], hoursPerDeductionDay?: number | null) {
+  for (const t of thresholds) {
+    if (t.afterMinutes <= 0) throw new BadRequestException("afterMinutes must be positive");
+    if (t.action.kind === ThresholdActionKind.PROPOSE_DEDUCTION) {
+      if (!t.action.basis) {
+        throw new BadRequestException("PROPOSE_DEDUCTION requires basis");
+      }
+      if (t.action.basis === DayWageBasis.SALARY_FRACTION) {
+        if (!t.action.fraction) throw new BadRequestException("SALARY_FRACTION basis requires fraction");
+      } else if (!hoursPerDeductionDay && (t.action.deductionDays === undefined || t.action.deductionDays === null)) {
+        // hoursPerDeductionDay derives the days from the accumulated minutes
+        throw new BadRequestException("PROPOSE_DEDUCTION requires deductionDays or hoursPerDeductionDay");
+      }
+    }
+    if (t.automatic && t.action.kind === ThresholdActionKind.REVIEW) {
+      throw new BadRequestException("REVIEW thresholds cannot be automatic");
+    }
+  }
+}
+
+/** Which schedule modes a policy may name to reach an employee's work mode. */
+const MODES_OF_WORK: Record<string, ScheduleMode[]> = {
+  OFFICE: [ScheduleMode.OFFICE],
+  REMOTE: [ScheduleMode.ONLINE],
+  HYBRID: [ScheduleMode.OFFICE, ScheduleMode.ONLINE, ScheduleMode.CUSTOM],
+};
 
 @Injectable()
 export class LatenessPoliciesService {
@@ -135,25 +169,7 @@ export class LatenessPoliciesService {
   }
 
   async create(companyId: string, actorId: string, dto: CreateLatenessPolicyDto) {
-    if (dto.thresholds && dto.thresholds.length > 0) {
-      for (const t of dto.thresholds) {
-        if (t.afterMinutes <= 0) throw new BadRequestException("afterMinutes must be positive");
-        if (t.action.kind === ThresholdActionKind.PROPOSE_DEDUCTION) {
-          if (t.action.deductionDays === undefined || t.action.deductionDays === null) {
-            throw new BadRequestException("PROPOSE_DEDUCTION requires deductionDays");
-          }
-          if (!t.action.basis) {
-            throw new BadRequestException("PROPOSE_DEDUCTION requires basis");
-          }
-          if (t.action.basis === DayWageBasis.SALARY_FRACTION && !t.action.fraction) {
-            throw new BadRequestException("SALARY_FRACTION basis requires fraction");
-          }
-        }
-        if (t.automatic && t.action.kind === ThresholdActionKind.REVIEW) {
-          throw new BadRequestException("REVIEW thresholds cannot be automatic");
-        }
-      }
-    }
+    validateThresholds(dto.thresholds ?? [], dto.hoursPerDeductionDay);
 
     const policy = await this.prisma.latenessPolicy.create({
       data: {
@@ -172,7 +188,7 @@ export class LatenessPoliciesService {
         legalBasis: dto.legalBasis ?? null,
         isActive: dto.isActive ?? true,
         version: 1,
-        effectiveFrom: new Date(),
+        effectiveFrom: dto.effectiveFrom ? new Date(dto.effectiveFrom) : new Date(),
         createdBy: actorId,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -189,36 +205,20 @@ export class LatenessPoliciesService {
   }
 
   async update(companyId: string, actorId: string, id: string, dto: UpdateLatenessPolicyDto) {
-    await this.get(companyId, id);
-
-    if (dto.thresholds !== undefined) {
-      for (const t of dto.thresholds) {
-        if (t.afterMinutes <= 0) throw new BadRequestException("afterMinutes must be positive");
-        if (t.action.kind === ThresholdActionKind.PROPOSE_DEDUCTION) {
-          if (t.action.deductionDays === undefined || t.action.deductionDays === null) {
-            throw new BadRequestException("PROPOSE_DEDUCTION requires deductionDays");
-          }
-          if (!t.action.basis) {
-            throw new BadRequestException("PROPOSE_DEDUCTION requires basis");
-          }
-          if (t.action.basis === DayWageBasis.SALARY_FRACTION && !t.action.fraction) {
-            throw new BadRequestException("SALARY_FRACTION basis requires fraction");
-          }
-        }
-        if (t.automatic && t.action.kind === ThresholdActionKind.REVIEW) {
-          throw new BadRequestException("REVIEW thresholds cannot be automatic");
-        }
-      }
+    const current = await this.get(companyId, id);
+    if (dto.thresholds !== undefined || dto.hoursPerDeductionDay !== undefined) {
+      validateThresholds(
+        dto.thresholds ?? (current.thresholds as unknown as LatenessThresholdDto[]),
+        dto.hoursPerDeductionDay !== undefined ? dto.hoursPerDeductionDay : current.hoursPerDeductionDay,
+      );
     }
-
-    const current = await this.prisma.latenessPolicy.findUnique({ where: { id } });
-    if (!current) throw new NotFoundException("Policy not found");
 
     const data: Prisma.LatenessPolicyUpdateInput = {
       ...(dto.name !== undefined && { name: dto.name }),
       ...(dto.description !== undefined && { description: dto.description }),
       ...(dto.appliesToWorkModes !== undefined && { appliesToWorkModes: dto.appliesToWorkModes }),
       ...(dto.appliesToDepartments !== undefined && { appliesToDepartments: dto.appliesToDepartments }),
+      ...(dto.effectiveFrom !== undefined && { effectiveFrom: new Date(dto.effectiveFrom) }),
       ...(dto.thresholds !== undefined && { thresholds: dto.thresholds as unknown as Prisma.InputJsonValue }),
       ...(dto.thresholdMode !== undefined && { thresholdMode: dto.thresholdMode }),
       ...(dto.workingDaysPerMonth !== undefined && { workingDaysPerMonth: dto.workingDaysPerMonth }),
@@ -257,24 +257,83 @@ export class LatenessPoliciesService {
     return updated;
   }
 
-  // Resolve active policy for employee on date
-  async resolvePolicy(companyId: string, employeeId: string, department: string | null, date: Date) {
-    const policies = await this.prisma.latenessPolicy.findMany({
-      where: { companyId, isActive: true },
-    });
-
-    for (const p of policies) {
-      if (p.effectiveFrom > date) continue;
-      if (p.appliesToWorkModes && p.appliesToWorkModes.length > 0) {
-        // Would need employee workMode here - simplified for now
-      }
-      if (p.appliesToDepartments && p.appliesToDepartments.length > 0) {
-        if (!department || !p.appliesToDepartments.includes(department)) continue;
-      }
-      return p;
+  /** Removes a policy nothing was judged by; one with cases is history and can only be switched off. */
+  async remove(companyId: string, actorId: string, id: string) {
+    const policy = await this.get(companyId, id);
+    const cases = await this.prisma.deductionCase.count({ where: { companyId, policyId: id } });
+    if (cases > 0) {
+      throw new ConflictException("This policy has deduction cases; deactivate it instead of deleting it");
     }
-    return null;
+    await this.prisma.latenessPolicy.delete({ where: { id } });
+    await this.auditService.record(companyId, actorId, {
+      action: "LATENESS_POLICY_DELETED",
+      resourceType: "LatenessPolicy",
+      resourceId: id,
+      before: { name: policy.name, version: policy.version },
+    });
+    return { removed: true };
   }
+}
+
+/** The policy an employee is judged by: one naming their department or work mode beats a general one. */
+export function pickLatenessPolicy<
+  P extends { appliesToWorkModes: ScheduleMode[]; appliesToDepartments: string[]; effectiveFrom: Date },
+>(policies: P[], employee: { workMode: string | null; department: string | null }, until: Date): P | null {
+  const modes = MODES_OF_WORK[employee.workMode ?? "OFFICE"] ?? [ScheduleMode.CUSTOM];
+  const matching = policies.filter(
+    (p) =>
+      p.effectiveFrom < until &&
+      (p.appliesToWorkModes.length === 0 || p.appliesToWorkModes.some((mode) => modes.includes(mode))) &&
+      (p.appliesToDepartments.length === 0 ||
+        (employee.department !== null && p.appliesToDepartments.includes(employee.department))),
+  );
+  const weight = (p: P) => (p.appliesToDepartments.length > 0 ? 2 : 0) + (p.appliesToWorkModes.length > 0 ? 1 : 0);
+  matching.sort((a, b) => weight(b) - weight(a) || b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
+  return matching[0] ?? null;
+}
+
+/**
+ * What a month of lateness costs, in minor units. The days come from the
+ * accumulated minutes when the policy states a conversion (24 late hours at 8
+ * hours a day are 3 days; fractions are kept), otherwise from the threshold.
+ * Caps are only the ones the policy sets.
+ */
+export function latenessDeduction(input: {
+  salary: number;
+  minutes: number;
+  action: LatenessThresholdDto["action"];
+  workingDaysPerMonth: number;
+  hoursPerDeductionDay: number | null;
+  maxAmount: number;
+  maxGrossFraction: number;
+  alreadyDeducted: number;
+}): { days: number | null; dailyRate: number | null; amount: number } {
+  let days: number | null = null;
+  let dailyRate: number | null = null;
+  let amount: number;
+  if (input.action.basis === DayWageBasis.SALARY_FRACTION) {
+    amount = Math.round(input.salary * Math.min(1, Math.max(0, input.action.fraction ?? 0)));
+  } else {
+    const denominator =
+      input.action.basis === DayWageBasis.WORKING_DAYS ? Math.max(1, input.workingDaysPerMonth) : 30;
+    days = input.hoursPerDeductionDay
+      ? Math.round((input.minutes / (input.hoursPerDeductionDay * 60)) * 100) / 100
+      : (input.action.deductionDays ?? 0);
+    dailyRate = Math.round(input.salary / denominator);
+    amount = Math.round((input.salary / denominator) * days);
+  }
+  const caps = [input.salary];
+  if (input.maxAmount > 0) caps.push(input.maxAmount);
+  if (input.maxGrossFraction > 0) caps.push(Math.round(input.salary * Math.min(1, input.maxGrossFraction)));
+  return { days, dailyRate, amount: Math.max(0, Math.min(amount, ...caps) - input.alreadyDeducted) };
+}
+
+const UNDECIDED = ["PENDING_REVIEW", "PROPOSED"] as const;
+
+function monthRange(periodKey: string): { start: Date; end: Date } {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(periodKey)) throw new BadRequestException("period must be YYYY-MM");
+  const [year, month] = periodKey.split("-").map(Number);
+  return { start: new Date(Date.UTC(year, month - 1, 1)), end: new Date(Date.UTC(year, month, 1)) };
 }
 
 @Injectable()
@@ -282,22 +341,30 @@ export class DeductionCasesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
 
-  async list(companyId: string, status?: string, subjectUserId?: string) {
-    const where: Prisma.DeductionCaseWhereInput = { companyId, subjectUserId };
-    if (status) where.status = status as any;
+  async list(companyId: string, status?: string, subjectUserId?: string, access?: AccessContext) {
+    const baseWhere: Prisma.DeductionCaseWhereInput = { companyId, subjectUserId };
+    if (status) baseWhere.status = status as any;
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "people.deductions", "subjectUserId")
+      : null;
     return this.prisma.deductionCase.findMany({
-      where,
-      include: { employee: true, policy: true },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
+      include: { employee: { omit: { salary: true } }, policy: true },
       orderBy: { periodKey: "desc" },
     });
   }
 
-  async get(companyId: string, id: string) {
+  async get(companyId: string, id: string, access?: AccessContext) {
+    const baseWhere: Prisma.DeductionCaseWhereInput = { id, companyId };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "people.deductions", "subjectUserId")
+      : null;
     const case_ = await this.prisma.deductionCase.findFirst({
-      where: { id, companyId },
-      include: { employee: true, policy: true },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
+      include: { employee: { omit: { salary: true } }, policy: true },
     });
     if (!case_) throw new NotFoundException("Deduction case not found");
     return case_;
@@ -360,7 +427,7 @@ export class DeductionCasesService {
         createdAt: new Date(),
         updatedAt: new Date(),
       },
-      include: { employee: true, policy: true },
+      include: { employee: { omit: { salary: true } }, policy: true },
     });
 
     await this.auditService.record(companyId, actorId, {
@@ -382,6 +449,22 @@ export class DeductionCasesService {
       POSTED: ["REVERSED"],
       REVERSED: [],
     };
+
+    if (case_.subjectUserId === actorId) {
+      throw new ForbiddenException("Employees cannot decide their own deduction cases");
+    }
+    if (dto.action === "reject" && !dto.note?.trim()) {
+      throw new BadRequestException("A note is required to reject a deduction case");
+    }
+    if (
+      dto.action === "approve" &&
+      case_.kind === ThresholdActionKind.PROPOSE_DEDUCTION &&
+      (await this.latenessCharged(companyId, case_.periodKey, [case_.employeeId])).size > 0
+    ) {
+      throw new ConflictException(
+        "Payroll already deducted this month's lateness by the minute; cancel that run before approving the case",
+      );
+    }
 
     const currentStatus = case_.status;
     let nextStatus: string;
@@ -418,6 +501,26 @@ export class DeductionCasesService {
       updatedAt: new Date(),
     };
 
+    // A run that already took the case into a payslip has to be cancelled first,
+    // or the payslip keeps a deduction nobody stands behind.
+    if ((dto.action === "reject" || dto.action === "reverse") && !case_.journalId) {
+      const onPayslip = await this.prisma.payrollPayslip.findFirst({
+        where: { companyId, deductionCaseIds: { has: id }, run: { deletedAt: null, status: { not: "CANCELLED" } } },
+        select: { id: true },
+      });
+      if (onPayslip) {
+        throw new ConflictException("This deduction is on a payroll run; cancel that run before undoing it");
+      }
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+    // claim the case first: of two people deciding at once, one gets a conflict
+    const claimed = await tx.deductionCase.updateMany({
+      where: { id, companyId, status: case_.status },
+      data: { status: nextStatus as any },
+    });
+    if (claimed.count !== 1) throw new ConflictException("The case was decided by someone else; refresh and try again");
+
     // Reversing a deduction that a posted payroll already consumed cannot edit
     // that month: the money left the company. It creates a negative case in the
     // open period, which the next run adds to the payslip and books with its own
@@ -425,7 +528,7 @@ export class DeductionCasesService {
     let reversalCaseId: string | null = null;
     if (dto.action === "reverse" && case_.journalId) {
       const openPeriodKey = new Date().toISOString().slice(0, 7);
-      const reversal = await this.prisma.deductionCase.create({
+      const reversal = await tx.deductionCase.create({
         data: {
           companyId,
           employeeId: case_.employeeId,
@@ -451,9 +554,10 @@ export class DeductionCasesService {
       reversalCaseId = reversal.id;
     }
 
-    const updated = await this.prisma.deductionCase.update({
+    return tx.deductionCase.update({
       where: { id },
       data: { ...updateData, ...(reversalCaseId ? { reversedByCaseId: reversalCaseId } : {}) },
+    });
     });
     await this.auditService.record(companyId, actorId, {
       action: `DEDUCTION_CASE_${dto.action.toUpperCase()}`,
@@ -464,7 +568,255 @@ export class DeductionCasesService {
     return updated;
   }
 
-  async evaluateMonthly(_companyId: string, _periodKey: string, _actorId: string): Promise<never> {
-    throw new NotImplementedException("حساب التأخيرات الشهري غير متاح حاليًا.");
+  /** Employees whose late minutes of a month were already charged on a payslip that still counts. */
+  private async latenessCharged(
+    companyId: string,
+    periodKey: string,
+    employeeIds: string[],
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<Set<string>> {
+    const { start, end } = monthRange(periodKey);
+    const payslips = await db.payrollPayslip.findMany({
+      where: {
+        companyId,
+        employeeId: { in: employeeIds },
+        run: {
+          deletedAt: null,
+          status: { not: "CANCELLED" },
+          period: { startDate: { lt: end }, endDate: { gte: start } },
+        },
+      },
+      select: { employeeId: true, lines: true },
+    });
+    return new Set(
+      payslips
+        .filter((p) => Array.isArray(p.lines) && p.lines.some((line: any) => line?.code === "LATENESS"))
+        .map((p) => p.employeeId),
+    );
+  }
+
+  /** Late minutes per employee for a month, always derived from the attendance rows. */
+  private async lateMinutesOf(
+    companyId: string,
+    periodKey: string,
+    employeeId?: string,
+    db: Prisma.TransactionClient = this.prisma,
+  ) {
+    const { start, end } = monthRange(periodKey);
+    const rows = await db.attendance.findMany({
+      where: { companyId, employeeId, date: { gte: start, lt: end }, lateMinutes: { gt: 0 } },
+      select: { id: true, employeeId: true, date: true, lateMinutes: true },
+      orderBy: { date: "asc" },
+    });
+    const byEmployee = new Map<string, { minutes: number; ids: string[]; days: Set<string> }>();
+    for (const row of rows) {
+      const entry = byEmployee.get(row.employeeId) ?? { minutes: 0, ids: [], days: new Set<string>() };
+      entry.minutes += row.lateMinutes ?? 0;
+      entry.ids.push(row.id);
+      entry.days.add(row.date.toISOString().slice(0, 10));
+      byEmployee.set(row.employeeId, entry);
+    }
+    return byEmployee;
+  }
+
+  /**
+   * Turns a month of lateness into cases a person decides. Nothing here touches
+   * a salary: it proposes. Running it again after a correction recalculates the
+   * undecided cases and leaves the decided ones alone.
+   */
+  async evaluateMonthly(companyId: string, periodKey: string, actorId: string, employeeId?: string) {
+    const { end } = monthRange(periodKey);
+    const [company, policies] = await Promise.all([
+      this.prisma.company.findUniqueOrThrow({ where: { id: companyId }, select: { defaultCurrency: true } }),
+      this.prisma.latenessPolicy.findMany({ where: { companyId, isActive: true } }),
+    ]);
+    if (policies.length === 0) throw new BadRequestException("Add an active lateness policy first");
+
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"lateness:" + companyId}))`;
+        const lateness = await this.lateMinutesOf(companyId, periodKey, employeeId, tx);
+        const employees = await tx.employee.findMany({
+          where: { companyId, deletedAt: null, ...(employeeId ? { id: employeeId } : {}) },
+          select: {
+            id: true,
+            userId: true,
+            salary: true,
+            currency: true,
+            country: true,
+            workMode: true,
+            department: { select: { name: true } },
+          },
+        });
+        if (employeeId && employees.length === 0) throw new NotFoundException("Employee not found");
+        const existing = await tx.deductionCase.findMany({
+          where: { companyId, periodKey, employeeId: { in: employees.map((e) => e.id) }, accumulatedMinutes: { gt: 0 } },
+        });
+        const charged = await this.latenessCharged(companyId, periodKey, [...lateness.keys()], tx);
+
+        const createdCaseIds: string[] = [];
+        const updatedCaseIds: string[] = [];
+        const withdrawnCaseIds: string[] = [];
+        const alreadyDeductedEmployeeIds: string[] = [];
+        for (const employee of employees) {
+          const late = lateness.get(employee.id);
+          const own = existing.filter((c) => c.employeeId === employee.id);
+          const policy = pickLatenessPolicy(
+            policies,
+            { workMode: employee.workMode, department: employee.department?.name ?? null },
+            end,
+          );
+          const wanted = late && policy ? this.reachedThresholds(late.minutes, policy, own) : [];
+          const keep = new Set<string>();
+          for (const threshold of wanted) {
+            const isDeduction = threshold.action.kind === ThresholdActionKind.PROPOSE_DEDUCTION;
+            if (isDeduction && charged.has(employee.id)) {
+              alreadyDeductedEmployeeIds.push(employee.id);
+              continue;
+            }
+            keep.add(threshold.id);
+            const current = own.find((c) => c.thresholdId === threshold.id);
+            if (current && !UNDECIDED.includes(current.status as (typeof UNDECIDED)[number])) continue;
+            const money =
+              isDeduction && employee.salary
+                ? latenessDeduction({
+                    salary: employee.salary,
+                    minutes: late!.minutes,
+                    action: threshold.action,
+                    workingDaysPerMonth: policy!.workingDaysPerMonth,
+                    hoursPerDeductionDay: policy!.hoursPerDeductionDay,
+                    maxAmount: policy!.maxMonthlyDeductionAmount,
+                    maxGrossFraction: policy!.maxMonthlyDeductionGrossFraction,
+                    alreadyDeducted: own
+                      .filter((c) => c.status === "APPROVED" || c.status === "POSTED")
+                      .reduce((sum, c) => sum + (c.amount ?? 0), 0),
+                  })
+                : null;
+            const currency = employeePayCurrency(employee, company.defaultCurrency ?? "SAR");
+            const values = {
+              accumulatedMinutes: late!.minutes,
+              contributingAttendanceIds: late!.ids,
+              policyId: policy!.id,
+              policySnapshot: {
+                policyName: policy!.name,
+                policyVersion: policy!.version,
+                thresholdMinutes: threshold.afterMinutes,
+                action: threshold.action,
+                thresholdMode: policy!.thresholdMode,
+                workingDaysPerMonth: policy!.workingDaysPerMonth,
+                hoursPerDeductionDay: policy!.hoursPerDeductionDay,
+                legalBasisPresent: !!policy!.legalBasis,
+                currency,
+              } as unknown as Prisma.InputJsonValue,
+              kind: threshold.action.kind,
+              // without a stated legal basis, or a salary, a person has to look first
+              status:
+                threshold.automatic && money && policy!.legalBasis
+                  ? ("PROPOSED" as const)
+                  : ("PENDING_REVIEW" as const),
+              deductionDays: money?.days ?? null,
+              dailyRate: money?.dailyRate ?? null,
+              amount: money?.amount ?? null,
+              currency,
+              proposedBy: actorId,
+            };
+            if (current) {
+              await tx.deductionCase.update({
+                where: { id: current.id },
+                data: { ...values, recalculatedAt: new Date() },
+              });
+              updatedCaseIds.push(current.id);
+            } else {
+              const created = await tx.deductionCase.create({
+                data: {
+                  ...values,
+                  companyId,
+                  employeeId: employee.id,
+                  subjectUserId: employee.userId,
+                  periodKey,
+                  thresholdId: threshold.id,
+                },
+                select: { id: true },
+              });
+              createdCaseIds.push(created.id);
+            }
+          }
+          for (const stale of own) {
+            if (keep.has(stale.thresholdId)) continue;
+            if (!UNDECIDED.includes(stale.status as (typeof UNDECIDED)[number])) continue;
+            await tx.deductionCase.delete({ where: { id: stale.id } });
+            withdrawnCaseIds.push(stale.id);
+          }
+        }
+        return { createdCaseIds, updatedCaseIds, withdrawnCaseIds, alreadyDeductedEmployeeIds };
+      },
+      { timeout: 60_000 },
+    );
+    await this.auditService.record(companyId, actorId, {
+      action: "LATENESS_MONTH_EVALUATED",
+      resourceType: "DeductionCase",
+      resourceId: periodKey,
+      after: { periodKey, employeeId: employeeId ?? null, ...result },
+    });
+    return { periodKey, ...result };
+  }
+
+  /**
+   * CUMULATIVE reports every threshold reached, STEPPED only the highest, and
+   * RESET_AFTER_ACTION counts from the last threshold somebody decided. Only the
+   * highest deduction is kept: each one is priced on the whole month, so two of
+   * them would charge the same minutes twice.
+   */
+  private reachedThresholds(
+    minutes: number,
+    policy: { thresholds: unknown; thresholdMode: ThresholdMode },
+    cases: Array<{ status: string; thresholdId: string }>,
+  ): LatenessThresholdDto[] {
+    const sorted = [...(policy.thresholds as LatenessThresholdDto[])].sort((a, b) => a.afterMinutes - b.afterMinutes);
+    const decided = new Set(
+      cases.filter((c) => !UNDECIDED.includes(c.status as (typeof UNDECIDED)[number])).map((c) => c.thresholdId),
+    );
+    let counted = minutes;
+    if (policy.thresholdMode === ThresholdMode.RESET_AFTER_ACTION) {
+      counted -= Math.max(0, ...sorted.filter((t) => decided.has(t.id)).map((t) => t.afterMinutes));
+    }
+    const reached = sorted.filter((t) => counted >= t.afterMinutes || decided.has(t.id));
+    const considered = policy.thresholdMode === ThresholdMode.STEPPED ? reached.slice(-1) : reached;
+    const topDeduction = considered.filter((t) => t.action.kind === ThresholdActionKind.PROPOSE_DEDUCTION).at(-1);
+    return considered.filter((t) => t.action.kind !== ThresholdActionKind.PROPOSE_DEDUCTION || t === topDeduction);
+  }
+
+  async monthlyReport(companyId: string, periodKey: string) {
+    const lateness = await this.lateMinutesOf(companyId, periodKey);
+    const [employees, cases] = await Promise.all([
+      this.prisma.employee.findMany({
+        where: { companyId, id: { in: [...lateness.keys()] } },
+        select: {
+          id: true,
+          employeeNumber: true,
+          firstName: true,
+          lastName: true,
+          user: { select: { name: true, nameAr: true } },
+          department: { select: { name: true } },
+        },
+      }),
+      this.prisma.deductionCase.findMany({ where: { companyId, periodKey } }),
+    ]);
+    return employees
+      .map((employee) => {
+        const late = lateness.get(employee.id)!;
+        return {
+          employeeId: employee.id,
+          employeeName:
+            [employee.firstName, employee.lastName].filter(Boolean).join(" ") ||
+            employee.user?.name ||
+            employee.employeeNumber,
+          department: employee.department?.name ?? "",
+          totalMinutes: late.minutes,
+          lateDays: late.days.size,
+          cases: cases.filter((c) => c.employeeId === employee.id),
+        };
+      })
+      .sort((a, b) => b.totalMinutes - a.totalMinutes);
   }
 }

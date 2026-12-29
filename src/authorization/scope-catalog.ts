@@ -1,7 +1,7 @@
 // Auto-generated from RBAC-MASTER-SPECIFICATION.json - do not edit by hand.
 // Regenerate with scripts/generate-permissions.ts.
 
-export type ScopeLevel = "OWN" | "TEAM" | "DEPARTMENT" | "BRANCH" | "COMPANY";
+export type ScopeLevel = "OWN" | "TEAM" | "DEPARTMENT" | "BRANCH" | "COUNTRY" | "COMPANY";
 
 export interface ScopeResource {
   resource: string;

@@ -3,7 +3,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { StorageService } from "../storage/storage.service.js";
@@ -76,6 +79,7 @@ export class ProjectsService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly storageService: StorageService,
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
 
   /** Tenant-scoped fetch; throws NotFound when the project is not in the company. */
@@ -233,11 +237,17 @@ export class ProjectsService {
     }
   }
 
-  async findAll(companyId: string, filter: ProjectFilterDto) {
+  async findAll(companyId: string, filter: ProjectFilterDto, access?: AccessContext) {
     const where: Prisma.ProjectWhereInput = {
       companyId,
       deletedAt: null,
     };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "projects.projects", "ownerId")
+      : null;
+    if (scopeWhere) {
+      where.AND = [scopeWhere];
+    }
     if (filter.status) where.status = filter.status;
     if (filter.priority) where.priority = filter.priority;
     if (filter.ownerId) where.ownerId = filter.ownerId;
@@ -275,9 +285,13 @@ export class ProjectsService {
     return { records: records.map(mapProject), total, limit, offset };
   }
 
-  async findOne(companyId: string, projectId: string) {
+  async findOne(companyId: string, projectId: string, access?: AccessContext) {
+    const baseWhere: Prisma.ProjectWhereInput = { id: projectId, companyId, deletedAt: null };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "projects.projects", "ownerId")
+      : null;
     const project = await this.prisma.project.findFirst({
-      where: { id: projectId, companyId, deletedAt: null },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
       include: {
         _count: { select: { members: true, milestones: true } },
         members: true,

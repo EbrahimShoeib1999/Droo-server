@@ -23,6 +23,8 @@ import { TaskFilterDto } from "./dto/task-filter.dto.js";
 import { ConvertContractTasksDto } from "./dto/convert-contract-tasks.dto.js";
 import { CreateTimeLogDto } from "./dto/create-time-log.dto.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("tasks")
@@ -33,8 +35,8 @@ export class TasksController {
   @Get()
   @RequirePermission("tasks.view")
   @ResponseMessage("Tasks listed")
-  async findAll(@CurrentUser() user: any, @Query() filter: TaskFilterDto) {
-    return this.tasksService.findAll(user.companyId, filter);
+  async findAll(@CurrentUser() user: any, @Query() filter: TaskFilterDto, @Access() access?: AccessContext) {
+    return this.tasksService.findAll(user.companyId, filter, access);
   }
 
   @Post("convert-contract")
@@ -51,11 +53,18 @@ export class TasksController {
     );
   }
 
+  @Get("assignee-suggestions")
+  @RequirePermission("tasks.view")
+  @ResponseMessage("Assignee suggestions")
+  async suggestAssignees(@CurrentUser() user: any, @Query("skills") skills?: string) {
+    return this.tasksService.suggestAssignees(user.companyId, (skills ?? "").split(",").slice(0, 20));
+  }
+
   @Get(":id")
   @RequirePermission("tasks.view")
   @ResponseMessage("Task retrieved")
-  async findOne(@CurrentUser() user: any, @Param("id") id: string) {
-    return this.tasksService.findOne(user.companyId, id);
+  async findOne(@CurrentUser() user: any, @Param("id") id: string, @Access() access?: AccessContext) {
+    return this.tasksService.findOne(user.companyId, id, access);
   }
 
   @Post()

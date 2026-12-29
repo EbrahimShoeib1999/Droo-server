@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { countryKeyOf, normalizeCountryKey } from "../common/country.js";
 import { LeaveType } from "@prisma/client";
 
 const MINOR = 100; // 1 day = 100 minor units, the same scale as balances
@@ -28,6 +29,8 @@ export interface UpsertLeavePolicyDto {
   leaveType: string;
   /** Days; null means the leave type is not capped by a balance. */
   annualDays: number | null;
+  /** Only employees of this country; empty sets the company default. */
+  countryKey?: string | null;
 }
 
 export interface UpsertEntitlementDto {
@@ -92,12 +95,48 @@ export class LeaveEntitlementsService {
     }));
   }
 
+  async listCountryPolicies(companyId: string) {
+    const rows = await this.prisma.leaveCountryPolicy.findMany({
+      where: { companyId },
+      orderBy: [{ countryKey: "asc" }, { leaveType: "asc" }],
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      countryKey: row.countryKey,
+      leaveType: row.leaveType,
+      annualDays: this.fromMinor(row.annualAllocated),
+      unlimited: row.annualAllocated === null,
+    }));
+  }
+
   async upsertPolicy(companyId: string, actorId: string, dto: UpsertLeavePolicyDto) {
     const leaveType = this.assertLeaveType(dto.leaveType);
     if (dto.annualDays !== null && (!Number.isFinite(dto.annualDays) || dto.annualDays < 0)) {
       throw new BadRequestException("annualDays must be zero or more, or null for an uncapped leave type");
     }
     const annualAllocated = dto.annualDays === null ? null : this.toMinor(dto.annualDays);
+    if (dto.countryKey?.trim()) {
+      const countryKey = normalizeCountryKey(dto.countryKey);
+      const row = await this.prisma.leaveCountryPolicy.upsert({
+        where: { companyId_countryKey_leaveType: { companyId, countryKey, leaveType } },
+        update: { annualAllocated },
+        create: { companyId, countryKey, leaveType, annualAllocated },
+      });
+      await this.auditService.record(companyId, actorId, {
+        action: "LEAVE_POLICY_UPDATED",
+        resourceType: "LeaveCountryPolicy",
+        resourceId: row.id,
+        after: { countryKey, leaveType, annualDays: dto.annualDays },
+      });
+      return {
+        id: row.id,
+        countryKey,
+        leaveType: row.leaveType,
+        annualDays: this.fromMinor(row.annualAllocated),
+        annualAllocatedMinor: row.annualAllocated,
+        unlimited: row.annualAllocated === null,
+      };
+    }
     const row = await this.prisma.leaveTypePolicy.upsert({
       where: { companyId_leaveType: { companyId, leaveType } },
       update: { annualAllocated, isActive: true },
@@ -127,11 +166,23 @@ export class LeaveEntitlementsService {
     companyId: string,
     employeeId: string,
     leaveType: LeaveType,
-  ): Promise<{ annualAllocatedMinor: number | null; source: "EMPLOYEE" | "COMPANY_DEFAULT" } | null> {
+  ): Promise<{ annualAllocatedMinor: number | null; source: "EMPLOYEE" | "COUNTRY" | "COMPANY_DEFAULT" } | null> {
     const own = await this.prisma.employeeLeaveEntitlement.findUnique({
       where: { employeeId_leaveType: { employeeId, leaveType } },
     });
     if (own) return { annualAllocatedMinor: own.annualAllocated, source: "EMPLOYEE" };
+
+    const employee = await this.prisma.employee.findFirst({
+      where: { id: employeeId, companyId },
+      select: { country: true },
+    });
+    const countryKey = countryKeyOf(employee?.country);
+    if (countryKey) {
+      const country = await this.prisma.leaveCountryPolicy.findUnique({
+        where: { companyId_countryKey_leaveType: { companyId, countryKey, leaveType } },
+      });
+      if (country) return { annualAllocatedMinor: country.annualAllocated, source: "COUNTRY" };
+    }
 
     await this.ensureCompanyDefaults(companyId);
     const policy = await this.prisma.leaveTypePolicy.findUnique({
@@ -146,7 +197,7 @@ export class LeaveEntitlementsService {
     await this.ensureCompanyDefaults(companyId);
     const employees = await this.prisma.employee.findMany({
       where: { companyId, deletedAt: null, ...(employeeId ? { id: employeeId } : {}) },
-      select: { id: true, employeeNumber: true, firstName: true, lastName: true },
+      select: { id: true, employeeNumber: true, firstName: true, lastName: true, country: true },
       orderBy: { employeeNumber: "asc" },
       take: employeeId ? 1 : 200,
     });
@@ -154,13 +205,20 @@ export class LeaveEntitlementsService {
       where: { companyId, ...(employeeId ? { employeeId } : {}) },
     });
     const policies = await this.prisma.leaveTypePolicy.findMany({ where: { companyId } });
+    const countryPolicies = new Map(
+      (await this.prisma.leaveCountryPolicy.findMany({ where: { companyId } })).map((row) => [
+        `${row.countryKey}:${row.leaveType}`,
+        row,
+      ]),
+    );
     const ownKey = new Map(own.map((e) => [`${e.employeeId}:${e.leaveType}`, e]));
 
     const out: any[] = [];
     for (const employee of employees) {
       for (const policy of policies) {
         const mine = ownKey.get(`${employee.id}:${policy.leaveType}`);
-        const allocatedMinor = mine ? mine.annualAllocated : policy.annualAllocated;
+        const country = countryPolicies.get(`${countryKeyOf(employee.country)}:${policy.leaveType}`);
+        const allocatedMinor = (mine ?? country ?? policy).annualAllocated;
         out.push({
           employeeId: employee.id,
           employeeNumber: employee.employeeNumber,
@@ -169,7 +227,7 @@ export class LeaveEntitlementsService {
           annualDays: this.fromMinor(allocatedMinor),
           annualAllocatedMinor: allocatedMinor,
           unlimited: allocatedMinor === null,
-          source: mine ? "EMPLOYEE" : "COMPANY_DEFAULT",
+          source: mine ? "EMPLOYEE" : country ? "COUNTRY" : "COMPANY_DEFAULT",
         });
       }
     }

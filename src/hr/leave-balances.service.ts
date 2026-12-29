@@ -3,10 +3,13 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { LeaveEntitlementsService } from "./leave-entitlements.service.js";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { LeaveType } from "@prisma/client";
 
 const MINOR = 100; // 1 day = 100 minor units (supports half-days)
@@ -25,6 +28,7 @@ export class LeaveBalancesService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly entitlements: LeaveEntitlementsService,
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
 
   toMinor(days: number): number {
@@ -41,23 +45,31 @@ export class LeaveBalancesService {
     return Math.floor(ms / (1000 * 60 * 60 * 24)) + 1;
   }
 
-  async list(companyId: string, employeeId?: string, year?: number) {
+  async list(companyId: string, employeeId?: string, year?: number, access?: AccessContext) {
+    const baseWhere = {
+      companyId,
+      ...(employeeId ? { employeeId } : {}),
+      ...(year ? { year } : {}),
+    };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "people.leave", "employee.userId")
+      : null;
     const balances = await this.prisma.employeeLeaveBalance.findMany({
-      where: {
-        companyId,
-        ...(employeeId ? { employeeId } : {}),
-        ...(year ? { year } : {}),
-      },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
       orderBy: [{ year: "desc" }, { leaveType: "asc" }],
     });
     return balances.map((b) => this.withRemaining(b));
   }
 
-  async findOne(id: string, companyId: string) {
+  async findOne(id: string, companyId: string, access?: AccessContext) {
+    const baseWhere = { id, companyId };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "people.leave", "employee.userId")
+      : null;
     const balance = await this.prisma.employeeLeaveBalance.findFirst({
-      where: { id, companyId },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
     if (!balance) {
       throw new NotFoundException("Leave balance not found");
@@ -65,7 +77,11 @@ export class LeaveBalancesService {
     return this.withRemaining(balance);
   }
 
-  async upsert(data: UpsertLeaveBalanceDto, requestingCompanyId: string) {
+  async upsert(
+    data: UpsertLeaveBalanceDto,
+    requestingCompanyId: string,
+    access?: AccessContext,
+  ) {
     if (data.companyId !== requestingCompanyId) {
       throw new ForbiddenException("Cannot manage balances for another company");
     }
@@ -87,6 +103,17 @@ export class LeaveBalancesService {
       throw new NotFoundException("Employee not found");
     }
 
+    // Scope enforcement: writing a balance changes the employee's entitlement
+    // and therefore pay, so it requires the employee to be in scope.
+    if (access && this.scopes) {
+      await this.scopes.assertInScope(
+        access,
+        "people.leave",
+        "employee.userId",
+        employee.userId,
+      );
+    }
+
     const allocatedMinor = this.toMinor(data.allocated);
 
     const balance = await this.prisma.employeeLeaveBalance.upsert({
@@ -105,17 +132,26 @@ export class LeaveBalancesService {
         year: data.year,
         allocated: allocatedMinor,
       },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true } } } } },
     });
     return this.withRemaining(balance);
   }
 
-  async remove(id: string, companyId: string) {
+  async remove(id: string, companyId: string, access?: AccessContext) {
     const balance = await this.prisma.employeeLeaveBalance.findFirst({
       where: { id, companyId },
+      select: { id: true, employee: { select: { userId: true } } },
     });
     if (!balance) {
       throw new NotFoundException("Leave balance not found");
+    }
+    if (access && this.scopes) {
+      await this.scopes.assertInScope(
+        access,
+        "people.leave",
+        "employee.userId",
+        balance.employee.userId,
+      );
     }
     await this.prisma.employeeLeaveBalance.delete({ where: { id } });
     return { removed: true };
@@ -199,8 +235,9 @@ export class LeaveBalancesService {
     leaveType: LeaveType,
     year: number,
     daysMinor: number,
+    db: any = this.prisma,
   ): Promise<void> {
-    const existing = await this.prisma.employeeLeaveBalance.findUnique({
+    const existing = await db.employeeLeaveBalance.findUnique({
       where: { employeeId_leaveType_year: { employeeId, leaveType, year } },
     });
     if (!existing) {

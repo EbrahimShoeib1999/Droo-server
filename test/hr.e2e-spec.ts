@@ -5,6 +5,7 @@ import * as bcrypt from "bcryptjs";
 import { v4 as uuidv4 } from "uuid";
 import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app-setup";
+import { assertSafeToWrite } from "../src/common/db-safety.js";
 import { PrismaService } from "../src/common/prisma.service";
 import { loadEnv } from "../src/config/env";
 
@@ -91,6 +92,10 @@ describeSafe("HR Module (e2e) — Employees, Attendance, Leave Requests", () => 
     await app.init();
 
     prisma = app.get(PrismaService);
+    await assertSafeToWrite(async () => {
+      const rows = await prisma.$queryRawUnsafe("SELECT current_database() AS db");
+      return (rows as any)[0].db;
+    });
 
     // Create Tenant A - first user creates the company (will have ADMIN role by default in seed? No, EMPLOYEE)
     // We'll update their role to ADMIN after creation
@@ -317,8 +322,8 @@ describeSafe("HR Module (e2e) — Employees, Attendance, Leave Requests", () => 
           jobTitle: "New Hire",
           jobTitleAr: "موظف جديد",
         });
-      // Expect 400 because userId already has an employee record
-      expect(res.status).toBe(400);
+      // The user already has an employee record, so this is a conflict.
+      expect(res.status).toBe(409);
     });
 
     it("creates an employee with a new user", async () => {
@@ -628,8 +633,8 @@ describeSafe("HR Module (e2e) — Employees, Attendance, Leave Requests", () => 
         });
       expect(res.status).toBe(201);
       expect(res.body.data.employeeId).toBe(employeeIdA1);
-      expect(res.body.data.type).toBe("ANNUAL");
-      expect(res.body.data.status).toBe("PENDING");
+      expect(res.body.data.type).toBe("annual");
+      expect(res.body.data.status).toBe("pending");
       expect(res.body.data.startDate).toBeDefined();
       expect(res.body.data.endDate).toBeDefined();
       leaveRequestId = res.body.data.id;
@@ -684,7 +689,7 @@ describeSafe("HR Module (e2e) — Employees, Attendance, Leave Requests", () => 
         .set("Authorization", `Bearer ${tokenA1}`);
       expect(res.status).toBe(200);
       const data = res.body.data || res.body;
-      expect(data.every((r: any) => r.status === "PENDING")).toBe(true);
+      expect(data.every((r: any) => r.status === "pending")).toBe(true);
     });
 
     it("gets leave request by ID", async () => {
@@ -705,7 +710,7 @@ describeSafe("HR Module (e2e) — Employees, Attendance, Leave Requests", () => 
           status: "APPROVED",
         });
       expect(res.status).toBe(200);
-      expect(res.body.data.status).toBe("APPROVED");
+      expect(res.body.data.status).toBe("approved");
       expect(res.body.data.approvedById).toBe(userIdA2);
       expect(res.body.data.approvedAt).toBeDefined();
 
@@ -1039,7 +1044,7 @@ describeSafe("HR Module (e2e) — Employees, Attendance, Leave Requests", () => 
         .get(`/api/v1/hr/leave-requests/${lrId}`)
         .set("Authorization", `Bearer ${tokenA1}`);
       expect(readRes.status).toBe(200);
-      expect(readRes.body.data.status).toBe("PENDING");
+      expect(readRes.body.data.status).toBe("pending");
 
       // Approve
       const approveRes = await request(app.getHttpServer())
@@ -1047,7 +1052,7 @@ describeSafe("HR Module (e2e) — Employees, Attendance, Leave Requests", () => 
         .set("Authorization", `Bearer ${tokenA2}`)
         .send({ status: "APPROVED" });
       expect(approveRes.status).toBe(200);
-      expect(approveRes.body.data.status).toBe("APPROVED");
+      expect(approveRes.body.data.status).toBe("approved");
       expect(approveRes.body.data.approvedById).toBe(userIdA2);
 
       // Verify approve in DB

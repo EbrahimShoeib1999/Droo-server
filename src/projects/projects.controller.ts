@@ -23,6 +23,8 @@ import { ProjectFilterDto } from "./dto/project-filter.dto.js";
 import { CreateMilestoneDto } from "./dto/create-milestone.dto.js";
 import { UpdateMilestoneDto } from "./dto/update-milestone.dto.js";
 import { AddProjectMemberDto } from "./dto/add-project-member.dto.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
 @RequireModule("projects")
@@ -33,8 +35,8 @@ export class ProjectsController {
   @Get()
   @RequirePermission("projects.view")
   @ResponseMessage("Projects listed")
-  async findAll(@CurrentUser() user: any, @Query() filter: ProjectFilterDto) {
-    return this.projectsService.findAll(user.companyId, filter);
+  async findAll(@CurrentUser() user: any, @Query() filter: ProjectFilterDto, @Access() access?: AccessContext) {
+    return this.projectsService.findAll(user.companyId, filter, access);
   }
 
   @Post()
@@ -47,8 +49,8 @@ export class ProjectsController {
   @Get(":id")
   @RequirePermission("projects.view")
   @ResponseMessage("Project retrieved")
-  async findOne(@CurrentUser() user: any, @Param("id") id: string) {
-    return this.projectsService.findOne(user.companyId, id);
+  async findOne(@CurrentUser() user: any, @Param("id") id: string, @Access() access?: AccessContext) {
+    return this.projectsService.findOne(user.companyId, id, access);
   }
 
   @Put(":id")

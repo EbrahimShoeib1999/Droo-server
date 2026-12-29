@@ -250,6 +250,13 @@ model Company {
   remUnits                  RemUnit[]
   scheduleAssignments       ScheduleAssignment[]
   scheduleTemplates         ScheduleTemplate[]
+  overtimePolicies          OvertimePolicy[]
+  overtimeRequests          OvertimeRequest[]
+  salaryHistory             EmployeeSalaryHistory[]
+  employmentContracts       EmploymentContract[]
+  employeeSkills            EmployeeSkill[]
+  attendanceCorrections     AttendanceCorrection[]
+  leaveCountryPolicies      LeaveCountryPolicy[]
   sprints                   Sprint[]
   storageReservations       StorageReservation[]
   subscription              Subscription?
@@ -287,6 +294,7 @@ model CompanyMembership {
   portalAccess      Json?
   portalSubRoles    Json?
   customPermissions String[]         @default([])
+  customPermissionDenials String[]         @default([])
   invitedByUserId   String?
   joinedAt          DateTime         @default(now())
   status            MembershipStatus @default(ACTIVE)
@@ -438,6 +446,11 @@ model Employee {
   workLocations         EmployeeWorkLocation[]
   leaveRequests         LeaveRequest[]
   scheduleAssignments   ScheduleAssignment[]
+  overtimeRequests      OvertimeRequest[]
+  salaryHistory         EmployeeSalaryHistory[]
+  contracts             EmploymentContract[]
+  skills                EmployeeSkill[]
+  attendanceCorrections AttendanceCorrection[]
 
   @@index([companyId])
   @@index([companyId, employmentStatus])
@@ -460,6 +473,9 @@ model Attendance {
   source                 String    @default("WEB")
   // minutes the employee actually worked, and how much of the shift was missed
   workedMinutes          Int       @default(0)
+  // break time inside this session, already excluded from workedMinutes
+  breakMinutes           Int       @default(0)
+  breakStartedAt         DateTime?
   earlyLeaveMinutes      Int       @default(0)
   shiftId                String?
   lateMinutes            Int       @default(0)
@@ -756,7 +772,7 @@ model DeductionCase {
   policySnapshot            Json
   kind                      ThresholdActionKind
   status                    DeductionCaseStatus @default(PENDING_REVIEW)
-  deductionDays             Int?
+  deductionDays             Float?
   dailyRate                 Int?
   amount                    Int?
   currency                  String?
@@ -1576,13 +1592,12 @@ model Invoice {
   payments           Payment[]        @relation("InvoicePayments")
   creditNotes        CreditNote[]
 
+  @@unique([companyId, invoiceNumber])
   @@index([companyId])
   @@index([status])
   @@index([customerId])
   @@index([deletedAt])
   @@index([journalEntryId])
-
-  @@unique([companyId, invoiceNumber])
 }
 
 model InvoiceItem {
@@ -2362,8 +2377,8 @@ model PayrollPeriod {
   runs      PayrollRun[]
 
   @@unique([companyId, name])
-  @@index([companyId, startDate, endDate])
   @@unique([companyId, startDate, endDate])
+  @@index([companyId, startDate, endDate])
 }
 
 model PayrollSalaryComponent {
@@ -2375,6 +2390,8 @@ model PayrollSalaryComponent {
   type               PayrollComponentType @default(FIXED)
   amountMinor        Int?
   percentBasisPoints Int?
+  // null applies to every employee; otherwise only to employees of this country
+  countryKey         String?
   isActive           Boolean              @default(true)
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
@@ -2401,6 +2418,10 @@ model PayrollRun {
   approvedAt     DateTime?
   postedById     String?
   postedAt       DateTime?
+  paidById       String?
+  paidAt         DateTime?
+  paymentReference String?
+  paymentJournalEntryId String? @unique
   notes          String?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
@@ -2408,6 +2429,7 @@ model PayrollRun {
   company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   period         PayrollPeriod    @relation(fields: [periodId], references: [id], onDelete: Restrict)
   payslips       PayrollPayslip[]
+  overtimeRequests OvertimeRequest[]
 
   @@unique([companyId, code])
   @@index([companyId, status])
@@ -2424,6 +2446,7 @@ model PayrollPayslip {
   employeeNumber    String
   basicSalary       Int      @default(0)
   overtimeAmount    Int      @default(0)
+  overtimeRequestIds String[]   @default([])
   allowancesTotal   Int      @default(0)
   grossTotal        Int      @default(0)
   deductionsTotal   Int      @default(0)
@@ -2440,6 +2463,163 @@ model PayrollPayslip {
   @@unique([runId, employeeId])
   @@index([companyId, employeeId])
   @@index([runId])
+}
+
+model OvertimePolicy {
+  id                       String            @id @default(cuid())
+  companyId                String
+  countryKey               String
+  timezone                 String
+  salaryDivisorDays        Int
+  standardDailyMinutes     Int
+  multiplierBasisPoints    Int
+  minimumOvertimeMinutes   Int               @default(0)
+  maxDailyMinutes          Int?
+  roundingIncrementMinutes Int
+  isActive                 Boolean           @default(true)
+  createdById              String
+  updatedById              String?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+  company                  Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  requests                 OvertimeRequest[]
+
+  @@unique([companyId, countryKey])
+  @@index([companyId, isActive])
+}
+
+model OvertimeRequest {
+  id                  String                @id @default(cuid())
+  companyId           String
+  employeeId          String
+  policyId            String
+  date                DateTime              @db.Date
+  requestedMinutes    Int
+  scheduledMinutes    Int
+  breakMinutes        Int
+  breakCountsAsWork   Boolean
+  thresholdMinutes    Int
+  preApprovedMinutes  Int?
+  actualMinutes       Int?
+  approvedMinutes     Int?
+  approvedAmountMinor Int?
+  currency            String
+  status              OvertimeRequestStatus @default(PENDING_PREAPPROVAL)
+  reason              String
+  managerComment      String?
+  policySnapshot      Json
+  attendanceSnapshot  Json?
+  requestedById       String
+  preApprovedById     String?
+  preApprovedAt       DateTime?
+  finalApprovedById   String?
+  finalApprovedAt     DateTime?
+  payrollRunId        String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  company             Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee            Employee              @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  policy              OvertimePolicy        @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  payrollRun          PayrollRun?           @relation(fields: [payrollRunId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, employeeId, date])
+  @@index([companyId, status, date])
+  @@index([employeeId, date])
+  @@index([payrollRunId])
+}
+
+model EmployeeSalaryHistory {
+  id             String   @id @default(cuid())
+  companyId      String
+  employeeId     String
+  previousSalary Int?
+  newSalary      Int?
+  currency       String
+  reason         String?
+  changedById    String
+  effectiveFrom  DateTime @default(now())
+  createdAt      DateTime @default(now())
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee       Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, employeeId, effectiveFrom])
+}
+
+model EmploymentContract {
+  id            String                   @id @default(cuid())
+  companyId     String
+  employeeId    String
+  type          EmploymentContractType
+  status        EmploymentContractStatus @default(ACTIVE)
+  startDate     DateTime                 @db.Date
+  endDate       DateTime?                @db.Date
+  salary        Int
+  currency      String
+  notes         String?
+  createdById   String
+  endedById     String?
+  endedAt       DateTime?
+  endReason     String?
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  company       Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee      Employee                 @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, employeeId, status])
+}
+
+model EmployeeSkill {
+  id         String   @id @default(cuid())
+  companyId  String
+  employeeId String
+  name       String
+  // lower-cased name: what matching and uniqueness use
+  nameKey    String
+  level      Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, nameKey])
+  @@index([companyId, nameKey])
+}
+
+model AttendanceCorrection {
+  id                String                     @id @default(cuid())
+  companyId         String
+  employeeId        String
+  attendanceId      String?
+  date              DateTime                   @db.Date
+  requestedCheckIn  DateTime
+  requestedCheckOut DateTime
+  reason            String
+  status            AttendanceCorrectionStatus @default(PENDING)
+  previousValues    Json?
+  requestedById     String
+  reviewedById      String?
+  reviewedAt        DateTime?
+  reviewComment     String?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+  company           Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee          Employee                   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status, date])
+  @@index([employeeId, date])
+}
+
+model LeaveCountryPolicy {
+  id              String    @id @default(cuid())
+  companyId       String
+  countryKey      String
+  leaveType       LeaveType
+  annualAllocated Int?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, countryKey, leaveType])
 }
 
 model BillingSettings {
@@ -2505,6 +2685,7 @@ model DepartmentTask {
   projectId      String?
   serviceItemId  String?
   tags           Json?
+  requiredSkills String[]         @default([])
   dueDate        DateTime?
   startDate      DateTime?
   completedAt    DateTime?
@@ -2569,10 +2750,9 @@ model Sprint {
   updatedAt DateTime         @updatedAt
   deletedAt DateTime?
   tasks     DepartmentTask[]
-
-  @@index([companyId, projectId])
   company   Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
+  @@index([companyId, projectId])
   @@index([companyId, status])
   @@index([companyId, scope])
 }
@@ -2754,7 +2934,6 @@ model Subscription {
 
 /**
  * A tenant asking the platform for a change it may not make itself.
- *
  * A plan, a period and a price are the platform's decisions, so the tenant's
  * only path is a request the platform approves or rejects. Approving one is the
  * only way a tenant's period end moves without a payment record.
@@ -3432,7 +3611,6 @@ model RemExpense {
   project     RemProject?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@index([companyId, projectId, status])
-
   @@index([companyId, propertyId, status])
 }
 
@@ -3785,6 +3963,33 @@ enum LeaveStatus {
   APPROVED
   REJECTED
   CANCELLED
+}
+
+enum EmploymentContractType {
+  PERMANENT
+  FIXED_TERM
+  PART_TIME
+  PROBATION
+  FREELANCE
+}
+
+enum EmploymentContractStatus {
+  ACTIVE
+  ENDED
+}
+
+enum AttendanceCorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum OvertimeRequestStatus {
+  PENDING_PREAPPROVAL
+  PRE_APPROVED
+  REJECTED
+  APPROVED
+  REJECTED_AFTER_WORK
 }
 
 enum ScheduleMode {
@@ -4404,10 +4609,9 @@ model RemOwnerStatement {
   updatedAt      DateTime  @updatedAt
   company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
   owner          RemOwner  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-
-  @@unique([companyId, code])
   payouts     RemOwnerPayout[]
 
+  @@unique([companyId, code])
   @@index([companyId, ownerId, status])
 }
 
@@ -5272,6 +5476,7 @@ enum ScopeLevel {
   TEAM
   DEPARTMENT
   BRANCH
+  COUNTRY
   COMPANY
 }
 

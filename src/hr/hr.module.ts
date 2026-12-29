@@ -29,12 +29,21 @@ import { AttendanceNotificationsController } from "./attendance-notifications.co
 import { AttendanceNotificationsService } from "./attendance-notifications.service.js";
 import { PerformanceCyclesController } from "./performance-cycles.controller.js";
 import { AttendanceNotificationsCompatController } from "./attendance-notifications-compat.controller.js";
+import { OvertimeController } from "./overtime.controller.js";
+import { OvertimeService } from "./overtime.service.js";
+import { AttendanceCorrectionsController } from "./attendance-corrections.controller.js";
+import { AttendanceCorrectionsService } from "./attendance-corrections.service.js";
+import { EmploymentRecordsController } from "./employment-records.controller.js";
+import { EmploymentRecordsService } from "./employment-records.service.js";
 
 @Module({
   imports: [EntitlementsModule, AuditModule, NotificationsModule],
   controllers: [
     HrCompatController,
     AttendanceNotificationsCompatController,
+    OvertimeController,
+    AttendanceCorrectionsController,
+    EmploymentRecordsController,
     PerformanceCyclesController,
     EmployeesController,
     AttendanceController,
@@ -64,6 +73,9 @@ import { AttendanceNotificationsCompatController } from "./attendance-notificati
     DailyReportsService,
     AttendanceNotificationsService,
     LeaveEntitlementsService,
+    OvertimeService,
+    AttendanceCorrectionsService,
+    EmploymentRecordsService,
   ],
   exports: [
     EmployeesService,

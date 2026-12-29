@@ -11,6 +11,7 @@ function matches(row: Row, where: Row = {}): boolean {
   return Object.entries(where).every(([key, want]) => {
     if (want === undefined) return true;
     if (key === "OR") return want.some((w: Row) => matches(row, w));
+    if (key === "AND") return want.every((w: Row) => matches(row, w));
     const have = row[key];
     if (want === null || typeof want !== "object" || want instanceof Date) return (have ?? null) === want;
     if ("in" in want) return want.in.includes(have);
@@ -128,6 +129,7 @@ export class MemoryPrisma {
     let release: (() => void) | null = null;
     const tx: Row = {
       $executeRawUnsafe: async () => 0,
+      $executeRaw: async () => 0,
       $queryRaw: async (strings: TemplateStringsArray, ...values: any[]) => {
         const query = Prisma.sql(strings, ...values);
         // The raw query names real columns: a typo here only fails in Postgres.

@@ -34,6 +34,26 @@ export class ScopeService {
     if (level === "COMPANY") return null;
     if (level === "OWN") return [access.userId];
 
+    if (level === "COUNTRY") {
+      const [employee, user] = await Promise.all([
+        this.prisma.employee.findFirst({
+          where: { userId: access.userId, companyId: access.companyId, deletedAt: null },
+          select: { country: true },
+        }),
+        this.prisma.user.findUnique({
+          where: { id: access.userId },
+          select: { country: true },
+        }),
+      ]);
+      const country = employee?.country ?? user?.country;
+      if (!country) return [access.userId];
+      const peers = await this.prisma.employee.findMany({
+        where: { companyId: access.companyId, deletedAt: null, country },
+        select: { userId: true },
+      });
+      return [...new Set([access.userId, ...peers.map((peer) => peer.userId)])];
+    }
+
     // Resolve the acting employee once. Only Employee carries the hierarchy
     // (managerId/departmentId) and branch link used by TEAM/DEPARTMENT/BRANCH.
     const me = await this.prisma.employee.findFirst({
@@ -134,6 +154,143 @@ export class ScopeService {
   ): Promise<Record<string, any>> {
     const scope = await this.where(access, resource, ownerPath);
     return scope ? { AND: [base, scope] } : base;
+  }
+
+  /**
+   * Assert that a reassignment stays inside the actor's scope. The target
+   * employee must already be visible, and any change to branch, department or
+   * country must land inside the same scope (a BRANCH manager cannot move a
+   * report to another branch, a DEPARTMENT manager cannot move them out of the
+   * department, and so on).
+   */
+  async assertEmployeeMoveInScope(
+    access: AccessContext,
+    employee: { userId: string; branchId: string | null; departmentId: string | null; country: string | null },
+    destination: { branchId?: string | null; departmentId?: string | null; country?: string | null },
+  ): Promise<void> {
+    await this.assertInScope(access, "people.employees", "userId", employee.userId);
+
+    const level = this.level(access, "people.employees");
+    if (level === "COMPANY") return;
+
+    const nextBranch = destination.branchId === undefined ? employee.branchId : destination.branchId;
+    const nextDepartment =
+      destination.departmentId === undefined ? employee.departmentId : destination.departmentId;
+    const nextCountry = destination.country === undefined ? employee.country : destination.country;
+
+    if (
+      nextBranch === employee.branchId &&
+      nextDepartment === employee.departmentId &&
+      nextCountry === employee.country
+    ) {
+      return;
+    }
+
+    const allowed = await this.allowedLocations(access);
+    if (!allowed) return;
+    if (nextBranch !== null && allowed.branchIds && !allowed.branchIds.includes(nextBranch)) {
+      throw new NotFoundException("Record not found or not available to you");
+    }
+    if (nextDepartment !== null && allowed.departmentIds && !allowed.departmentIds.includes(nextDepartment)) {
+      throw new NotFoundException("Record not found or not available to you");
+    }
+    if (nextCountry !== null && allowed.country && allowed.country !== nextCountry) {
+      throw new NotFoundException("Record not found or not available to you");
+    }
+  }
+
+  /** Location sets the actor may write into for people.employees. null = whole company. */
+  private async allowedLocations(
+    access: AccessContext,
+  ): Promise<{ branchIds: string[] | null; departmentIds: string[] | null; country: string | null } | null> {
+    const level = this.level(access, "people.employees");
+    if (level === "COMPANY") return null;
+
+    const me = await this.prisma.employee.findFirst({
+      where: { userId: access.userId, companyId: access.companyId, deletedAt: null },
+      select: { id: true, branchId: true, departmentId: true, country: true },
+    });
+
+    if (level === "BRANCH") {
+      const branchIds = new Set<string>();
+      const membership = await this.prisma.companyMembership.findUnique({
+        where: { id: access.membershipId },
+        select: { branchId: true },
+      });
+      if (membership?.branchId) branchIds.add(membership.branchId);
+      for (const b of access.branchIds) branchIds.add(b);
+      const branches = [...branchIds];
+      const departments = branches.length
+        ? await this.prisma.department.findMany({
+            where: { companyId: access.companyId, deletedAt: null, branchId: { in: branches } },
+            select: { id: true },
+          })
+        : [];
+      return {
+        branchIds: branches,
+        departmentIds: departments.map((d) => d.id),
+        country: me?.country ?? null,
+      };
+    }
+
+    if (level === "DEPARTMENT") {
+      if (!me?.departmentId) return { branchIds: [], departmentIds: [], country: me?.country ?? null };
+      const department = await this.prisma.department.findFirst({
+        where: { id: me.departmentId, companyId: access.companyId, deletedAt: null },
+        select: { branchId: true },
+      });
+      return {
+        branchIds: department?.branchId ? [department.branchId] : [],
+        departmentIds: [me.departmentId],
+        country: me?.country ?? null,
+      };
+    }
+
+    if (level === "TEAM") {
+      const reports = await this.prisma.employee.findMany({
+        where: { companyId: access.companyId, deletedAt: null, managerId: me?.id ?? "__no_employee__" },
+        select: { branchId: true, departmentId: true },
+      });
+      return {
+        branchIds: [...new Set(reports.map((r) => r.branchId).filter((b): b is string => Boolean(b)))],
+        departmentIds: [...new Set(reports.map((r) => r.departmentId).filter((d): d is string => Boolean(d)))],
+        country: null,
+      };
+    }
+
+    // OWN
+    return {
+      branchIds: me?.branchId ? [me.branchId] : [],
+      departmentIds: me?.departmentId ? [me.departmentId] : [],
+      country: me?.country ?? null,
+    };
+  }
+
+  /**
+   * Assert a destination location (branch/department/country) is inside the
+   * actor's people.employees scope. Used when creating a new employee, who has
+   * no existing row to assert against.
+   */
+  async assertLocationInScope(
+    access: AccessContext,
+    location: { branchId?: string | null; departmentId?: string | null; country?: string | null },
+  ): Promise<void> {
+    const allowed = await this.allowedLocations(access);
+    if (!allowed) return;
+    if (location.branchId !== null && location.branchId !== undefined && allowed.branchIds && !allowed.branchIds.includes(location.branchId)) {
+      throw new NotFoundException("Record not found or not available to you");
+    }
+    if (
+      location.departmentId !== null &&
+      location.departmentId !== undefined &&
+      allowed.departmentIds &&
+      !allowed.departmentIds.includes(location.departmentId)
+    ) {
+      throw new NotFoundException("Record not found or not available to you");
+    }
+    if (location.country !== null && location.country !== undefined && allowed.country && allowed.country !== location.country) {
+      throw new NotFoundException("Record not found or not available to you");
+    }
   }
 
   /**

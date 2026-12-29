@@ -3,6 +3,7 @@ import {
   IsOptional,
   IsNumber,
   IsArray,
+  ArrayMaxSize,
   IsDateString,
   Min,
 } from "class-validator";
@@ -88,6 +89,12 @@ export class UpdateTaskDto {
   @IsOptional()
   @IsArray()
   tags?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  requiredSkills?: string[];
 
   @IsOptional()
   @IsDateString()

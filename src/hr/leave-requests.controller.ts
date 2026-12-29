@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   Post,
   Put,
@@ -20,6 +21,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 export class CreateLeaveRequestBody {
   @IsString()
@@ -66,11 +69,12 @@ export class LeaveRequestsController {
 @ApiOperation({ summary: "إنشاء create (العامة)" })
 
   @RequirePermission("people.view")
-  async create(@Body() body: CreateLeaveRequestBody, @CurrentUser() user: any) {
+  async create(@Body() body: CreateLeaveRequestBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
     const leaveRequest = await this.leaveRequestsService.create(
       { ...body, companyId: user.companyId },
       user.companyId,
       user,
+      access,
     );
     return leaveRequest;
   }
@@ -88,6 +92,7 @@ export class LeaveRequestsController {
     @CurrentUser() user: any,
     @Query("employeeId") employeeId?: string,
     @Query("status") status?: string,
+    @Access() access?: AccessContext,
   ) {
     const canApprove = user?.permissions?.includes("people.approve_leave");
     let effectiveEmployeeId = employeeId;
@@ -104,7 +109,7 @@ export class LeaveRequestsController {
       }
       effectiveEmployeeId = callerEmployee.id;
     }
-    const requests = await this.leaveRequestsService.findAll(user.companyId, effectiveEmployeeId, status);
+    const requests = await this.leaveRequestsService.findAll(user.companyId, effectiveEmployeeId, status, access);
     return requests;
   }
 
@@ -117,14 +122,21 @@ export class LeaveRequestsController {
 @ApiOperation({ summary: "عرض find One (id)", description: ":id" })
 
   @RequirePermission("people.view")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
+  async findOne(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
     const canApprove = user?.permissions?.includes("people.approve_leave");
-    const leaveRequest = await this.leaveRequestsService.findOne(id, user.companyId);
+    const leaveRequest = await this.leaveRequestsService.findOne(id, user.companyId, access);
     const currentUserId = user.userId || user.id;
     if (!canApprove && leaveRequest.employee?.userId !== currentUserId) {
       throw new ForbiddenException("Cannot view another employee's leave request");
     }
     return leaveRequest;
+  }
+
+  @Post(":id/cancel")
+  @HttpCode(200)
+  @RequirePermission("people.view")
+  async cancelMine(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.leaveRequestsService.cancelMine(id, user.userId || user.id, user.companyId);
   }
 
   @Put(":id")
@@ -141,12 +153,14 @@ export class LeaveRequestsController {
     @Param("id") id: string,
     @Body() body: UpdateLeaveRequestBody,
     @CurrentUser() user: any,
+    @Access() access?: AccessContext,
   ) {
     const leaveRequest = await this.leaveRequestsService.update(
       id,
       body,
       user.userId || user.id,
       user.companyId,
+      access,
     );
     return leaveRequest;
   }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -16,6 +17,7 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -70,6 +72,11 @@ export class CreateSalaryComponentBody {
   @Min(0)
   @Max(10000)
   percentBasisPoints?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  countryKey?: string | null;
 }
 
 export class UpdateSalaryComponentBody {
@@ -98,6 +105,11 @@ export class UpdateSalaryComponentBody {
   percentBasisPoints?: number;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  countryKey?: string | null;
+
+  @IsOptional()
   @IsBoolean()
   isActive?: boolean;
 }
@@ -124,7 +136,27 @@ export class GeneratePayrollRunBody {
   notes?: string;
 }
 
+export class PayPayrollRunBody {
+  @IsOptional()
+  @IsString()
+  paymentAccountId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  date?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  reference?: string;
+}
+
 export class PostPayrollRunBody {
+  @IsOptional()
+  @IsNumber()
+  @Min(0.000001)
+  exchangeRate?: number;
+
   @IsOptional()
   @IsString()
   expenseAccountId?: string;
@@ -234,6 +266,11 @@ export class PayrollController {
   @RequirePermission("payroll.manage")
   @ResponseMessage("Payroll run generated")
   async generateRun(@CurrentUser() user: any, @Body() body: GeneratePayrollRunBody) {
+    if (body.overtimeByEmployeeId !== undefined) {
+      throw new BadRequestException(
+        "Manual overtime amounts are disabled; only approved overtime requests are included",
+      );
+    }
     return this.payroll.generateRun(user.companyId, user.id, body);
   }
 
@@ -255,6 +292,14 @@ export class PayrollController {
     @Body() body: PostPayrollRunBody,
   ) {
     return this.payroll.postRun(user.companyId, user.id, id, body);
+  }
+
+  @Post("runs/:id/pay")
+  @RequirePermission("payroll.post")
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage("Payroll run paid")
+  async payRun(@CurrentUser() user: any, @Param("id") id: string, @Body() body: PayPayrollRunBody) {
+    return this.payroll.payRun(user.companyId, user.id, id, body);
   }
 
   @Post("runs/:id/cancel")

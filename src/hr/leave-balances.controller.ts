@@ -22,6 +22,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 
 export class UpsertLeaveBalanceBody {
   @IsString()
@@ -64,10 +66,15 @@ export class LeaveBalancesController {
 @ApiOperation({ summary: "إنشاء upsert (العامة)" })
 
   @RequirePermission("people.manage_employees")
-  async upsert(@Body() body: UpsertLeaveBalanceBody, @CurrentUser() user: any) {
+  async upsert(
+    @Body() body: UpsertLeaveBalanceBody,
+    @CurrentUser() user: any,
+    @Access() access?: AccessContext,
+  ) {
     return this.leaveBalancesService.upsert(
       { ...body, companyId: user.companyId },
       user.companyId,
+      access,
     );
   }
 
@@ -84,11 +91,12 @@ export class LeaveBalancesController {
     @CurrentUser() user: any,
     @Query("employeeId") employeeId?: string,
     @Query("year") year?: string,
+    @Access() access?: AccessContext,
   ) {
     const parsedYear = year ? parseInt(year, 10) : undefined;
     const scope = await readableEmployee(user, LEAVE_READERS, this.attendance, employeeId);
     if (!scope) return [];
-    return this.leaveBalancesService.list(user.companyId, scope.employeeId, parsedYear);
+    return this.leaveBalancesService.list(user.companyId, scope.employeeId, parsedYear, access);
   }
 
   @Get(":id")
@@ -100,8 +108,8 @@ export class LeaveBalancesController {
 @ApiOperation({ summary: "عرض find One (id)", description: ":id" })
 
   @RequirePermission("people.view")
-  async findOne(@Param("id") id: string, @CurrentUser() user: any) {
-    const balance = await this.leaveBalancesService.findOne(id, user.companyId);
+  async findOne(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
+    const balance = await this.leaveBalancesService.findOne(id, user.companyId, access);
     if (!holdsAny(user, ...LEAVE_READERS) && balance.employee?.userId !== callerUserId(user)) {
       throw new NotFoundException("Leave balance not found");
     }
@@ -118,12 +126,18 @@ export class LeaveBalancesController {
 @ApiOperation({ summary: "تعديل replace (id)", description: ":id" })
 
   @RequirePermission("people.manage_employees")
-  async replace(@Param("id") id: string, @Body() body: UpsertLeaveBalanceBody, @CurrentUser() user: any) {
+  async replace(
+    @Param("id") id: string,
+    @Body() body: UpsertLeaveBalanceBody,
+    @CurrentUser() user: any,
+    @Access() access?: AccessContext,
+  ) {
     // Replace is modelled as upsert keyed by (employee, type, year); the id is
     // accepted for REST symmetry but the natural key drives persistence.
     return this.leaveBalancesService.upsert(
       { ...body, companyId: user.companyId },
       user.companyId,
+      access,
     );
   }
 
@@ -137,7 +151,11 @@ export class LeaveBalancesController {
 @ApiOperation({ summary: "حذف remove (id)", description: ":id" })
 
   @RequirePermission("people.manage_employees")
-  async remove(@Param("id") id: string, @CurrentUser() user: any) {
-    return this.leaveBalancesService.remove(id, user.companyId);
+  async remove(
+    @Param("id") id: string,
+    @CurrentUser() user: any,
+    @Access() access?: AccessContext,
+  ) {
+    return this.leaveBalancesService.remove(id, user.companyId, access);
   }
 }

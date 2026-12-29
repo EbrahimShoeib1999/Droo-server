@@ -148,7 +148,7 @@ export class WorkLocationsService {
     await this.loadOwned(companyId, locationId);
     const links = await this.prisma.employeeWorkLocation.findMany({
       where: { companyId, workLocationId: locationId },
-      include: { employee: { include: { user: { select: { id: true, email: true, name: true } } } } },
+      include: { employee: { omit: { salary: true }, include: { user: { select: { id: true, email: true, name: true } } } } },
     });
     return links.map((l) => ({ employeeId: l.employeeId, employee: l.employee }));
   }

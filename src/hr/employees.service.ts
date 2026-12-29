@@ -9,6 +9,8 @@ import {
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { PrismaService } from "../common/prisma.service.js";
 import { EntitlementService } from "../entitlements/entitlement.service.js";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, RoleSlug } from "@prisma/client";
 import { RoleAssignmentPolicy } from "../authorization/role-assignment.policy.js";
@@ -19,6 +21,8 @@ export class CreateEmployeeDto {
   companyId!: string;
   branchId?: string;
   departmentId?: string;
+  /** Department by name, the way the people screens send it. */
+  department?: string;
   employeeNumber!: string;
   jobTitle!: string;
   jobTitleAr?: string;
@@ -51,9 +55,17 @@ export class UpdateEmployeeDto {
   departmentId?: string;
   employmentStatus?: string;
   salary?: number;
+  /** Why the salary changed; kept with the salary history. */
+  salaryChangeReason?: string;
   currency?: string;
   phone?: string;
   address?: string;
+  /** Department by name, the way the people screens send it. */
+  department?: string;
+  workType?: string;
+  attendanceCheckMode?: string;
+  allowRemoteTimer?: boolean;
+  skills?: Array<{ name: string; level: number }>;
 }
 
 @Injectable()
@@ -63,6 +75,7 @@ export class EmployeesService {
     private readonly auditService: AuditService,
     private readonly entitlements: EntitlementService,
     @Optional() private readonly policy: RoleAssignmentPolicy = new RoleAssignmentPolicy(),
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
 
   /** The membership a hire asks for: employee with nothing extra by default. */
@@ -92,6 +105,64 @@ export class EmployeesService {
     });
   }
 
+  /** Salaries are whole minor units; anything else is a mistake worth refusing. */
+  /**
+   * The people screens name a department instead of picking an id, and nothing
+   * else creates departments, so the first employee of one brings it into being.
+   */
+  private async departmentIdFor(companyId: string, name: string | undefined): Promise<string | undefined> {
+    const trimmed = name?.trim();
+    if (!trimmed) return undefined;
+    const department = await this.prisma.department.upsert({
+      where: { companyId_name: { companyId, name: trimmed } },
+      update: { deletedAt: null },
+      create: { id: randomUUID(), companyId, name: trimmed },
+      select: { id: true },
+    });
+    return department.id;
+  }
+
+  private assertSalary(value: unknown) {
+    if (value === undefined || value === null) return;
+    if (!Number.isInteger(value) || (value as number) < 0) {
+      throw new BadRequestException("salary must be a non-negative whole number of minor units");
+    }
+  }
+
+  private async assertManager(companyId: string, managerId: string | null | undefined, employeeId?: string) {
+    if (!managerId) return;
+    if (managerId === employeeId) {
+      throw new BadRequestException("Employee cannot be their own manager");
+    }
+    const manager = await this.prisma.employee.findFirst({
+      where: { id: managerId, companyId, deletedAt: null },
+      select: { id: true, managerId: true },
+    });
+    if (!manager) throw new BadRequestException("Manager does not belong to the employee company");
+    // approvals walk up the reporting line, so it must not loop back
+    const seen = new Set<string>([managerId]);
+    let next = manager.managerId;
+    while (employeeId && next && !seen.has(next)) {
+      if (next === employeeId) {
+        throw new BadRequestException("This manager already reports to the employee");
+      }
+      seen.add(next);
+      next =
+        (await this.prisma.employee.findFirst({
+          where: { id: next, companyId },
+          select: { managerId: true },
+        }))?.managerId ?? null;
+    }
+  }
+
+  private async assertBranch(companyId: string, branchId: string | null | undefined) {
+    if (!branchId) return;
+    const branch = await this.prisma.branch.findUnique({ where: { id: branchId } });
+    if (!branch || branch.companyId !== companyId || branch.deletedAt) {
+      throw new BadRequestException("Branch does not belong to the employee company");
+    }
+  }
+
   /** Minimal, non-secret snapshot recorded in audit before/after payloads. */
   private employeeSnapshot(employee: any) {
     return {
@@ -109,7 +180,7 @@ export class EmployeesService {
    * until a reset), a membership in this company with the requested role, a
    * generated employee number and the employee row, all in one transaction.
    */
-  async invite(companyId: string, actorId: string, data: any) {
+  async invite(companyId: string, actorId: string, data: any, access?: AccessContext) {
     const email = String(data.email ?? "").trim().toLowerCase();
     if (!email || !email.includes("@")) {
       throw new BadRequestException("email is required to invite an employee");
@@ -149,29 +220,33 @@ export class EmployeesService {
         // together with the employee row.
         let departmentId = data.departmentId;
         if (!departmentId && data.department) {
-          const dept = await this.prisma.department.findFirst({
-            where: { companyId, name: String(data.department), deletedAt: null },
-            select: { id: true },
-          });
-          departmentId = dept?.id ?? undefined;
+          departmentId = await this.departmentIdFor(companyId, data.department);
         }
         return this.create(
           { ...data, userId: existingUser.id, companyId, departmentId },
           companyId,
           actorId,
           { reactivateMembership: membershipHere.status !== "ACTIVE" },
+          access,
         );
       }
       // No membership at all: attach the existing account to this company
       // (membership + employee) in one seat-checked transaction.
-      return this.attachExistingUser(existingUser.id, companyId, actorId, data);
+      return this.attachExistingUser(existingUser.id, companyId, actorId, data, access);
     }
 
     const company = await this.prisma.company.findUnique({
       where: { id: companyId, deletedAt: null },
-      select: { id: true, code: true, name: true },
+      select: { id: true, code: true, name: true, defaultCurrency: true },
     });
     if (!company) throw new NotFoundException("Company not found");
+    this.assertSalary(data.salary);
+    await this.assertManager(companyId, data.managerId);
+    await this.assertBranch(companyId, data.branchId);
+    await assertTenantRefs(companyId, [
+      { value: data.departmentId, model: this.prisma.department, label: "department", softDelete: true },
+      { value: data.workLocationId, model: this.prisma.workLocation, label: "work location" },
+    ]);
 
     const employeeNumber = await this.nextEmployeeNumber(companyId, company.code);
     const employmentStatus = String(data.employmentStatus ?? data.status ?? "ONBOARDING").toUpperCase();
@@ -181,12 +256,20 @@ export class EmployeesService {
       throw new BadRequestException("joiningDate is not a valid date");
     }
 
-    const department = data.department
-      ? await this.prisma.department.findFirst({
-          where: { companyId, name: String(data.department), deletedAt: null },
-          select: { id: true },
-        })
-      : null;
+    const namedDepartmentId = data.departmentId
+      ? undefined
+      : await this.departmentIdFor(companyId, data.department);
+
+    if (access && this.scopes) {
+      if (this.scopes.level(access, "people.employees") === "OWN") {
+        throw new NotFoundException("Record not found or not available to you");
+      }
+      await this.scopes.assertLocationInScope(access, {
+        branchId: data.branchId ?? null,
+        departmentId: namedDepartmentId ?? null,
+        country: data.country ?? null,
+      });
+    }
 
     // The account is created without a password, so the hire needs a one-time
     // setup link. Reuse PasswordResetToken: /auth/reset-password accepts it and
@@ -231,16 +314,42 @@ export class EmployeesService {
           jobTitle,
           firstName: data.firstName ?? null,
           lastName: data.lastName ?? null,
-          departmentId: department?.id ?? data.departmentId ?? null,
+          departmentId: data.departmentId ?? namedDepartmentId ?? null,
           branchId: data.branchId ?? null,
           joiningDate,
           employmentStatus: employmentStatus as any,
           workMode: (workMode as any) ?? null,
           workType: data.workType ?? null,
           phone: data.phone ?? null,
+          jobTitleAr: data.jobTitleAr ?? "",
+          managerId: data.managerId ?? null,
+          country: data.country ?? null,
+          salary: data.salary ?? null,
+          currency: data.currency ?? company.defaultCurrency ?? "SAR",
+          address: data.address ?? null,
+          workLocationId: data.workLocationId ?? null,
+          requireGps: data.requireGps ?? false,
+          mandatoryGps: data.mandatoryGps ?? false,
+          attendanceCheckMode: String(data.attendanceCheckMode ?? "FLEXIBLE").toUpperCase() as any,
+          allowRemoteTimer: data.allowRemoteTimer ?? false,
         },
         include: { user: { select: { id: true, email: true, name: true, nameAr: true } }, department: true },
       });
+
+      if (employee.salary !== null) {
+        await tx.employeeSalaryHistory.create({
+          data: {
+            companyId,
+            employeeId: employee.id,
+            previousSalary: null,
+            newSalary: employee.salary,
+            currency: employee.currency,
+            reason: "Starting salary",
+            changedById: actorId,
+            effectiveFrom: joiningDate,
+          },
+        });
+      }
 
       await tx.passwordResetToken.create({
         data: {
@@ -296,6 +405,7 @@ export class EmployeesService {
     requestingUserCompanyId: string,
     actorId?: string,
     options: { reactivateMembership?: boolean } = {},
+    access?: AccessContext,
   ) {
     // The user can only create employees in their own company
     if (data.companyId !== requestingUserCompanyId) {
@@ -357,6 +467,41 @@ export class EmployeesService {
       );
     }
 
+    // Resolve a named department before any scope decision so the destination is
+    // checked against the real department id, not a name.
+    let departmentId = data.departmentId;
+    if (!departmentId && data.department) {
+      departmentId = await this.departmentIdFor(data.companyId, data.department);
+    }
+
+    const existingEmployee = await this.prisma.employee.findFirst({
+      where: { userId: data.userId, companyId: data.companyId, deletedAt: null },
+      select: { id: true, userId: true, branchId: true, departmentId: true, country: true },
+    });
+
+    // Scope enforcement: the actor may only create an employee within their
+    // authorized data scope, and the destination branch/department/country must
+    // also be inside it. An existing employee is checked by user and location; a
+    // brand-new hire has no row yet, so the destination is checked directly.
+    if (access && this.scopes) {
+      if (existingEmployee) {
+        await this.scopes.assertEmployeeMoveInScope(access, existingEmployee, {
+          branchId: data.branchId ?? existingEmployee.branchId,
+          departmentId: departmentId ?? existingEmployee.departmentId,
+          country: data.country ?? existingEmployee.country,
+        });
+      } else {
+        if (this.scopes.level(access, "people.employees") === "OWN") {
+          throw new NotFoundException("Record not found or not available to you");
+        }
+        await this.scopes.assertLocationInScope(access, {
+          branchId: data.branchId ?? null,
+          departmentId: departmentId ?? null,
+          country: data.country ?? null,
+        });
+      }
+    }
+
     const existingByUser = await this.prisma.employee.findUnique({ where: { userId: data.userId } });
     if (existingByUser) {
       throw new ConflictException({
@@ -394,7 +539,7 @@ export class EmployeesService {
           userId: data.userId,
           companyId: data.companyId,
           branchId: data.branchId ?? null,
-          departmentId: data.departmentId ?? null,
+          departmentId: departmentId ?? null,
           employeeNumber,
           jobTitle: data.jobTitle,
           jobTitleAr: data.jobTitleAr ?? "",
@@ -418,7 +563,7 @@ export class EmployeesService {
           company: true, 
           branch: true, 
           department: true, 
-          manager: true 
+          manager: { omit: { salary: true } }
         },
       });
       const created = options.reactivateMembership && actorId
@@ -475,6 +620,7 @@ export class EmployeesService {
     companyId: string,
     actorId: string,
     data: any,
+    access?: AccessContext,
   ) {
     const company = await this.prisma.company.findUnique({
       where: { id: companyId, deletedAt: null },
@@ -506,11 +652,55 @@ export class EmployeesService {
 
     let departmentId = data.departmentId;
     if (!departmentId && data.department) {
-      const dept = await this.prisma.department.findFirst({
-        where: { companyId, name: String(data.department), deletedAt: null },
+      departmentId = await this.departmentIdFor(companyId, data.department);
+    }
+
+    await assertTenantRefs(companyId, [
+      {
+        value: departmentId,
+        model: this.prisma.department,
+        label: "department",
+        softDelete: true,
+      },
+      {
+        value: data.workLocationId,
+        model: this.prisma.workLocation,
+        label: "work location",
+      },
+    ]);
+
+    if (data.branchId) {
+      const branch = await this.prisma.branch.findUnique({
+        where: { id: data.branchId },
+      });
+      if (!branch || branch.companyId !== companyId || branch.deletedAt) {
+        throw new BadRequestException(
+          "Branch does not belong to the employee company",
+        );
+      }
+    }
+
+    if (data.managerId) {
+      const manager = await this.prisma.employee.findFirst({
+        where: { id: data.managerId, companyId, deletedAt: null },
         select: { id: true },
       });
-      departmentId = dept?.id ?? undefined;
+      if (!manager) {
+        throw new BadRequestException(
+          "Manager does not belong to the employee company",
+        );
+      }
+    }
+
+    if (access && this.scopes) {
+      if (this.scopes.level(access, "people.employees") === "OWN") {
+        throw new NotFoundException("Record not found or not available to you");
+      }
+      await this.scopes.assertLocationInScope(access, {
+        branchId: data.branchId ?? null,
+        departmentId: departmentId ?? null,
+        country: data.country ?? null,
+      });
     }
 
     const employeeNumber = await this.nextEmployeeNumber(
@@ -598,39 +788,62 @@ export class EmployeesService {
     }
   }
 
-  async findAll(companyId: string) {
-    return this.prisma.employee.findMany({
-      where: { companyId, deletedAt: null },
+  async findAll(companyId: string, access?: AccessContext) {
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "people.employees", "userId")
+      : null;
+    const baseWhere = { companyId, deletedAt: null };
+    const where = scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere;
+    const employees = await this.prisma.employee.findMany({
+      where,
       include: { 
         user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true, memberships: { select: { role: true, status: true } } } },
         company: true, 
         branch: true, 
         department: true, 
-        manager: true,
-        workLocations: { include: { workLocation: true } }
+        manager: { omit: { salary: true } },
+        workLocations: { include: { workLocation: true } },
+        skills: { select: { name: true, level: true }, orderBy: { level: "desc" } }
       },
     });
+    return employees.map((employee) =>
+      employee.manager && employee.manager.companyId !== employee.companyId
+        ? { ...employee, manager: null }
+        : employee,
+    );
   }
 
-  async findOne(id: string, companyId: string) {
+  async findOne(id: string, companyId: string, access?: AccessContext) {
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "people.employees", "userId")
+      : null;
+    const baseWhere = { id, companyId };
+    const where = scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere;
     const employee = await this.prisma.employee.findFirst({
-      where: { id, companyId },
+      where,
       include: { 
         user: { select: { id: true, email: true, name: true, nameAr: true, avatar: true, isPlatformAdmin: true, platformRole: true, createdAt: true, updatedAt: true, memberships: { select: { role: true, status: true } } } },
         company: true, 
         branch: true, 
         department: true, 
-        manager: true,
-        workLocations: { include: { workLocation: true } }
+        manager: { omit: { salary: true } },
+        workLocations: { include: { workLocation: true } },
+        skills: { select: { name: true, level: true }, orderBy: { level: "desc" } }
       },
     });
     if (!employee || employee.deletedAt) {
       throw new NotFoundException("Employee not found");
     }
-    return employee;
+    return {
+      ...employee,
+      manager:
+        employee.manager?.companyId === employee.companyId
+          ? employee.manager
+          : null,
+    };
   }
 
-  async update(id: string, data: UpdateEmployeeDto, companyId: string, actorId?: string) {
+  async update(id: string, data: UpdateEmployeeDto, companyId: string, actorId?: string, access?: AccessContext) {
     const employee = await this.prisma.employee.findFirst({
       where: { id, companyId },
     });
@@ -638,29 +851,40 @@ export class EmployeesService {
       throw new NotFoundException("Employee not found");
     }
 
-    if (data.branchId) {
-      const branch = await this.prisma.branch.findUnique({
-        where: { id: data.branchId },
-      });
-      if (!branch || branch.companyId !== companyId || branch.deletedAt) {
-        throw new BadRequestException("Branch does not belong to the employee company");
-      }
+    // Scope enforcement: the actor may only update an employee within their
+    // authorized data scope, and any branch/department/country reassignment must
+    // stay inside that scope.
+    const requestedDepartmentId =
+      data.departmentId !== undefined
+        ? data.departmentId
+        : data.department?.trim()
+          ? await this.departmentIdFor(companyId, data.department)
+          : undefined;
+    if (access && this.scopes) {
+      await this.scopes.assertEmployeeMoveInScope(
+        access,
+        employee,
+        {
+          branchId: data.branchId === undefined ? employee.branchId : data.branchId,
+          departmentId: requestedDepartmentId === undefined ? employee.departmentId : requestedDepartmentId,
+          country: data.country === undefined ? employee.country : data.country,
+        },
+      );
     }
 
-    if (data.managerId) {
-      if (data.managerId === id) {
-        throw new BadRequestException("Employee cannot be their own manager");
-      }
-      const manager = await this.prisma.employee.findFirst({
-        where: { id: data.managerId, companyId, deletedAt: null },
-      });
-      if (!manager) {
-        throw new BadRequestException("Manager does not belong to the employee company");
-      }
+    this.assertSalary(data.salary);
+    await this.assertBranch(companyId, data.branchId);
+    await this.assertManager(companyId, data.managerId, id);
+
+    if (requestedDepartmentId) {
+      await assertTenantRefs(companyId, [
+        { value: requestedDepartmentId, model: this.prisma.department, label: "department", softDelete: true },
+      ]);
     }
+    const skills = data.skills === undefined ? undefined : this.normalizeSkills(data.skills);
 
     const before = this.employeeSnapshot(employee);
-    const updated = await this.prisma.employee.update({
+    const apply = (db: Pick<PrismaService, "employee">) => db.employee.update({
       where: { id },
       data: {
         ...(data.jobTitle !== undefined && { jobTitle: data.jobTitle }),
@@ -672,7 +896,12 @@ export class EmployeesService {
         ...(data.country !== undefined && { country: data.country ?? null }),
         ...(data.workMode !== undefined && { workMode: (data.workMode as any) ?? null }),
         ...(data.branchId !== undefined && { branchId: data.branchId ?? null }),
-        ...(data.departmentId !== undefined && { departmentId: data.departmentId ?? null }),
+        ...(requestedDepartmentId !== undefined && { departmentId: requestedDepartmentId || null }),
+        ...(data.workType !== undefined && { workType: data.workType ?? null }),
+        ...(data.attendanceCheckMode !== undefined && {
+          attendanceCheckMode: data.attendanceCheckMode.toUpperCase(),
+        }),
+        ...(data.allowRemoteTimer !== undefined && { allowRemoteTimer: data.allowRemoteTimer }),
         ...(data.employmentStatus !== undefined && { employmentStatus: data.employmentStatus as any }),
         ...(data.salary !== undefined && { salary: data.salary }),
         ...(data.currency !== undefined && { currency: data.currency }),
@@ -680,6 +909,37 @@ export class EmployeesService {
         ...(data.address !== undefined && { address: data.address }),
       } as any,
     });
+    const payChanged =
+      (data.salary !== undefined && data.salary !== employee.salary) ||
+      (data.currency !== undefined && data.currency !== employee.currency);
+    const updated =
+      payChanged || skills
+        ? await this.prisma.$transaction(async (tx) => {
+            const row = await apply(tx as never);
+            if (payChanged) {
+              await tx.employeeSalaryHistory.create({
+                data: {
+                  companyId,
+                  employeeId: id,
+                  previousSalary: employee.salary,
+                  newSalary: row.salary,
+                  currency: row.currency,
+                  reason: data.salaryChangeReason?.trim() || null,
+                  changedById: actorId ?? "system",
+                },
+              });
+            }
+            if (skills) {
+              await tx.employeeSkill.deleteMany({ where: { employeeId: id, companyId } });
+              if (skills.length > 0) {
+                await tx.employeeSkill.createMany({
+                  data: skills.map((skill) => ({ ...skill, companyId, employeeId: id })),
+                });
+              }
+            }
+            return row;
+          })
+        : await apply(this.prisma);
     await this.auditService.log({
       companyId,
       actorUserId: actorId ?? "system",
@@ -692,12 +952,34 @@ export class EmployeesService {
     return updated;
   }
 
-  async remove(id: string, companyId: string, actorId?: string) {
+  private normalizeSkills(skills: Array<{ name: string; level: number }>) {
+    const byKey = new Map<string, { name: string; nameKey: string; level: number }>();
+    for (const skill of skills) {
+      const name = String(skill?.name ?? "").trim().replace(/\s+/g, " ");
+      if (!name || name.length > 80) {
+        throw new BadRequestException("A skill name must contain 1 to 80 characters");
+      }
+      if (!Number.isInteger(skill.level) || skill.level < 0 || skill.level > 100) {
+        throw new BadRequestException("A skill level must be between 0 and 100");
+      }
+      const nameKey = name.toLowerCase();
+      if (byKey.has(nameKey)) throw new BadRequestException(`Skill "${name}" is listed twice`);
+      byKey.set(nameKey, { name, nameKey, level: skill.level });
+    }
+    return [...byKey.values()];
+  }
+
+  async remove(id: string, companyId: string, actorId?: string, access?: AccessContext) {
     const employee = await this.prisma.employee.findFirst({
       where: { id, companyId },
     });
     if (!employee || employee.deletedAt) {
       throw new NotFoundException("Employee not found");
+    }
+
+    // Scope enforcement: the actor may only remove an employee within their authorized data scope.
+    if (access && this.scopes) {
+      await this.scopes.assertInScope(access, "people.employees", "userId", employee.userId);
     }
 
     const removed = await this.prisma.employee.update({

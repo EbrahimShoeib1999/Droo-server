@@ -3,7 +3,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
+import { ScopeService } from "../authorization/scope.service.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { TaskValidationService } from "./tasks-validator.service.js";
@@ -52,6 +55,7 @@ export function mapTaskToResponse(task: any) {
     projectId: task.projectId ?? undefined,
     serviceItemId: task.serviceItemId ?? undefined,
     tags: Array.isArray(task.tags) ? task.tags : [],
+    requiredSkills: task.requiredSkills ?? [],
     dueDate: task.dueDate instanceof Date ? task.dueDate.toISOString() : task.dueDate,
     startDate: task.startDate instanceof Date ? task.startDate.toISOString() : task.startDate,
     completedAt: task.completedAt instanceof Date ? task.completedAt.toISOString() : task.completedAt,
@@ -82,19 +86,35 @@ export function mapTaskToResponse(task: any) {
   };
 }
 
+function cleanSkills(skills: readonly string[] | undefined): string[] {
+  const byKey = new Map<string, string>();
+  for (const skill of skills ?? []) {
+    const name = skill.trim().replace(/\s+/g, " ");
+    if (name && !byKey.has(name.toLowerCase())) byKey.set(name.toLowerCase(), name);
+  }
+  return [...byKey.values()];
+}
+
 @Injectable()
 export class TasksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly validator: TaskValidationService,
-    private readonly auditService: AuditService
+    private readonly auditService: AuditService,
+    @Optional() private readonly scopes?: ScopeService,
   ) {}
 
-  async findAll(companyId: string, filter?: TaskFilterDto) {
+  async findAll(companyId: string, filter?: TaskFilterDto, access?: AccessContext) {
     const where: any = {
       companyId,
       deletedAt: null,
     };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "tasks.tasks", "assigneeId")
+      : null;
+    if (scopeWhere) {
+      where.AND = [scopeWhere];
+    }
 
     if (filter?.status?.length) {
       where.status = { in: filter.status };
@@ -186,9 +206,13 @@ export class TasksService {
     };
   }
 
-  async findOne(companyId: string, id: string) {
+  async findOne(companyId: string, id: string, access?: AccessContext) {
+    const baseWhere = { id, companyId, deletedAt: null };
+    const scopeWhere = access && this.scopes
+      ? await this.scopes.where(access, "tasks.tasks", "assigneeId")
+      : null;
     const task = await this.prisma.departmentTask.findFirst({
-      where: { id, companyId, deletedAt: null },
+      where: scopeWhere ? { AND: [baseWhere, scopeWhere] } : baseWhere,
       include: {
         assignee: true,
         reporter: true,
@@ -213,6 +237,82 @@ export class TasksService {
     }
 
     return mapTaskToResponse(task);
+  }
+
+  /**
+   * Who should take a task that needs these skills: most skills covered first,
+   * then the higher average level, then the lighter open workload. A suggestion
+   * only; whoever assigns the task can pick anybody.
+   */
+  async suggestAssignees(companyId: string, requested: string[]) {
+    const required = cleanSkills(requested);
+    if (required.length === 0) return { requiredSkills: [], suggestions: [] };
+    const keys = required.map((skill) => skill.toLowerCase());
+    const employees = await this.prisma.employee.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        employmentStatus: "ACTIVE",
+        skills: { some: { nameKey: { in: keys } } },
+        user: { memberships: { is: { companyId, status: "ACTIVE" } } },
+      },
+      select: {
+        id: true,
+        userId: true,
+        jobTitle: true,
+        user: { select: { name: true, nameAr: true, avatar: true } },
+        skills: { where: { nameKey: { in: keys } }, select: { name: true, nameKey: true, level: true } },
+      },
+    });
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const userIds = employees.map((employee) => employee.userId);
+    const [workload, onLeave] = await Promise.all([
+      this.prisma.departmentTask.groupBy({
+        by: ["assigneeId"],
+        where: { companyId, deletedAt: null, status: { not: "done" }, assigneeId: { in: userIds } },
+        _count: { _all: true },
+      }),
+      this.prisma.leaveRequest.findMany({
+        where: {
+          companyId,
+          employeeId: { in: employees.map((employee) => employee.id) },
+          status: "APPROVED",
+          startDate: { lt: new Date(today.getTime() + 86400000) },
+          endDate: { gte: today },
+        },
+        select: { employeeId: true },
+      }),
+    ]);
+    const openByUser = new Map(workload.map((row) => [row.assigneeId, row._count._all]));
+    const away = new Set(onLeave.map((row) => row.employeeId));
+    const suggestions = employees
+      .map((employee) => {
+        const held = new Set(employee.skills.map((skill) => skill.nameKey));
+        return {
+          userId: employee.userId,
+          employeeId: employee.id,
+          name: employee.user.name,
+          nameAr: employee.user.nameAr,
+          avatar: employee.user.avatar,
+          jobTitle: employee.jobTitle,
+          matchedSkills: employee.skills.map(({ name, level }) => ({ name, level })),
+          missingSkills: required.filter((skill) => !held.has(skill.toLowerCase())),
+          averageLevel: Math.round(
+            employee.skills.reduce((sum, skill) => sum + skill.level, 0) / employee.skills.length,
+          ),
+          openTasks: openByUser.get(employee.userId) ?? 0,
+          onLeave: away.has(employee.id),
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(a.onLeave) - Number(b.onLeave) ||
+          a.missingSkills.length - b.missingSkills.length ||
+          b.averageLevel - a.averageLevel ||
+          a.openTasks - b.openTasks,
+      )
+      .slice(0, 10);
+    return { requiredSkills: required, suggestions };
   }
 
   async create(companyId: string, userId: string, dto: CreateTaskDto) {
@@ -255,6 +355,7 @@ export class TasksService {
         projectId: dto.projectId || null,
         serviceItemId: dto.serviceItemId || null,
         tags: Array.isArray(dto.tags) ? dto.tags : [],
+        requiredSkills: cleanSkills(dto.requiredSkills),
         dueDate: dto.dueDate ? new Date(dto.dueDate) : null,
         startDate: dto.startDate ? new Date(dto.startDate) : null,
         completedAt,
@@ -409,6 +510,7 @@ export class TasksService {
     if (dto.projectId !== undefined) updateData.projectId = dto.projectId || null;
     if (dto.serviceItemId !== undefined) updateData.serviceItemId = dto.serviceItemId || null;
     if (dto.tags !== undefined) updateData.tags = dto.tags;
+    if (dto.requiredSkills !== undefined) updateData.requiredSkills = cleanSkills(dto.requiredSkills);
     if (dto.dueDate !== undefined) updateData.dueDate = dto.dueDate ? new Date(dto.dueDate) : null;
     if (dto.startDate !== undefined) updateData.startDate = dto.startDate ? new Date(dto.startDate) : null;
 

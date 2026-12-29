@@ -7,6 +7,7 @@ import { AppModule } from "../src/app.module";
 import { configureApp } from "../src/app-setup";
 import { PrismaService } from "../src/common/prisma.service";
 import { loadEnv } from "../src/config/env";
+import { assertSafeToWrite } from "../src/common/db-safety";
 
 const describeSafe = loadEnv().NODE_ENV === "production" ? describe.skip : describe;
 
@@ -49,6 +50,10 @@ describeSafe("HR Gaps (e2e) — Leave Balances & Attendance Late Policies", () =
     configureApp(app);
     await app.init();
     prisma = app.get(PrismaService);
+    await assertSafeToWrite(async () => {
+      const rows = await prisma.$queryRawUnsafe<Array<{ db: string }>>("SELECT current_database() AS db");
+      return rows[0].db;
+    });
 
     const a = await registerAndLogin();
     token = a.token;
@@ -186,8 +191,10 @@ describeSafe("HR Gaps (e2e) — Leave Balances & Attendance Late Policies", () =
     });
 
     it("rejects a leave request exceeding the remaining balance", async () => {
-      // Remaining is 6 days (10 - 4 used). Request 8 days -> 400.
-      const start = new Date();
+      // Remaining is 6 days (10 - 4 used). Request 8 days -> 400. Another month
+      // of the same year, so the dates never overlap the approved request above.
+      const now = new Date();
+      const start = new Date(Date.UTC(now.getFullYear(), (now.getMonth() + 6) % 12, 5));
       const end = new Date(start.getTime() + 7 * 86400000);
       await request(app.getHttpServer())
         .post("/api/v1/hr/leave-requests")
@@ -226,8 +233,8 @@ describeSafe("HR Gaps (e2e) — Leave Balances & Attendance Late Policies", () =
     it("computes late minutes from the configured start time", async () => {
       const date = new Date();
       date.setHours(0, 0, 0, 0);
-      const checkIn = new Date(date);
-      checkIn.setHours(8, 30, 0, 0); // 30 min after 08:00 start
+      const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const checkIn = new Date(`${day}T08:30:00+03:00`);
 
       const res = await request(app.getHttpServer())
         .post("/api/v1/hr/attendance")
@@ -255,8 +262,8 @@ describeSafe("HR Gaps (e2e) — Leave Balances & Attendance Late Policies", () =
       const date = new Date();
       date.setDate(date.getDate() + 1);
       date.setHours(0, 0, 0, 0);
-      const checkIn = new Date(date);
-      checkIn.setHours(9, 15, 0, 0); // 15 min after 09:00, minus 10 grace = 5 late
+      const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const checkIn = new Date(`${day}T09:15:00+03:00`);
 
       const res = await request(app.getHttpServer())
         .post("/api/v1/hr/attendance")

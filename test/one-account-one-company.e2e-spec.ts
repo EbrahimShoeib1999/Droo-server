@@ -50,9 +50,9 @@ describe("Phase 4.3 â€” One Account = One Company Integration Tests", () =>
     const result = await prisma.$queryRawUnsafe<{ current_database: string }[]>(
       "SELECT current_database() AS current_database",
     );
-    if (result[0]?.current_database !== "darrow_dev") {
+    if (result[0]?.current_database !== (process.env.E2E_EXPECTED_DB ?? "darrow_dev")) {
       throw new Error(
-        `Unexpected database target: ${result[0]?.current_database}. Expected darrow_dev.`,
+        `Unexpected database target: ${result[0]?.current_database}. Expected ${process.env.E2E_EXPECTED_DB ?? "darrow_dev"}.`,
       );
     }
   });

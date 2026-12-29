@@ -48,18 +48,24 @@ export class AuthorizationService {
     const company = row.company;
     const isOwner = Boolean(company && company.ownerId === row.userId);
     const customRole = row.customRole;
-    const roleKind = customRole && !customRole.deletedAt ? "custom" : "system";
+    const hasCustomRole = Boolean(row.customRoleId);
+    const validCustomRole = Boolean(customRole && !customRole.deletedAt);
+    const roleKind = hasCustomRole ? "custom" : "system";
 
-    const permissions = effectivePermissions({
-      role: row.role,
-      customRole: customRole && !customRole.deletedAt ? customRole : null,
-      customPermissions: row.customPermissions ?? [],
-      portalAccess: row.portalAccess,
-      portalSubRoles: row.portalSubRoles,
-    });
+    const permissions =
+      hasCustomRole && !validCustomRole
+        ? new Set<string>()
+        : effectivePermissions({
+            role: row.role,
+            customRole: validCustomRole ? customRole : null,
+            customPermissions: row.customPermissions ?? [],
+            customPermissionDenials: row.customPermissionDenials ?? [],
+            portalAccess: row.portalAccess,
+            portalSubRoles: row.portalSubRoles,
+          });
 
     const scopes: Record<string, ScopeLevel> = {};
-    if (customRole && !customRole.deletedAt) {
+    if (validCustomRole) {
       const explicit = new Map(
         (customRole.scopes as { resource: string; level: string }[]).map((s) => [
           s.resource,
@@ -69,6 +75,8 @@ export class AuthorizationService {
       for (const resource of Object.keys(SCOPE_CATALOG)) {
         scopes[resource] = explicit.get(resource) ?? "OWN";
       }
+    } else if (hasCustomRole) {
+      for (const resource of Object.keys(SCOPE_CATALOG)) scopes[resource] = "OWN";
     } else {
       const roleLookup = (row.role as string).toLowerCase();
       for (const [resource, entry] of Object.entries(SCOPE_CATALOG)) {
@@ -91,7 +99,7 @@ export class AuthorizationService {
       companyId: row.companyId,
       membershipId: row.id,
       isOwner,
-      role: { kind: roleKind, slug: row.role, customRoleId: customRole?.id ?? null },
+      role: { kind: roleKind, slug: row.role, customRoleId: row.customRoleId ?? null },
       permissions,
       scopes,
       branchIds,

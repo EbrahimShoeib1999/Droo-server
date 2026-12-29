@@ -1,4 +1,5 @@
 import { ForbiddenException,
+  Delete,
   Body,
   Controller,
   Get,
@@ -13,6 +14,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiR
 import {
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEnum,
   IsNumber,
   IsOptional,
@@ -30,6 +32,8 @@ import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
 import { RequireModule } from "../entitlements/require-module.decorator.js";
 import { RequirePermission } from "../auth/decorators/require-permission.decorator.js";
 import { CurrentUser } from "../auth/decorators/current-user.decorator.js";
+import { Access } from "../authorization/access.decorator.js";
+import type { AccessContext } from "../authorization/authorization.service.js";
 import { ResponseMessage } from "../common/decorators/response-message.decorator.js";
 
 export class ActionBody {
@@ -38,7 +42,7 @@ export class ActionBody {
 
   @IsOptional()
   @IsNumber()
-  @Min(1)
+  @Min(0.25)
   deductionDays?: number | null;
 
   @IsOptional()
@@ -88,6 +92,10 @@ export class CreateLatenessPolicyBody {
   @IsOptional()
   @IsString()
   period?: string;
+
+  @IsOptional()
+  @IsDateString()
+  effectiveFrom?: string;
 
   @IsArray()
   @ValidateNested({ each: true })
@@ -145,6 +153,10 @@ export class UpdateLatenessPolicyBody {
   @IsArray()
   @IsString({ each: true })
   appliesToDepartments?: string[];
+
+  @IsOptional()
+  @IsDateString()
+  effectiveFrom?: string;
 
   @IsOptional()
   @IsArray()
@@ -345,9 +357,10 @@ export class LatenessController {
     @CurrentUser() user: any,
     @Query("status") status?: string,
     @Query("mine") mine?: string,
+    @Access() access?: AccessContext,
   ) {
     const ownOnly = mine === "true" || !holdsAny(user, "people.view_lateness");
-    return this.cases.list(user.companyId, status, ownOnly ? callerUserId(user) : undefined);
+    return this.cases.list(user.companyId, status, ownOnly ? callerUserId(user) : undefined, access);
   }
 
   @Get("cases/:id")
@@ -394,12 +407,28 @@ export class LatenessController {
 @ApiOperation({ summary: "إنشاء evaluate Monthly (evaluate/:periodKey)", description: "evaluate/:periodKey" })
 @ApiOperation({ summary: "إنشاء evaluate Monthly (evaluate/:periodKey)", description: "evaluate/:periodKey" })
 
-  @RequirePermission("people.manage_employees")
-  @ResponseMessage("Monthly evaluation triggered")
+  @RequirePermission("people.evaluate_lateness")
+  @ResponseMessage("Monthly evaluation completed")
   async evaluateMonthly(
     @Param("periodKey") periodKey: string,
     @CurrentUser() user: any,
+    @Query("employeeId") employeeId?: string,
   ) {
-    return this.cases.evaluateMonthly(user.companyId, periodKey, user.id);
+    return this.cases.evaluateMonthly(user.companyId, periodKey, user.id, employeeId);
+  }
+
+  @Get("report/:periodKey")
+  @ApiOperation({ summary: "Late minutes and deduction cases per employee for a month" })
+  @RequirePermission("people.view_lateness")
+  async monthlyReport(@Param("periodKey") periodKey: string, @CurrentUser() user: any) {
+    return this.cases.monthlyReport(user.companyId, periodKey);
+  }
+
+  @Delete("policies/:id")
+  @ApiOperation({ summary: "Delete a lateness policy that has no cases" })
+  @RequirePermission("people.manage_lateness_policies")
+  @ResponseMessage("Lateness policy deleted")
+  async deletePolicy(@Param("id") id: string, @CurrentUser() user: any) {
+    return this.policies.remove(user.companyId, user.id, id);
   }
 }

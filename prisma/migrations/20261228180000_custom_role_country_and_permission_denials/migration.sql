@@ -1,0 +1,4 @@
+ALTER TYPE "ScopeLevel" ADD VALUE IF NOT EXISTS 'COUNTRY';
+
+ALTER TABLE "CompanyMembership"
+ADD COLUMN "customPermissionDenials" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

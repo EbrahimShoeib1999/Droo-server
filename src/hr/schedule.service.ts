@@ -7,6 +7,7 @@ import { PrismaService } from "../common/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { Prisma, ScheduleMode, ThresholdMode, ThresholdActionKind } from "@prisma/client";
 import { assertTenantRefs } from "../common/tenant-refs.js";
+import { findScheduleAssignment } from "./schedule-resolver.js";
 
 interface ScheduleValues {
   startTime: string;
@@ -103,6 +104,17 @@ export class UpdateScheduleAssignmentDto {
   reason!: string;
 }
 
+/**
+ * Adds an entry to a JSON history column. The old writer sent `{ push: [...] }`,
+ * which only means "append" for scalar lists: on a JSON column it replaced the
+ * whole history with that object, so rows written that way are read back too.
+ */
+function appendLog(current: unknown, entry: Prisma.InputJsonObject): Prisma.InputJsonValue {
+  const pushed = (current as { push?: unknown } | null)?.push;
+  const history = Array.isArray(current) ? current : Array.isArray(pushed) ? pushed : [];
+  return [...history, entry] as Prisma.InputJsonValue;
+}
+
 @Injectable()
 export class ScheduleTemplatesService {
   constructor(
@@ -175,10 +187,10 @@ export class ScheduleTemplatesService {
     const presets = [
       {
         key: "office",
-        id: "preset_office_default",
-        name: "Office (13:00–20:00)",
+        id: `preset_office_${companyId}`,
+        name: "Office (12:00–20:00)",
         values: {
-          startTime: "13:00",
+          startTime: "12:00",
           endTime: "20:00",
           workingDays: [0, 1, 2, 3, 4],
           breakMinutes: 0,
@@ -193,8 +205,8 @@ export class ScheduleTemplatesService {
       },
       {
         key: "online",
-        id: "preset_online_default",
-        name: "Online / Freelancer (11:00–19:00)",
+        id: `preset_online_${companyId}`,
+        name: "Remote (11:00–19:00)",
         values: {
           startTime: "11:00",
           endTime: "19:00",
@@ -246,7 +258,7 @@ export class ScheduleTemplatesService {
         name: dto.name,
         description: dto.description ?? null,
         mode: dto.mode,
-        startTime: dto.startTime ?? "13:00",
+        startTime: dto.startTime ?? "12:00",
         endTime: dto.endTime ?? "20:00",
         workingDays: dto.workingDays ?? [0, 1, 2, 3, 4],
         breakMinutes: dto.breakMinutes ?? 0,
@@ -305,15 +317,12 @@ export class ScheduleTemplatesService {
       version: current.version + 1,
       updatedBy: actorId,
       updatedAt: new Date(),
-      changeLog: {
-        ...(current.changeLog as Prisma.JsonObject),
-        push: [{
-          at: new Date().toISOString(),
-          by: actorId,
-          reason: reason.trim() || "—",
-          summary: `v${current.version + 1}: ${dto.name ?? current.name} (${dto.startTime ?? current.startTime}–${dto.endTime ?? current.endTime})`,
-        }],
-      },
+      changeLog: appendLog(current.changeLog, {
+        at: new Date().toISOString(),
+        by: actorId,
+        reason: reason.trim() || "—",
+        summary: `v${current.version + 1}: ${dto.name ?? current.name} (${dto.startTime ?? current.startTime}–${dto.endTime ?? current.endTime})`,
+      }),
     };
 
     const updated = await this.prisma.scheduleTemplate.update({ where: { id }, data });
@@ -327,21 +336,19 @@ export class ScheduleTemplatesService {
   }
 
   async setActive(companyId: string, actorId: string, id: string, isActive: boolean, reason: string) {
-    await this.get(companyId, id);
+    const current = await this.get(companyId, id);
     const updated = await this.prisma.scheduleTemplate.update({
       where: { id },
       data: {
         isActive,
         updatedBy: actorId,
         updatedAt: new Date(),
-        changeLog: {
-          push: [{
-            at: new Date().toISOString(),
-            by: actorId,
-            reason: reason.trim() || "—",
-            summary: isActive ? "Re-activated" : "Deactivated",
-          }],
-        },
+        changeLog: appendLog(current.changeLog, {
+          at: new Date().toISOString(),
+          by: actorId,
+          reason: reason.trim() || "—",
+          summary: isActive ? "Re-activated" : "Deactivated",
+        }),
       },
     });
     await this.auditService.record(companyId, actorId, {
@@ -364,7 +371,7 @@ export class ScheduleAssignmentsService {
   async list(companyId: string) {
     return this.prisma.scheduleAssignment.findMany({
       where: { companyId },
-      include: { template: true, employee: true },
+      include: { template: true, employee: { omit: { salary: true } } },
       orderBy: { effectiveFrom: "desc" },
     });
   }
@@ -372,7 +379,7 @@ export class ScheduleAssignmentsService {
   async get(companyId: string, id: string) {
     const assignment = await this.prisma.scheduleAssignment.findFirst({
       where: { id, companyId },
-      include: { template: true, employee: true },
+      include: { template: true, employee: { omit: { salary: true } } },
     });
     if (!assignment) throw new NotFoundException("Schedule assignment not found");
     return assignment;
@@ -479,7 +486,7 @@ export class ScheduleAssignmentsService {
           reason: dto.reason ?? "Initial assignment",
         }],
       },
-      include: { template: true, employee: true },
+      include: { template: true, employee: { omit: { salary: true } } },
     });
 
     await this.auditService.record(companyId, actorId, {
@@ -536,16 +543,14 @@ export class ScheduleAssignmentsService {
         reason: dto.reason,
         updatedBy: actorId,
         updatedAt: new Date(),
-        audit: {
-          push: [{
-            at: new Date().toISOString(),
-            by: actorId,
-            action: "updated",
-            reason: dto.reason,
-          }],
-        },
+        audit: appendLog(assignment.audit, {
+          at: new Date().toISOString(),
+          by: actorId,
+          action: "updated",
+          reason: dto.reason,
+        }),
       },
-      include: { template: true, employee: true },
+      include: { template: true, employee: { omit: { salary: true } } },
     });
 
     await this.auditService.record(companyId, actorId, {
@@ -558,7 +563,7 @@ export class ScheduleAssignmentsService {
   }
 
   async deactivate(companyId: string, actorId: string, id: string, reason: string) {
-    await this.get(companyId, id);
+    const current = await this.get(companyId, id);
     const updated = await this.prisma.scheduleAssignment.update({
       where: { id },
       data: {
@@ -566,14 +571,12 @@ export class ScheduleAssignmentsService {
         effectiveTo: new Date(),
         updatedBy: actorId,
         updatedAt: new Date(),
-        audit: {
-          push: [{
-            at: new Date().toISOString(),
-            by: actorId,
-            action: "deactivated",
-            reason: reason.trim() || "—",
-          }],
-        },
+        audit: appendLog(current.audit, {
+          at: new Date().toISOString(),
+          by: actorId,
+          action: "deactivated",
+          reason: reason.trim() || "—",
+        }),
       },
     });
     await this.auditService.record(companyId, actorId, {
@@ -586,20 +589,22 @@ export class ScheduleAssignmentsService {
   }
 
   // Resolve effective assignment for employee on date
-  async resolveAssignment(companyId: string, employeeId: string, department: string | undefined, dateIso: string) {
+  async resolveAssignment(
+    companyId: string,
+    employeeId: string,
+    department: string | undefined | ReadonlyArray<string | null | undefined>,
+    dateIso: string,
+  ) {
     const assignments = await this.prisma.scheduleAssignment.findMany({
       where: { companyId, status: "active" },
       include: { template: true },
+      orderBy: { effectiveFrom: "desc" },
     });
-
-    for (const a of assignments) {
-      const aFrom = a.effectiveFrom.toISOString().slice(0, 10);
-      const aTo = a.effectiveTo ? a.effectiveTo.toISOString().slice(0, 10) : "9999-12-31";
-      if (dateIso < aFrom || dateIso > aTo) continue;
-
-      if (a.scope === "employee" && a.employeeId === employeeId) return a;
-      if (a.scope === "group" && a.department && department === a.department) return a;
-    }
-    return null;
+    return findScheduleAssignment(
+      assignments,
+      employeeId,
+      typeof department === "string" || department === undefined ? [department] : department,
+      dateIso,
+    );
   }
 }

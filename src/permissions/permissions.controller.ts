@@ -9,7 +9,7 @@ import {
   Post,
   UseGuards,
 } from "@nestjs/common";
-import { IsArray, IsOptional, IsString } from "class-validator";
+import { IsArray, IsNotEmpty, IsOptional, IsString } from "class-validator";
 import { PermissionsService, ALL_ROLE_SLUGS } from "./permissions.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
@@ -39,6 +39,72 @@ export class ValidateScopeBody {
   permissionAtom?: string;
 }
 
+export class CreateCustomRoleBody {
+  @IsString()
+  @IsNotEmpty()
+  nameAr!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  nameEn!: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  permissions?: string[];
+
+  @IsOptional()
+  @IsArray()
+  scopes?: Array<{ resource: string; level: string }>;
+}
+
+export class UpdateCustomRoleBody {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  nameAr?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  nameEn?: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  permissions?: string[];
+
+  @IsOptional()
+  @IsArray()
+  scopes?: Array<{ resource: string; level: string }>;
+}
+
+export class AssignCustomRoleBody {
+  @IsOptional()
+  @IsString()
+  customRoleId?: string | null;
+}
+
+export class UpdateMemberPermissionsBody {
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  grants?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  denials?: string[];
+}
+
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller("permissions")
 export class PermissionsController {
@@ -50,6 +116,72 @@ export class PermissionsController {
   @ResponseMessage("Permissions listed")
   async listPermissions() {
     return this.permissionsService.listPermissions();
+  }
+
+  @Get("custom-roles")
+  @RequirePermission("users.manage_roles")
+  @ResponseMessage("Company roles retrieved")
+  async listCustomRoles(@CurrentUser() user: any) {
+    return this.permissionsService.listCustomRoles(user.companyId);
+  }
+
+  @Post("custom-roles")
+  @RequirePermission("users.manage_roles")
+  @ResponseMessage("Company role created")
+  async createCustomRole(@Body() body: CreateCustomRoleBody, @CurrentUser() user: any) {
+    return this.permissionsService.createCustomRole(user.companyId, user.id, body);
+  }
+
+  @Get("custom-roles/:roleId")
+  @RequirePermission("users.manage_roles")
+  @ResponseMessage("Company role retrieved")
+  async getCustomRole(@Param("roleId") roleId: string, @CurrentUser() user: any) {
+    return this.permissionsService.getCustomRole(user.companyId, roleId);
+  }
+
+  @Patch("custom-roles/:roleId")
+  @RequirePermission("users.manage_roles")
+  @ResponseMessage("Company role updated")
+  async updateCustomRole(
+    @Param("roleId") roleId: string,
+    @Body() body: UpdateCustomRoleBody,
+    @CurrentUser() user: any,
+  ) {
+    return this.permissionsService.updateCustomRole(user.companyId, user.id, roleId, body);
+  }
+
+  @Delete("custom-roles/:roleId")
+  @RequirePermission("users.manage_roles")
+  @ResponseMessage("Company role deleted")
+  async deleteCustomRole(@Param("roleId") roleId: string, @CurrentUser() user: any) {
+    return this.permissionsService.deleteCustomRole(user.companyId, user.id, roleId);
+  }
+
+  @Patch("members/:userId/custom-role")
+  @RequirePermission("users.manage_roles")
+  @ResponseMessage("Member company role updated")
+  async assignCustomRole(
+    @Param("userId") userId: string,
+    @Body() body: AssignCustomRoleBody,
+    @CurrentUser() user: any,
+  ) {
+    return this.permissionsService.assignCustomRole(
+      user.companyId,
+      user.id,
+      userId,
+      body.customRoleId ?? null,
+    );
+  }
+
+  @Patch("members/:userId/permissions")
+  @RequirePermission("users.manage_roles")
+  @ResponseMessage("Member permissions updated")
+  async updateMemberPermissions(
+    @Param("userId") userId: string,
+    @Body() body: UpdateMemberPermissionsBody,
+    @CurrentUser() user: any,
+  ) {
+    return this.permissionsService.updateMemberPermissions(user.companyId, user.id, userId, body);
   }
 
   // C2 — permissions granted to a role

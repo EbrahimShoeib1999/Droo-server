@@ -18,6 +18,8 @@ import { ProvisioningService } from "../entitlements/provisioning.service.js";
 import { AttendanceNotificationsCompatController } from "../hr/attendance-notifications-compat.controller.js";
 import { AttendanceController } from "../hr/attendance.controller.js";
 import { AttendanceService } from "../hr/attendance.service.js";
+import { AttendanceCorrectionsService } from "../hr/attendance-corrections.service.js";
+import { OvertimeService } from "../hr/overtime.service.js";
 import { DailyReportsController } from "../hr/daily-reports.controller.js";
 import { DailyReportsService } from "../hr/daily-reports.service.js";
 import { EmployeesController } from "../hr/employees.controller.js";
@@ -53,10 +55,10 @@ import { AuthorizationService } from "./authorization.service.js";
 const CO = "co-a";
 const MODELS = [
   "company", "companyMembership", "user", "employee", "department", "subscription", "invitation",
-  "auditLog", "refreshToken", "passwordResetToken", "deductionCase", "dailyReport",
-  "employeeLeaveBalance", "employeeLeaveEntitlement", "leaveTypePolicy", "performanceCycle",
+  "auditLog", "refreshToken", "passwordResetToken", "deductionCase", "payrollPayslip", "dailyReport",
+  "employeeLeaveBalance", "employeeLeaveEntitlement", "leaveRequest", "leaveTypePolicy", "leaveCountryPolicy", "performanceCycle",
   "performanceAppraisal", "attendance", "employeeShiftAssignment",
-  "attendanceNotification",
+  "attendanceNotification", "branch", "overtimeRequest", "attendanceCorrection",
 ];
 
 let db: MemoryPrisma;
@@ -748,8 +750,8 @@ describe("HR writes open to people.view", () => {
 });
 
 describe("deduction case status", () => {
-  const patch = (actor: string, status?: string) =>
-    as(actor, "patch", "/hr/deduction-cases/c1/status", status === undefined ? {} : { status });
+  const patch = (actor: string, status?: string, note?: string) =>
+    as(actor, "patch", "/hr/deduction-cases/c1/status", status === undefined ? {} : { status, note });
   beforeEach(() => {
     db.tables.deductionCase.push({ id: "c1", companyId: CO, employeeId: "e-emp", subjectUserId: "emp", status: "APPROVED" });
   });
@@ -763,7 +765,8 @@ describe("deduction case status", () => {
   it("lets the deciding permission reject, and the posting one post", async () => {
     expect((await patch("admin", "posted")).status).toBe(200);
     db.tables.deductionCase[0].status = "PENDING_REVIEW";
-    expect((await patch("hr", "rejected")).status).toBe(200);
+    expect((await patch("hr", "rejected")).status).toBe(400); // a reason is required
+    expect((await patch("hr", "rejected", "excused")).status).toBe(200);
   });
 
   it.each(["bogus", "constructor", undefined])("answers 400 for status %s", async (status) => {
@@ -782,5 +785,361 @@ describe("time logs", () => {
     const service = { remove: jest.fn(async () => ({})) };
     await new TimeTrackingController(service as any).remove({ companyId: CO, id: "u", permissions }, "log");
     expect(service.remove).toHaveBeenCalledWith(CO, "u", "log", isManager);
+  });
+});
+
+describe("HR write scope enforcement", () => {
+  let scopeService: ScopeService;
+  let authz: AuthorizationService;
+
+  beforeAll(() => {
+    scopeService = new ScopeService(db as any);
+    authz = new AuthorizationService(db as any);
+  });
+
+  beforeEach(async () => {
+    // Ensure leave balances exist for self-service leave creation tests
+    for (const id of ["emp", "emp2"]) {
+      const existing = db.tables.employeeLeaveBalance.find((b) => b.employeeId === `e-${id}`);
+      if (!existing) {
+        db.tables.employeeLeaveBalance.push({
+          id: `b-${id}`, companyId: CO, employeeId: `e-${id}`,
+          leaveType: "ANNUAL", year: new Date().getFullYear(), allocated: 2100, used: 0, pending: 0,
+        });
+      }
+    }
+    const existingPolicy = db.tables.leaveTypePolicy.find((p) => p.companyId === CO && p.leaveType === "ANNUAL");
+    if (!existingPolicy) {
+      db.tables.leaveTypePolicy.push({ companyId: CO, leaveType: "ANNUAL", annualAllocated: 2100 });
+    }
+  });
+
+  it("attendance create for a colleague is blocked by OWN scope even with correct_attendance permission", async () => {
+    member("emp").customPermissions = ["people.correct_attendance"];
+    const access = await authz.load("emp");
+    const attendance = new AttendanceService(db as any, {} as any, audit as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view", "people.correct_attendance"] };
+    await expect(
+      attendance.create({ employeeId: "e-emp2", companyId: CO } as any, CO, caller, access),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(db.tables.attendance.find((a) => a.employeeId === "e-emp2")).toBeUndefined();
+  });
+
+  it("attendance check-in for a colleague is blocked by OWN scope even with correct_attendance permission", async () => {
+    member("emp").customPermissions = ["people.correct_attendance"];
+    const access = await authz.load("emp");
+    const attendance = new AttendanceService(db as any, {} as any, audit as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view", "people.correct_attendance"] };
+    await expect(
+      attendance.checkIn(CO, caller, { employeeId: "e-emp2" } as any, access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("attendance create for oneself is allowed with correct_attendance permission", async () => {
+    member("emp").customPermissions = ["people.correct_attendance"];
+    const access = await authz.load("emp");
+    const attendance = new AttendanceService(db as any, {} as any, audit as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view", "people.correct_attendance"] };
+    const result = await attendance.create(
+      { employeeId: "e-emp", companyId: CO, date: "2026-12-05" } as any,
+      CO, caller, access,
+    );
+    expect(result.employeeId).toBe("e-emp");
+    expect(db.tables.attendance.find((a) => a.employeeId === "e-emp" && a.date.toISOString().slice(0, 10) === "2026-12-05")).toBeDefined();
+  });
+
+  it("leave create for a colleague is blocked by OWN scope even with approve_leave permission", async () => {
+    member("emp").customPermissions = ["people.approve_leave"];
+    const access = await authz.load("emp");
+    const leave = new LeaveRequestsService(db as any, {} as any, audit as any, {} as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view", "people.approve_leave"] };
+    await expect(
+      leave.create({
+        employeeId: "e-emp2", companyId: CO, type: "ANNUAL",
+        startDate: new Date("2026-12-05"), endDate: new Date("2026-12-05"), reason: "x",
+      } as any, CO, caller, access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("leave create for oneself is allowed with approve_leave permission", async () => {
+    member("emp").customPermissions = ["people.approve_leave"];
+    const access = await authz.load("emp");
+    const leaveBalances = {
+      daysBetween: (start: Date, end: Date) => Math.floor((end.getTime() - start.getTime()) / 86400000) + 1,
+      toMinor: (days: number) => days * 100,
+      ensureAllocation: async () => ({ enforced: true }),
+      assertSufficient: async () => undefined,
+      applyDelta: async () => undefined,
+    };
+    const notifications = {
+      notifyUser: async () => undefined,
+      notifyCompanyAdmins: async () => undefined,
+    };
+    const leave = new LeaveRequestsService(db as any, leaveBalances as any, audit as any, notifications as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view", "people.approve_leave"] };
+    const result = await leave.create({
+      employeeId: "e-emp", companyId: CO, type: "ANNUAL",
+      startDate: new Date("2026-12-05"), endDate: new Date("2026-12-05"), reason: "x",
+    } as any, CO, caller, access);
+    expect(result.employeeId).toBe("e-emp");
+  });
+
+  it("employee update for a colleague is blocked by OWN people.employees scope", async () => {
+    const access: any = {
+      userId: "emp", companyId: CO, membershipId: "m-emp",
+      scopes: { "people.employees": "OWN" },
+    };
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    await expect(
+      employees.update("e-emp2", { jobTitle: "Changed" }, CO, "emp", access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("employee remove for a colleague is blocked by OWN people.employees scope", async () => {
+    const access: any = {
+      userId: "emp", companyId: CO, membershipId: "m-emp",
+      scopes: { "people.employees": "OWN" },
+    };
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    await expect(
+      employees.remove("e-emp2", CO, "emp", access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("employee update for oneself is allowed with OWN people.employees scope", async () => {
+    const access: any = {
+      userId: "emp", companyId: CO, membershipId: "m-emp",
+      scopes: { "people.employees": "OWN" },
+    };
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    const result = await employees.update("e-emp", { jobTitle: "Changed" }, CO, "emp", access);
+    expect(result.id).toBe("e-emp");
+  });
+
+  it("employee create for a colleague is blocked by OWN people.employees scope", async () => {
+    const access: any = {
+      userId: "emp", companyId: CO, membershipId: "m-emp",
+      scopes: { "people.employees": "OWN" },
+    };
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    await expect(
+      employees.create(
+        { userId: "emp2", companyId: CO, jobTitle: "Clerk", employeeNumber: "N-999" } as any,
+        CO, "emp", undefined, access,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("COMPANY people.employees scope allows create/update/remove for any employee in the company", async () => {
+    const access: any = {
+      userId: "admin", companyId: CO, membershipId: "m-admin",
+      scopes: { "people.employees": "COMPANY" },
+    };
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    // Update another employee should be allowed under COMPANY scope
+    const result = await employees.update("e-emp2", { jobTitle: "Changed by admin" }, CO, "admin", access);
+    expect(result.id).toBe("e-emp2");
+  });
+
+  const scopedAccess = (
+    userId: string,
+    scopes: Record<string, string>,
+    branchIds: string[] = [],
+  ): any => {
+    const m = member(userId);
+    return {
+      userId,
+      companyId: CO,
+      membershipId: m.id,
+      isOwner: false,
+      role: { kind: "system" as const, slug: m.role, customRoleId: null },
+      permissions: new Set<string>(),
+      scopes,
+      branchIds,
+      version: "test",
+    };
+  };
+
+  function orgSetup() {
+    db.companyMembership.update({
+      where: { id: "m-emp" },
+      data: { branchId: "br-a" },
+    });
+    db.tables.branch.push(
+      { id: "br-a", companyId: CO, name: "A", deletedAt: null },
+      { id: "br-b", companyId: CO, name: "B", deletedAt: null },
+    );
+    db.tables.department.push(
+      { id: "dep-a", companyId: CO, branchId: "br-a", name: "A", deletedAt: null },
+      { id: "dep-a2", companyId: CO, branchId: "br-a", name: "A2", deletedAt: null },
+      { id: "dep-b", companyId: CO, branchId: "br-b", name: "B", deletedAt: null },
+    );
+    db.employee.update({
+      where: { id: "e-emp" },
+      data: { branchId: "br-a", departmentId: "dep-a", country: "SA" },
+    });
+    db.employee.update({
+      where: { id: "e-emp2" },
+      data: { branchId: "br-b", departmentId: "dep-b", country: "EG" },
+    });
+  }
+
+  it("attendance update for a colleague is blocked by OWN attendance scope", async () => {
+    member("emp").customPermissions = ["people.correct_attendance"];
+    db.tables.attendance.push({
+      id: "at-2", companyId: CO, employeeId: "e-emp2", date: new Date("2026-12-01"),
+      checkOut: null, workedMinutes: 0, lateMinutes: 0, earlyLeaveMinutes: 0,
+    });
+    const access = await authz.load("emp");
+    const attendance = new AttendanceService(db as any, {} as any, audit as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view", "people.correct_attendance"] };
+    await expect(
+      attendance.update("at-2", { notes: "edited" } as any, CO, caller, access),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(db.tables.attendance.find((a) => a.id === "at-2")?.notes).toBeUndefined();
+  });
+
+  it("self-service check-out refuses another employee's employeeId", async () => {
+    const access = await authz.load("emp");
+    const attendance = new AttendanceService(db as any, {} as any, audit as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view"] };
+    await expect(
+      attendance.selfCheckOut(CO, caller, { employeeId: "e-emp2" }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("leave approval for a colleague is blocked by OWN leave scope", async () => {
+    db.tables.leaveRequest.push({
+      id: "lr-2", companyId: CO, employeeId: "e-emp2", type: "ANNUAL",
+      startDate: new Date("2026-12-10"), endDate: new Date("2026-12-10"),
+      status: "PENDING", reason: "x",
+    });
+    const access = await authz.load("emp");
+    const leave = new LeaveRequestsService(db as any, {} as any, audit as any, {} as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.view", "people.approve_leave"] };
+    await expect(
+      leave.update("lr-2", { status: "APPROVED" } as any, "emp", CO, access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("leave balance writes for a colleague are blocked by OWN leave scope", async () => {
+    db.tables.employeeLeaveBalance.push({
+      id: "bal-2", companyId: CO, employeeId: "e-emp2",
+      leaveType: "ANNUAL", year: 2026, allocated: 2100, used: 0, pending: 0,
+    });
+    const access = await authz.load("emp");
+    const balances = new LeaveBalancesService(db as any, audit as any, {} as any, scopeService);
+    await expect(
+      balances.upsert(
+        { employeeId: "e-emp2", companyId: CO, leaveType: "ANNUAL", year: 2026, allocated: 1000 } as any,
+        CO, access,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(balances.remove("bal-2", CO, access)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("attendance correction decisions for a colleague are blocked by OWN attendance scope", async () => {
+    db.tables.attendanceCorrection.push({
+      id: "ac-2", companyId: CO, employeeId: "e-emp2", date: new Date("2026-12-01"),
+      requestedCheckIn: new Date("2026-12-01T09:00:00Z"),
+      requestedCheckOut: new Date("2026-12-01T17:00:00Z"),
+      reason: "missing punch", requestedById: "emp2", status: "PENDING",
+    });
+    const access = await authz.load("emp");
+    const corrections = new AttendanceCorrectionsService(
+      db as any, audit as any, {} as any, {} as any, scopeService,
+    );
+    await expect(
+      corrections.decide(CO, "emp", "ac-2", "APPROVED", undefined, access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("overtime decisions for a colleague are blocked by OWN attendance scope", async () => {
+    db.tables.overtimeRequest.push({
+      id: "ot-2", companyId: CO, employeeId: "e-emp2", status: "PENDING_PREAPPROVAL",
+      requestedMinutes: 60, policySnapshot: {},
+    });
+    const access = await authz.load("emp");
+    const overtime = new OvertimeService(db as any, audit as any, {} as any, {} as any, scopeService);
+    const caller = { id: "emp", userId: "emp", companyId: CO, permissions: ["people.approve_overtime"] };
+    await expect(
+      overtime.preapprove(CO, "emp", ["people.approve_overtime"], "ot-2", {}, access),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      overtime.finalize(CO, "emp", ["people.approve_overtime"], "ot-2", {}, access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("employee reassignment across branches is blocked by BRANCH scope", async () => {
+    orgSetup();
+    const access = scopedAccess("emp", { "people.employees": "BRANCH" });
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    await expect(
+      employees.update("e-emp", { branchId: "br-b" } as any, CO, "emp", access),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      employees.update("e-emp", { departmentId: "dep-b" } as any, CO, "emp", access),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      employees.update("e-emp", { country: "EG" } as any, CO, "emp", access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("employee reassignment within the branch and department is allowed by BRANCH scope", async () => {
+    orgSetup();
+    const access = scopedAccess("emp", { "people.employees": "BRANCH" });
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    const result = await employees.update(
+      "e-emp", { departmentId: "dep-a2" } as any, CO, "emp", access,
+    );
+    expect(result.departmentId).toBe("dep-a2");
+    expect(result.branchId).toBe("br-a");
+  });
+
+  it("employee updates across companies are rejected before scope can apply", async () => {
+    db.tables.employee.push({
+      id: "e-outsider-2", userId: "outsider2", companyId: "co-b",
+      employeeNumber: "N-OUT2", deletedAt: null,
+    });
+    const access = scopedAccess("emp", { "people.employees": "COMPANY" });
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    await expect(
+      employees.update("e-outsider-2", { jobTitle: "Hack" } as any, CO, "emp", access),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("new hires into another branch are blocked by BRANCH scope and allowed inside it", async () => {
+    orgSetup();
+    db.tables.user.push({
+      id: "newhire", email: "newhire@a.test", name: "New", deletedAt: null, passwordHash: "x",
+    });
+    db.tables.companyMembership.push({
+      id: "m-newhire", userId: "newhire", companyId: CO, role: "EMPLOYEE", status: "ACTIVE",
+      customPermissions: [], portalAccess: null, portalSubRoles: null,
+    });
+    const access = scopedAccess("emp", { "people.employees": "BRANCH" });
+    const employees = new EmployeesService(db as any, audit as any, {} as any, undefined, scopeService);
+    await expect(
+      employees.create(
+        { userId: "newhire", companyId: CO, employeeNumber: "N-NEW", jobTitle: "Clerk", branchId: "br-b", departmentId: "dep-b" } as any,
+        CO, "emp", undefined, access,
+      ),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(db.tables.employee.find((e) => e.userId === "newhire")).toBeUndefined();
+
+    // A second account for the allowed in-branch path.
+    db.tables.user.push({
+      id: "newhire2", email: "newhire2@a.test", name: "New2", deletedAt: null, passwordHash: "x",
+    });
+    db.tables.companyMembership.push({
+      id: "m-newhire2", userId: "newhire2", companyId: CO, role: "EMPLOYEE", status: "ACTIVE",
+      customPermissions: [], portalAccess: null, portalSubRoles: null,
+    });
+    const created = await employees.create(
+      { userId: "newhire2", companyId: CO, employeeNumber: "N-NEW2", jobTitle: "Clerk", branchId: "br-a", departmentId: "dep-a" } as any,
+      CO, "emp", undefined, access,
+    );
+    expect(created.branchId).toBe("br-a");
+    expect(created.departmentId).toBe("dep-a");
   });
 });

@@ -4,6 +4,7 @@ import {
   IsEnum,
   IsNumber,
   IsArray,
+  ArrayMaxSize,
   IsDateString,
   Min,
 } from "class-validator";
@@ -88,6 +89,13 @@ export class CreateTaskDto {
   @IsOptional()
   @IsArray()
   tags?: string[];
+
+  /** Skills the task needs; used to suggest who should take it. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  requiredSkills?: string[];
 
   @IsOptional()
   @IsDateString()
