@@ -9,6 +9,7 @@ import {
   UseGuards,
   Query,
   ForbiddenException,
+  BadRequestException,
 } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
 
@@ -20,6 +21,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  IsDateString,
   Max,
   MaxLength,
   Min,
@@ -142,6 +144,14 @@ export class CreateEmployeeBody {
   salary?: number;
 
   @IsOptional()
+  @IsIn(["MONTHLY", "DAILY", "HOURLY"])
+  salaryBasis?: "MONTHLY" | "DAILY" | "HOURLY";
+
+  @IsOptional()
+  @IsIn(["CASH", "BANK_TRANSFER", "CHEQUE", "CARD", "ONLINE", "OTHER"])
+  paymentMethod?: "CASH" | "BANK_TRANSFER" | "CHEQUE" | "CARD" | "ONLINE" | "OTHER";
+
+  @IsOptional()
   @IsString()
   currency?: string;
 
@@ -223,6 +233,18 @@ export class UpdateEmployeeBody {
   salary?: number;
 
   @IsOptional()
+  @IsIn(["MONTHLY", "DAILY", "HOURLY"])
+  salaryBasis?: "MONTHLY" | "DAILY" | "HOURLY";
+
+  @IsOptional()
+  @IsIn(["CASH", "BANK_TRANSFER", "CHEQUE", "CARD", "ONLINE", "OTHER"])
+  paymentMethod?: "CASH" | "BANK_TRANSFER" | "CHEQUE" | "CARD" | "ONLINE" | "OTHER";
+
+  @IsOptional()
+  @IsDateString()
+  salaryEffectiveFrom?: string;
+
+  @IsOptional()
   @IsString()
   currency?: string;
 
@@ -285,6 +307,16 @@ function withDisplayFields(emp: any) {
     officeLocation: emp.workLocations?.[0]?.workLocation?.name ?? emp.officeLocation ?? "",
     workLocation: emp.workLocations?.[0]?.workLocation ?? null,
   };
+}
+
+/**
+ * Return a display shape with salary, salaryBasis and paymentMethod removed
+ * entirely (keys absent, not merely set to undefined) so colleagues without
+ * the salary permission cannot detect the values.
+ */
+function stripSalaryFields(emp: any) {
+  const { salary, salaryBasis, paymentMethod, ...rest } = emp ?? {};
+  return { ...rest, salary: null };
 }
 
 @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
@@ -352,15 +384,15 @@ export class EmployeesController {
 
   @RequirePermission("people.view")
   async findAll(@CurrentUser() user: any, @Access() access?: AccessContext) {
-    const canManage = user?.permissions?.includes("people.manage_employees");
+    const canViewSalary = user?.permissions?.includes("people.manage_employees") || user?.permissions?.includes("people.view_salary");
     const employees = await this.employeesService.findAll(user.companyId, access);
     const currentUserId = user.userId || user.id;
-    if (canManage) {
+    if (canViewSalary) {
       return employees.map(withDisplayFields);
     }
     return employees.map((emp) => {
       if (emp.userId !== currentUserId) {
-        return { ...withDisplayFields(emp), salary: null };
+        return stripSalaryFields(withDisplayFields(emp));
       }
       return withDisplayFields(emp);
     });
@@ -376,11 +408,11 @@ export class EmployeesController {
 
   @RequirePermission("people.view")
   async findOne(@Param("id") id: string, @CurrentUser() user: any, @Access() access?: AccessContext) {
-    const canManage = user?.permissions?.includes("people.manage_employees");
+    const canViewSalary = user?.permissions?.includes("people.manage_employees") || user?.permissions?.includes("people.view_salary");
     const employee = await this.employeesService.findOne(id, user.companyId, access);
     const currentUserId = user.userId || user.id;
-    if (!canManage && employee.userId !== currentUserId) {
-      return { ...withDisplayFields(employee), salary: null };
+    if (!canViewSalary && employee.userId !== currentUserId) {
+      return stripSalaryFields(withDisplayFields(employee));
     }
     return withDisplayFields(employee);
   }
@@ -396,7 +428,13 @@ export class EmployeesController {
 
   @RequirePermission("people.manage_employees")
   async update(@Param("id") id: string, @Body() body: UpdateEmployeeBody, @CurrentUser() user: any, @Access() access?: AccessContext) {
-    return this.employeesService.update(id, body, user.companyId, user.userId || user.id, access);
+    if (body.salaryEffectiveFrom && new Date(body.salaryEffectiveFrom).getTime() > Date.now()) {
+      throw new BadRequestException("Salary effective date cannot be in the future");
+    }
+    return this.employeesService.update(id, {
+      ...body,
+      salaryEffectiveFrom: body.salaryEffectiveFrom ? new Date(body.salaryEffectiveFrom) : undefined,
+    } as import("./employees.service.js").UpdateEmployeeDto, user.companyId, user.userId || user.id, access);
   }
 
   @Delete(":id")

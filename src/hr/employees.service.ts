@@ -34,6 +34,8 @@ export class CreateEmployeeDto {
   workMode?: string;
   joiningDate?: Date;
   salary?: number;
+  salaryBasis?: "MONTHLY" | "DAILY" | "HOURLY";
+  paymentMethod?: "CASH" | "BANK_TRANSFER" | "CHEQUE" | "CARD" | "ONLINE" | "OTHER";
   currency?: string;
   phone?: string;
   address?: string;
@@ -55,6 +57,9 @@ export class UpdateEmployeeDto {
   departmentId?: string;
   employmentStatus?: string;
   salary?: number;
+  salaryBasis?: "MONTHLY" | "DAILY" | "HOURLY";
+  paymentMethod?: "CASH" | "BANK_TRANSFER" | "CHEQUE" | "CARD" | "ONLINE" | "OTHER";
+  salaryEffectiveFrom?: Date;
   /** Why the salary changed; kept with the salary history. */
   salaryChangeReason?: string;
   currency?: string;
@@ -241,6 +246,9 @@ export class EmployeesService {
     });
     if (!company) throw new NotFoundException("Company not found");
     this.assertSalary(data.salary);
+    if (data.salaryEffectiveFrom && data.salaryEffectiveFrom.getTime() > Date.now()) {
+      throw new BadRequestException("Salary effective date cannot be in the future");
+    }
     await this.assertManager(companyId, data.managerId);
     await this.assertBranch(companyId, data.branchId);
     await assertTenantRefs(companyId, [
@@ -325,6 +333,8 @@ export class EmployeesService {
           managerId: data.managerId ?? null,
           country: data.country ?? null,
           salary: data.salary ?? null,
+          salaryBasis: data.salaryBasis ?? "MONTHLY",
+          paymentMethod: data.paymentMethod ?? "BANK_TRANSFER",
           currency: data.currency ?? company.defaultCurrency ?? "SAR",
           address: data.address ?? null,
           workLocationId: data.workLocationId ?? null,
@@ -343,6 +353,8 @@ export class EmployeesService {
             employeeId: employee.id,
             previousSalary: null,
             newSalary: employee.salary,
+            salaryBasis: employee.salaryBasis,
+            paymentMethod: employee.paymentMethod,
             currency: employee.currency,
             reason: "Starting salary",
             changedById: actorId,
@@ -551,6 +563,8 @@ export class EmployeesService {
           workMode: (data.workMode as any) ?? null,
           joiningDate: data.joiningDate ?? new Date(),
           salary: data.salary ?? null,
+          salaryBasis: data.salaryBasis ?? "MONTHLY",
+          paymentMethod: data.paymentMethod ?? "BANK_TRANSFER",
           currency: data.currency ?? "SAR",
           phone: data.phone ?? null,
           address: data.address ?? null,
@@ -743,6 +757,8 @@ export class EmployeesService {
             workMode: (workMode as any) ?? null,
             joiningDate,
             salary: data.salary ?? null,
+            salaryBasis: data.salaryBasis ?? "MONTHLY",
+            paymentMethod: data.paymentMethod ?? "BANK_TRANSFER",
             currency: data.currency ?? "SAR",
             phone: data.phone ?? null,
             address: data.address ?? null,
@@ -882,6 +898,9 @@ export class EmployeesService {
       ]);
     }
     const skills = data.skills === undefined ? undefined : this.normalizeSkills(data.skills);
+    if (data.salaryEffectiveFrom && data.salaryEffectiveFrom.getTime() > Date.now()) {
+      throw new BadRequestException("Salary effective date cannot be in the future");
+    }
 
     const before = this.employeeSnapshot(employee);
     const apply = (db: Pick<PrismaService, "employee">) => db.employee.update({
@@ -904,6 +923,8 @@ export class EmployeesService {
         ...(data.allowRemoteTimer !== undefined && { allowRemoteTimer: data.allowRemoteTimer }),
         ...(data.employmentStatus !== undefined && { employmentStatus: data.employmentStatus as any }),
         ...(data.salary !== undefined && { salary: data.salary }),
+        ...(data.salaryBasis !== undefined && { salaryBasis: data.salaryBasis }),
+        ...(data.paymentMethod !== undefined && { paymentMethod: data.paymentMethod }),
         ...(data.currency !== undefined && { currency: data.currency }),
         ...(data.phone !== undefined && { phone: data.phone }),
         ...(data.address !== undefined && { address: data.address }),
@@ -911,7 +932,9 @@ export class EmployeesService {
     });
     const payChanged =
       (data.salary !== undefined && data.salary !== employee.salary) ||
-      (data.currency !== undefined && data.currency !== employee.currency);
+      (data.currency !== undefined && data.currency !== employee.currency) ||
+      (data.salaryBasis !== undefined && data.salaryBasis !== employee.salaryBasis) ||
+      (data.paymentMethod !== undefined && data.paymentMethod !== employee.paymentMethod);
     const updated =
       payChanged || skills
         ? await this.prisma.$transaction(async (tx) => {
@@ -924,8 +947,11 @@ export class EmployeesService {
                   previousSalary: employee.salary,
                   newSalary: row.salary,
                   currency: row.currency,
+                  salaryBasis: row.salaryBasis,
+                  paymentMethod: row.paymentMethod,
                   reason: data.salaryChangeReason?.trim() || null,
                   changedById: actorId ?? "system",
+                  ...(data.salaryEffectiveFrom && { effectiveFrom: data.salaryEffectiveFrom }),
                 },
               });
             }

@@ -6,7 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from "@nestjs/common";
-import type { EmploymentContractType } from "@prisma/client";
+import type { EmploymentContractType, SalaryBasis, PaymentMethod } from "@prisma/client";
 import { ScopeService } from "../authorization/scope.service.js";
 import type { AccessContext } from "../authorization/authorization.service.js";
 import { PrismaService } from "../common/prisma.service.js";
@@ -17,6 +17,8 @@ export interface CreateContractInput {
   startDate: string;
   endDate?: string | null;
   salary: number;
+  salaryBasis?: SalaryBasis;
+  paymentMethod?: PaymentMethod;
   currency?: string;
   notes?: string;
 }
@@ -52,7 +54,7 @@ export class EmploymentRecordsService {
     });
     if (!employee) throw new NotFoundException("Employee not found");
     const own = employee.userId === (user.userId || user.id);
-    if (!own && !user.permissions?.includes("people.manage_employees")) {
+    if (!own && !user.permissions?.includes("people.manage_employees") && !user.permissions?.includes("people.view_salary")) {
       throw new ForbiddenException("Cannot view another employee's contracts or salary");
     }
     return employee;
@@ -128,15 +130,19 @@ export class EmploymentRecordsService {
           startDate,
           endDate,
           salary: input.salary,
+          salaryBasis: input.salaryBasis ?? employee.salaryBasis,
+          paymentMethod: input.paymentMethod ?? employee.paymentMethod,
           currency,
           notes: input.notes?.trim() || null,
           createdById: actorId,
         },
       });
-      if (employee.salary !== input.salary || employee.currency !== currency) {
+      const salaryBasis = input.salaryBasis ?? employee.salaryBasis;
+      const paymentMethod = input.paymentMethod ?? employee.paymentMethod;
+      if (employee.salary !== input.salary || employee.currency !== currency || employee.salaryBasis !== salaryBasis || employee.paymentMethod !== paymentMethod) {
         await tx.employee.update({
           where: { id: employeeId },
-          data: { salary: input.salary, currency },
+          data: { salary: input.salary, currency, salaryBasis, paymentMethod },
         });
         await tx.employeeSalaryHistory.create({
           data: {
@@ -144,6 +150,8 @@ export class EmploymentRecordsService {
             employeeId,
             previousSalary: employee.salary,
             newSalary: input.salary,
+            salaryBasis,
+            paymentMethod,
             currency,
             reason: "New contract",
             changedById: actorId,

@@ -47,6 +47,7 @@ model User {
   dealHistories         DealHistory[]
   dealTeams             DealTeam[]
   automationRules       AutomationRule[]
+  convertedDeals        Deal[]        @relation("DealConverter")
   crmReports            CrmReport[]
   dashboards            Dashboard[]
   journalEntries        JournalEntry[]
@@ -413,6 +414,8 @@ model Employee {
   employmentStatus      EmploymentStatus       @default(ACTIVE)
   joiningDate           DateTime
   salary                Int?
+  salaryBasis           SalaryBasis             @default(MONTHLY)
+  paymentMethod         PaymentMethod           @default(BANK_TRANSFER)
   currency              String                 @default("SAR")
   phone                 String?
   phoneAr               String?
@@ -978,12 +981,22 @@ model Deal {
   contact           Customer?         @relation(fields: [contactId], references: [id])
   lead              Lead?             @relation(fields: [leadId], references: [id])
   departmentTasks   DepartmentTask[]
+  // Deal → Customer → Project conversion tracking
+  convertedToCustomer Boolean         @default(false)
+  convertedToProject  Boolean         @default(false)
+  convertedAt         DateTime?
+  convertedById       String?
+  convertedBy         User?           @relation("DealConverter", fields: [convertedById], references: [id])
+  convertedProjectId  String?
+  convertedProject    Project?        @relation("convertedProjectFromDeal", fields: [convertedProjectId], references: [id])
 
   @@index([companyId])
   @@index([stage])
   @@index([deletedAt])
   @@index([pipelineId])
   @@index([pipelineStageId])
+  @@index([convertedToCustomer])
+  @@index([convertedToProject])
 }
 
 model CrmActivity {
@@ -2445,6 +2458,8 @@ model PayrollPayslip {
   userId            String?
   employeeNumber    String
   basicSalary       Int      @default(0)
+  salaryBasis       SalaryBasis @default(MONTHLY)
+  paymentMethod     PaymentMethod @default(BANK_TRANSFER)
   overtimeAmount    Int      @default(0)
   overtimeRequestIds String[]   @default([])
   allowancesTotal   Int      @default(0)
@@ -2534,6 +2549,8 @@ model EmployeeSalaryHistory {
   employeeId     String
   previousSalary Int?
   newSalary      Int?
+  salaryBasis    SalaryBasis @default(MONTHLY)
+  paymentMethod  PaymentMethod @default(BANK_TRANSFER)
   currency       String
   reason         String?
   changedById    String
@@ -2554,6 +2571,8 @@ model EmploymentContract {
   startDate     DateTime                 @db.Date
   endDate       DateTime?                @db.Date
   salary        Int
+  salaryBasis   SalaryBasis @default(MONTHLY)
+  paymentMethod PaymentMethod @default(BANK_TRANSFER)
   currency      String
   notes         String?
   createdById   String
@@ -3173,6 +3192,7 @@ model Project {
   company     Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
   attachments ProjectAttachment[]
   members     ProjectMember[]
+  convertedDeals Deal[]          @relation("convertedProjectFromDeal")
 
   @@index([companyId, status])
   @@index([companyId, ownerId])
@@ -3949,6 +3969,12 @@ enum WorkMode {
   OFFICE
   REMOTE
   HYBRID
+}
+
+enum SalaryBasis {
+  MONTHLY
+  DAILY
+  HOURLY
 }
 
 enum LeaveType {

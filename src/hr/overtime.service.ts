@@ -660,6 +660,7 @@ export class OvertimeService {
       where: { id: request.employeeId, companyId, deletedAt: null },
       select: {
         salary: true,
+        salaryBasis: true,
         currency: true,
         country: true,
         company: { select: { defaultCurrency: true } },
@@ -678,6 +679,12 @@ export class OvertimeService {
     if (divisorDays < 1 || standardDailyMinutes < 1 || multiplierBasisPoints < 1) {
       throw new BadRequestException("The saved overtime policy snapshot is incomplete");
     }
+    const salaryBasis = employee.salaryBasis ?? "MONTHLY";
+    const salaryDivisor = salaryBasis === "MONTHLY"
+      ? divisorDays * standardDailyMinutes
+      : salaryBasis === "DAILY"
+        ? standardDailyMinutes
+        : 60;
     const approvedAmountMinor =
       approvedMinutes === 0
         ? 0
@@ -685,7 +692,7 @@ export class OvertimeService {
             (employee.salary *
               approvedMinutes *
               multiplierBasisPoints) /
-              (divisorDays * standardDailyMinutes * 10000),
+              (salaryDivisor * 10000),
           );
     if (!Number.isSafeInteger(approvedAmountMinor)) {
       throw new BadRequestException("Calculated overtime amount exceeds the supported range");
