@@ -8,6 +8,7 @@ import { LeadsController } from "./leads.controller.js";
 import { LeadsService } from "./leads.service.js";
 import { DealsController } from "./deals.controller.js";
 import { DealsService } from "./deals.service.js";
+import { DealsConversionService } from "./deals-conversion.service.js";
 import { ActivitiesController } from "./activities.controller.js";
 import { ActivitiesService } from "./activities.service.js";
 import { NotificationsController } from "./notifications.controller.js";
@@ -52,6 +53,7 @@ import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
     CustomersService,
     LeadsService,
     DealsService,
+    DealsConversionService,
     ActivitiesService,
     NotificationsService,
     ContractsService,
@@ -67,6 +69,7 @@ import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
     CustomersService,
     LeadsService,
     DealsService,
+    DealsConversionService,
     ActivitiesService,
     NotificationsService,
     ContractsService,

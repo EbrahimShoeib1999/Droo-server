@@ -466,15 +466,19 @@ describe("HRMS lifecycle (e2e)", () => {
       }).expect(400);
     });
 
-    it("shows the payslip to its owner only once approved, and to nobody else", async () => {
+    it("publishes the payslip to its owner only after posting, and to nobody else", async () => {
       const before = await api("get", "/payroll/payslips/mine", people.saudi.token);
       expect(before.body.data).toHaveLength(0);
       await api("post", `/payroll/runs/${runId}/post`, admin.token, {}).expect(409);
       await api("post", `/payroll/periods/${periodId}/close`, admin.token).expect(409);
       await api("post", `/payroll/runs/${runId}/approve`, people.saudi.token).expect(403);
       await api("post", `/payroll/runs/${runId}/approve`, admin.token).expect(200);
+      const approvedButUnposted = await api("get", "/payroll/payslips/mine", people.saudi.token);
+      expect(approvedButUnposted.body.data).toHaveLength(0);
+      await api("post", `/payroll/runs/${runId}/post`, admin.token, {}).expect(200);
       const after = await api("get", "/payroll/payslips/mine", people.saudi.token);
       expect(after.body.data).toHaveLength(1);
+      expect(after.body.data[0].run.status).toBe("POSTED");
       const others = await api("get", "/payroll/payslips/mine", people.egyptian.token);
       expect(others.body.data).toHaveLength(0);
     });
@@ -513,6 +517,271 @@ describe("HRMS lifecycle (e2e)", () => {
       });
       await api("post", `/payroll/runs/${runId}/cancel`, admin.token).expect(400);
       await api("post", `/payroll/periods/${periodId}/close`, admin.token).expect(200);
+    });
+  });
+
+  describe("new employee to first payslip", () => {
+    it("runs the hired employee through salary, schedule, attendance, overtime, payroll, payment and private payslip publication", async () => {
+      const email = `e2e-hrms-lifecycle-${suffix}@darrow.test`;
+      const hired = await api("post", "/hr/employees", admin.token, {
+        companyId: admin.companyId,
+        email,
+        firstName: "Lifecycle",
+        lastName: "Employee",
+        jobTitle: "Product designer",
+        employmentStatus: "ACTIVE",
+        joiningDate: "2020-01-01",
+        department: "E2E Product",
+        managerId: people.manager.employeeId,
+        country: "US",
+        currency: "USD",
+        salary: 500000,
+      });
+      expect(hired.status).toBe(201);
+      const employeeId = hired.body.data.id as string;
+      const employeeUserId = hired.body.data.userId as string;
+      people.lifecycle = { userId: employeeUserId, employeeId, token: "" };
+      expect(hired.body.data.employeeNumber).toMatch(/^[A-Z0-9]+-\d+$/);
+
+      const employeeRow = await prisma.employee.findUniqueOrThrow({
+        where: { id: employeeId },
+        include: { salaryHistory: true, department: true },
+      });
+      expect(employeeRow).toMatchObject({
+        salary: 500000,
+        currency: "USD",
+        country: "US",
+        managerId: people.manager.employeeId,
+        department: { name: "E2E Product" },
+      });
+      expect(employeeRow.salaryHistory).toHaveLength(1);
+      expect(employeeRow.salaryHistory[0]).toMatchObject({ previousSalary: null, newSalary: 500000, currency: "USD" });
+
+      await api("post", "/auth/reset-password", admin.token, {
+        token: hired.body.data.setupToken,
+        newPassword: PASSWORD,
+      }).expect(200);
+      const employeeToken = await login(app, email);
+      people.lifecycle.token = employeeToken;
+      const authenticatedEmployee = await api("get", "/auth/me", employeeToken);
+      expect(authenticatedEmployee.body.data).toMatchObject({ userId: employeeUserId, companyId: admin.companyId });
+
+      const template = await api("post", "/hr/schedules/templates", admin.token, {
+        name: `Lifecycle ${suffix}`,
+        mode: "OFFICE",
+        startTime: "09:00",
+        endTime: "17:00",
+        workingDays: [0, 1, 2, 3, 4, 5, 6],
+        requiredDailyMinutes: 480,
+        timezone: "UTC",
+        overtimeEnabled: true,
+        overtimeAfterWorkMinutes: 480,
+        isActive: true,
+      });
+      expect(template.status).toBe(201);
+      await api("post", "/hr/schedules/assignments", admin.token, {
+        scope: "employee",
+        employeeId,
+        templateId: template.body.data.id,
+        effectiveFrom: "2020-01-01",
+      }).expect(201);
+
+      await api("patch", "/hr/overtime/policies", admin.token, {
+        countryKey: "US",
+        timezone: "UTC",
+        salaryDivisorDays: 30,
+        standardDailyMinutes: 480,
+        multiplierBasisPoints: 15000,
+        minimumOvertimeMinutes: 30,
+        maxDailyMinutes: 180,
+        roundingIncrementMinutes: 15,
+        isActive: true,
+      }).expect(200);
+      const overtimeDate = day(3);
+      const overtime = await api("post", "/hr/overtime/requests", employeeToken, {
+        date: overtimeDate,
+        requestedMinutes: 120,
+        reason: "Release support after scheduled hours",
+      });
+      if (overtime.status !== 201) throw new Error(`Overtime request failed: ${JSON.stringify(overtime.body)}`);
+      expect(overtime.body.data.status).toBe("PENDING_PREAPPROVAL");
+      const overtimeId = overtime.body.data.id as string;
+      await api("post", `/hr/overtime/requests/${overtimeId}/preapprove`, people.manager.token, { minutes: 120 }).expect(201);
+
+      // Move the approved request to a completed test workday to model time
+      // passing without weakening the production rule that requests are filed
+      // before work and reconciled only after the workday.
+      const workday = "2024-05-15";
+      await prisma.overtimeRequest.update({ where: { id: overtimeId }, data: { date: new Date(workday) } });
+      for (let d = 1; d <= 31; d += 1) {
+        const date = `2024-05-${String(d).padStart(2, "0")}`;
+        const endHour = d === 15 ? "19" : "17";
+        const attendance = await api("post", "/hr/attendance", admin.token, {
+          companyId: admin.companyId,
+          employeeId,
+          date: `${date}T00:00:00.000Z`,
+          checkIn: `${date}T09:00:00.000Z`,
+          checkOut: `${date}T${endHour}:00:00.000Z`,
+        });
+        expect(attendance.status).toBe(201);
+      }
+      const verifiedAttendance = await prisma.attendance.findMany({
+        where: { companyId: admin.companyId, employeeId, date: { gte: new Date("2024-05-01"), lte: new Date("2024-05-31") } },
+      });
+      expect(verifiedAttendance).toHaveLength(31);
+
+      const dailyHire = await api("post", "/hr/employees", admin.token, {
+        companyId: admin.companyId,
+        email: `e2e-hrms-daily-${suffix}@darrow.test`,
+        firstName: "Daily",
+        lastName: "Employee",
+        jobTitle: "Daily operator",
+        employmentStatus: "ACTIVE",
+        joiningDate: "2020-01-01",
+        country: "US",
+        currency: "USD",
+        salary: 25000,
+        salaryBasis: "DAILY",
+        paymentMethod: "CASH",
+      });
+      expect(dailyHire.status).toBe(201);
+      const dailyEmployeeId = dailyHire.body.data.id as string;
+      await api("post", "/auth/reset-password", admin.token, { token: dailyHire.body.data.setupToken, newPassword: PASSWORD }).expect(200);
+      people.daily = { userId: dailyHire.body.data.userId, employeeId: dailyEmployeeId, token: await login(app, `e2e-hrms-daily-${suffix}@darrow.test`) };
+      await api("post", "/hr/schedules/assignments", admin.token, {
+        scope: "employee",
+        employeeId: dailyEmployeeId,
+        templateId: template.body.data.id,
+        effectiveFrom: "2020-01-01",
+      }).expect(201);
+
+      const hourlyHire = await api("post", "/hr/employees", admin.token, {
+        companyId: admin.companyId,
+        email: `e2e-hrms-hourly-${suffix}@darrow.test`,
+        firstName: "Hourly",
+        lastName: "Employee",
+        jobTitle: "Hourly operator",
+        employmentStatus: "ACTIVE",
+        joiningDate: "2020-01-01",
+        country: "US",
+        currency: "USD",
+        salary: 20000,
+        salaryBasis: "HOURLY",
+        paymentMethod: "BANK_TRANSFER",
+        managerId: people.manager.employeeId,
+      });
+      expect(hourlyHire.status).toBe(201);
+      const hourlyEmployeeId = hourlyHire.body.data.id as string;
+      await api("post", "/auth/reset-password", admin.token, { token: hourlyHire.body.data.setupToken, newPassword: PASSWORD }).expect(200);
+      people.hourly = { userId: hourlyHire.body.data.userId, employeeId: hourlyEmployeeId, token: await login(app, `e2e-hrms-hourly-${suffix}@darrow.test`) };
+      await api("post", "/hr/schedules/assignments", admin.token, {
+        scope: "employee",
+        employeeId: hourlyEmployeeId,
+        templateId: template.body.data.id,
+        effectiveFrom: "2020-01-01",
+      }).expect(201);
+      const hourlyOvertimeRequest = await api("post", "/hr/overtime/requests", people.hourly.token, {
+        date: day(4),
+        requestedMinutes: 120,
+        reason: "Hourly operator release support",
+      });
+      expect(hourlyOvertimeRequest.status).toBe(201);
+      const hourlyOvertimeId = hourlyOvertimeRequest.body.data.id as string;
+      await api("post", `/hr/overtime/requests/${hourlyOvertimeId}/preapprove`, people.manager.token, { minutes: 120 }).expect(201);
+      await prisma.overtimeRequest.update({ where: { id: hourlyOvertimeId }, data: { date: new Date("2024-05-15") } });
+
+      for (const basisEmployeeId of [dailyEmployeeId, hourlyEmployeeId]) {
+        for (let d = 1; d <= 31; d += 1) {
+          const date = `2024-05-${String(d).padStart(2, "0")}`;
+          const endHour = d === 15 ? "19" : "17";
+          await api("post", "/hr/attendance", admin.token, {
+            companyId: admin.companyId,
+            employeeId: basisEmployeeId,
+            date: `${date}T00:00:00.000Z`,
+            checkIn: `${date}T09:00:00.000Z`,
+            checkOut: `${date}T${endHour}:00:00.000Z`,
+          }).expect(201);
+        }
+      }
+      const finalizedOvertime = await api("post", `/hr/overtime/requests/${overtimeId}/finalize`, people.manager.token, {});
+      expect(finalizedOvertime.status).toBe(201);
+      expect(finalizedOvertime.body.data).toMatchObject({ status: "APPROVED", actualMinutes: 600, approvedMinutes: 120, approvedAmountMinor: 6250 });
+      const finalizedHourlyOvertime = await api("post", `/hr/overtime/requests/${hourlyOvertimeId}/finalize`, people.manager.token, {});
+      expect(finalizedHourlyOvertime.status).toBe(201);
+      expect(finalizedHourlyOvertime.body.data).toMatchObject({ status: "APPROVED", approvedMinutes: 120, approvedAmountMinor: 60000 });
+
+      await api("post", "/payroll/salary-components", admin.token, {
+        code: `LIFE-ALLOW-${suffix}`,
+        name: "Lifecycle allowance",
+        kind: "EARNING",
+        type: "FIXED",
+        amountMinor: 20000,
+        countryKey: "US",
+      }).expect(201);
+      await api("post", "/payroll/salary-components", admin.token, {
+        code: `LIFE-DED-${suffix}`,
+        name: "Lifecycle deduction",
+        kind: "DEDUCTION",
+        type: "FIXED",
+        amountMinor: 5000,
+        countryKey: "US",
+      }).expect(201);
+      const period = await api("post", "/payroll/periods", admin.token, {
+        name: `Lifecycle ${suffix}`,
+        startDate: "2024-05-01",
+        endDate: "2024-05-31",
+      });
+      expect(period.status).toBe(201);
+      const generated = await api("post", "/payroll/runs", admin.token, {
+        periodId: period.body.data.id,
+        code: `LIFECYCLE-${suffix}`,
+        currency: "USD",
+      });
+      expect(generated.status).toBe(201);
+      const runId = generated.body.data.id as string;
+      const slip = await prisma.payrollPayslip.findFirstOrThrow({ where: { runId, employeeId } });
+      expect(slip).toMatchObject({
+        basicSalary: 500000,
+        allowancesTotal: 20000,
+        overtimeAmount: 6250,
+        grossTotal: 526250,
+        deductionsTotal: 5000,
+        netTotal: 521250,
+      });
+      expect(slip.overtimeRequestIds).toContain(overtimeId);
+      const dailySlip = await prisma.payrollPayslip.findFirstOrThrow({ where: { runId, employeeId: dailyEmployeeId } });
+      expect(dailySlip).toMatchObject({ salaryBasis: "DAILY", paymentMethod: "CASH", basicSalary: 775000, allowancesTotal: 20000, grossTotal: 795000, deductionsTotal: 5000, netTotal: 790000 });
+      const hourlySlip = await prisma.payrollPayslip.findFirstOrThrow({ where: { runId, employeeId: hourlyEmployeeId } });
+      expect(hourlySlip).toMatchObject({ salaryBasis: "HOURLY", paymentMethod: "BANK_TRANSFER", basicSalary: 4960000, overtimeAmount: 60000, allowancesTotal: 20000, grossTotal: 5040000, deductionsTotal: 5000, netTotal: 5035000 });
+      expect(generated.body.data.employeeCount).toBe(3);
+
+      expect((await api("get", "/payroll/payslips/mine", employeeToken)).body.data).toHaveLength(0);
+      await api("post", `/payroll/runs/${runId}/approve`, admin.token).expect(200);
+      expect((await api("get", "/payroll/payslips/mine", employeeToken)).body.data).toHaveLength(0);
+      await api("post", `/payroll/runs/${runId}/post`, admin.token, { exchangeRate: 1 }).expect(200);
+      await api("post", `/payroll/runs/${runId}/pay`, admin.token, { reference: `LIFE-PAY-${suffix}` }).expect(200);
+
+      const published = await api("get", "/payroll/payslips/mine", employeeToken);
+      expect(published.status).toBe(200);
+      expect(published.body.data).toHaveLength(1);
+      expect(published.body.data[0]).toMatchObject({
+        employeeId,
+        basicSalary: 500000,
+        allowancesTotal: 20000,
+        overtimeAmount: 6250,
+        deductionsTotal: 5000,
+        netTotal: 521250,
+        run: { status: "POSTED", paidAt: expect.any(String) },
+      });
+      expect((await api("get", "/payroll/payslips/mine", people.daily.token)).body.data).toMatchObject([
+        expect.objectContaining({ employeeId: dailyEmployeeId, salaryBasis: "DAILY", basicSalary: 775000, grossTotal: 795000, deductionsTotal: 5000, netTotal: 790000 }),
+      ]);
+      expect((await api("get", "/payroll/payslips/mine", people.hourly.token)).body.data).toMatchObject([
+        expect.objectContaining({ employeeId: hourlyEmployeeId, salaryBasis: "HOURLY", basicSalary: 4960000, overtimeAmount: 60000, grossTotal: 5040000, deductionsTotal: 5000, netTotal: 5035000 }),
+      ]);
+      expect((await api("get", "/payroll/payslips/mine", people.manager.token)).body.data).toHaveLength(0);
+      expect(await prisma.journalEntry.count({ where: { companyId: admin.companyId, sourceType: "PayrollRun", sourceId: runId } })).toBe(1);
+      expect(await prisma.journalEntry.count({ where: { companyId: admin.companyId, sourceType: "PayrollPayment", sourceId: runId } })).toBe(1);
     });
   });
 

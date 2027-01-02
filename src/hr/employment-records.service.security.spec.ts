@@ -1,4 +1,5 @@
 import { NotFoundException } from "@nestjs/common";
+import { ForbiddenException } from "@nestjs/common";
 import { EmploymentRecordsService } from "./employment-records.service.js";
 
 describe("EmploymentRecordsService scope enforcement", () => {
@@ -42,5 +43,30 @@ describe("EmploymentRecordsService scope enforcement", () => {
 
     expect(scopes.assertInScope).toHaveBeenCalledWith(access, "people.employees", "userId", "employee-b");
     expect(prisma.employmentContract.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("allows independently granted salary viewers to read salary history", async () => {
+    const prisma: any = {
+      employee: { findFirst: jest.fn().mockResolvedValue({ userId: "employee-b" }) },
+      employeeSalaryHistory: { findMany: jest.fn().mockResolvedValue([{ id: "salary-change" }]) },
+    };
+    const service = new EmploymentRecordsService(prisma, {} as any);
+    const rows = await service.salaryHistory("company-a", "employee-id", {
+      id: "actor",
+      permissions: ["people.view_salary"],
+    });
+    expect(rows).toEqual([{ id: "salary-change" }]);
+  });
+
+  it("does not expose another employee's salary history to ordinary people viewers", async () => {
+    const prisma: any = {
+      employee: { findFirst: jest.fn().mockResolvedValue({ userId: "employee-b" }) },
+      employeeSalaryHistory: { findMany: jest.fn() },
+    };
+    const service = new EmploymentRecordsService(prisma, {} as any);
+    await expect(
+      service.salaryHistory("company-a", "employee-id", { id: "actor", permissions: ["people.view"] }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.employeeSalaryHistory.findMany).not.toHaveBeenCalled();
   });
 });

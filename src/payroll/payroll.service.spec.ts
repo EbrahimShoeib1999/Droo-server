@@ -42,10 +42,10 @@ describe("PayrollService", () => {
       },
       overtimeRequest: {
         findMany: jest.fn().mockResolvedValue([
-          { id: "ot1", employeeId: "emp1", approvedAmountMinor: 15000, currency: "SAR" },
-          { id: "ot2", employeeId: "emp1", approvedAmountMinor: 5000, currency: "SAR" },
-          { id: "ot3", employeeId: "gone", approvedAmountMinor: 9000, currency: "SAR" },
-          { id: "ot4", employeeId: "emp3", approvedAmountMinor: 9000, currency: "EGP" },
+          { id: "ot1", employeeId: "emp1", approvedAmountMinor: 15000, approvedMinutes: 60, currency: "SAR" },
+          { id: "ot2", employeeId: "emp1", approvedAmountMinor: 5000, approvedMinutes: 20, currency: "SAR" },
+          { id: "ot3", employeeId: "gone", approvedAmountMinor: 9000, approvedMinutes: 60, currency: "SAR" },
+          { id: "ot4", employeeId: "emp3", approvedAmountMinor: 9000, approvedMinutes: 60, currency: "EGP" },
         ]),
       },
       payrollSalaryComponent: {

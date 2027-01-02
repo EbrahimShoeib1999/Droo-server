@@ -295,12 +295,13 @@ export class PayrollService {
         id: true,
         employeeId: true,
         approvedAmountMinor: true,
+        approvedMinutes: true,
         currency: true,
       },
     });
     const overtimeByEmployeeId = new Map<
       string,
-      { amount: number; requestIds: string[] }
+      { amount: number; minutes: number; requestIds: string[] }
     >();
     // Overtime this run cannot pay (the person left, has no salary, or is paid in
     // another currency) stays unpaid and is reported, instead of blocking
@@ -316,7 +317,10 @@ export class PayrollService {
       if (
         request.approvedAmountMinor === null ||
         !Number.isInteger(request.approvedAmountMinor) ||
-        request.approvedAmountMinor < 0
+        request.approvedAmountMinor < 0 ||
+        request.approvedMinutes === null ||
+        !Number.isInteger(request.approvedMinutes) ||
+        request.approvedMinutes < 0
       ) {
         throw new ConflictException(
           `Approved overtime ${request.id} has no valid calculated amount`,
@@ -324,9 +328,11 @@ export class PayrollService {
       }
       const current = overtimeByEmployeeId.get(request.employeeId) ?? {
         amount: 0,
+        minutes: 0,
         requestIds: [],
       };
       current.amount += request.approvedAmountMinor;
+      current.minutes += request.approvedMinutes;
       current.requestIds.push(request.id);
       overtimeByEmployeeId.set(request.employeeId, current);
       includedOvertimeIds.push(request.id);
@@ -388,7 +394,15 @@ export class PayrollService {
     let grossTotal = 0;
     let deductionsTotal = 0;
     const payslipRows = eligible.map((employee) => {
-      const basicSalary = employee.salary ?? 0;
+      const salaryBasis = employee.salaryBasis ?? "MONTHLY";
+      const summary = attendanceByEmployee.get(employee.id);
+      const salaryRate = employee.salary ?? 0;
+      const overtime = overtimeByEmployeeId.get(employee.id);
+      const basicSalary = salaryBasis === "HOURLY"
+        ? Math.round((salaryRate * Math.max(0, (summary?.workedMinutes ?? 0) - (overtime?.minutes ?? 0))) / 60)
+        : salaryBasis === "DAILY"
+          ? salaryRate * ((summary?.presentDays ?? 0) + Math.max(0, (summary?.leaveDays ?? 0) - (summary?.unpaidLeaveDays ?? 0)))
+          : salaryRate;
       const lines: Array<{ code: string; name: string; kind: string; type: string; amount: number }> = [];
       let allowancesTotal = 0;
       let componentDeductions = 0;
@@ -403,7 +417,6 @@ export class PayrollService {
         if (component.kind === "EARNING") allowancesTotal += amount;
         else componentDeductions += amount;
       }
-      const overtime = overtimeByEmployeeId.get(employee.id);
       const overtimeAmount = overtime?.amount ?? 0;
       if (overtimeAmount > 0) {
         lines.push({ code: "OVERTIME", name: "Overtime", kind: "EARNING", type: "FIXED", amount: overtimeAmount });
@@ -411,14 +424,13 @@ export class PayrollService {
       const caseBucket = caseTotals.get(employee.id);
       const caseAmount = caseBucket?.total ?? 0;
 
-      const summary = attendanceByEmployee.get(employee.id);
       let absenceAmount = 0;
       let timeAmount = 0;
       let unpaidLeaveAmount = 0;
-      if (summary && basicSalary > 0) {
-        const dailyRate = Math.round(basicSalary / 30);
-        const minuteRate = dailyRate / (8 * 60);
-        if (summary.absentDays > 0) {
+      if (summary && salaryRate > 0) {
+        const dailyRate = salaryBasis === "MONTHLY" ? Math.round(salaryRate / 30) : salaryBasis === "DAILY" ? salaryRate : Math.round(salaryRate * 8);
+        const minuteRate = salaryBasis === "MONTHLY" ? dailyRate / (8 * 60) : salaryBasis === "DAILY" ? salaryRate / (8 * 60) : salaryRate / 60;
+        if (salaryBasis === "MONTHLY" && summary.absentDays > 0) {
           absenceAmount = Math.round(summary.absentDays * dailyRate);
           lines.push({
             code: "ABSENCE",
@@ -429,7 +441,7 @@ export class PayrollService {
           });
         }
         const unpaidLeaveDays = summary.unpaidLeaveDays ?? 0;
-        if (unpaidLeaveDays > 0) {
+        if (salaryBasis === "MONTHLY" && unpaidLeaveDays > 0) {
           unpaidLeaveAmount = Math.round(unpaidLeaveDays * dailyRate);
           lines.push({
             code: "UNPAID_LEAVE",
@@ -468,6 +480,8 @@ export class PayrollService {
         userId: employee.userId,
         employeeNumber: employee.employeeNumber,
         basicSalary,
+        salaryBasis,
+        paymentMethod: employee.paymentMethod ?? "BANK_TRANSFER",
         overtimeAmount,
         overtimeRequestIds: overtime?.requestIds ?? [],
         allowancesTotal,
@@ -649,8 +663,9 @@ export class PayrollService {
     });
     if (!employee) return [];
     return this.prisma.payrollPayslip.findMany({
-      // a draft is still being reviewed: the employee sees it once it is approved
-      where: { companyId, employeeId: employee.id, run: { status: { in: ["APPROVED", "POSTED"] }, deletedAt: null } },
+      // Approval alone does not publish a payslip. Keep it private until the
+      // payroll has been posted to the ledger (and is final for employees).
+      where: { companyId, employeeId: employee.id, run: { status: "POSTED", deletedAt: null } },
       orderBy: { createdAt: "desc" },
       take: 50,
       include: {

@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
@@ -11,8 +12,9 @@ import {
 } from "@nestjs/common";
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiBody, ApiParam, ApiQuery, ApiResponse } from "@nestjs/swagger";
 
-import { IsString, IsOptional, IsNumber } from "class-validator";
+import { IsString, IsOptional, IsNumber, IsBoolean } from "class-validator";
 import { DealsService } from "./deals.service.js";
+import { DealsConversionService } from "./deals-conversion.service.js";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -120,13 +122,40 @@ export class UpdateDealBody {
   tags?: any;
 }
 
-@UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+export class ConvertDealBody {
+  @IsOptional()
+  @IsBoolean()
+  createProject?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  generateTasks?: boolean;
+
+  @IsOptional()
+  @IsString()
+  projectName?: string;
+
+  @IsOptional()
+  @IsString()
+  projectDescription?: string;
+
+  @IsOptional()
+  @IsString()
+  projectOwnerId?: string;
+
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
+}
 @RequireModule("crm")
 @ApiTags("CRM")
 @ApiBearerAuth("bearer")
 @Controller("crm/deals")
 export class DealsController {
-  constructor(private readonly dealsService: DealsService) {}
+  constructor(
+    private readonly dealsService: DealsService,
+    private readonly dealsConversion: DealsConversionService,
+  ) {}
 
   @Post()
 @ApiResponse({ status: 201, description: "Resource created successfully" })
@@ -227,5 +256,38 @@ export class DealsController {
   async remove(@Param("id") id: string, @CurrentUser() user: any) {
     await this.dealsService.remove(id, user.companyId);
     return { removed: true };
+  }
+
+  @Post(":id/convert-to-customer")
+  @UseGuards(JwtAuthGuard, EntitlementGuard, PermissionsGuard)
+  @HttpCode(200)
+  @ApiResponse({ status: 200, description: "Deal converted to customer and project" })
+  @ApiResponse({ status: 400, description: "Validation error - deal not WON or missing closing info" })
+  @ApiResponse({ status: 401, description: "Unauthorized" })
+  @ApiResponse({ status: 403, description: "Forbidden - insufficient permissions or scope" })
+  @ApiResponse({ status: 404, description: "Deal not found" })
+  @ApiOperation({ summary: "Convert a Won deal to Customer, optionally create Project and generate Tasks" })
+  @RequirePermission("crm.manage_deals")
+  @ResponseMessage("Deal converted to customer")
+  async convertToCustomer(
+    @Param("id") id: string,
+    @Body() body: ConvertDealBody,
+    @CurrentUser() user: any,
+    @Access() access?: AccessContext,
+  ) {
+    return this.dealsConversion.convertDeal(
+      user.companyId,
+      id,
+      user.id,
+      {
+        createProject: body.createProject,
+        generateTasks: body.generateTasks,
+        projectName: body.projectName,
+        projectDescription: body.projectDescription,
+        projectOwnerId: body.projectOwnerId,
+        idempotencyKey: body.idempotencyKey,
+      },
+      access,
+    );
   }
 }

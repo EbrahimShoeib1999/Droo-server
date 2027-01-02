@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from "class-validator";
-import { EmploymentContractType } from "@prisma/client";
+import { EmploymentContractType, SalaryBasis, PaymentMethod } from "@prisma/client";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard.js";
 import { PermissionsGuard } from "../auth/guards/permissions.guard.js";
 import { EntitlementGuard } from "../entitlements/entitlement.guard.js";
@@ -36,6 +36,14 @@ export class CreateEmploymentContractBody {
   @IsInt()
   @Min(0)
   salary!: number;
+
+  @IsOptional()
+  @IsIn(Object.values(SalaryBasis))
+  salaryBasis?: SalaryBasis;
+
+  @IsOptional()
+  @IsIn(Object.values(PaymentMethod))
+  paymentMethod?: PaymentMethod;
 
   @IsOptional()
   @IsString()
